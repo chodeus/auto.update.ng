@@ -26,8 +26,8 @@ on:
 permissions:
   contents: read
 
-# One release flow at a time per repo — the PR refresh and the cut both push branches. queue: max keeps every
-# waiting run, where the default keeps one and would drop the other channel's refresh.
+# One release flow at a time per repo — the PR refresh and the cut both push branches. queue: max lets up to 100
+# runs wait, where the default keeps one and would drop the other channel's refresh.
 concurrency:
   group: plg-release
   cancel-in-progress: false

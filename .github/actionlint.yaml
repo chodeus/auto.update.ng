@@ -1,0 +1,8 @@
+# actionlint 1.7.12 does not know concurrency's queue key, which GitHub documents; drop this once it does.
+paths:
+  .github/workflows/release.yml:
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'
+  .github/workflows/pr-cleanup.yml:
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'

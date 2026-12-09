@@ -1,0 +1,20 @@
+# Labels and closes stale issues and pull requests once a day. Rules: chodeus-ops stale-issues.yml.
+
+name: Stale issues & PRs
+
+on:
+  schedule:
+    - cron: '0 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  stale:
+    # What stale-issues.yml declares: it labels and closes issues and PRs, and replaces its state cache.
+    permissions:
+      issues: write
+      pull-requests: write
+      actions: write
+    uses: chodeus/chodeus-ops/.github/workflows/stale-issues.yml@913ced806eeb4d8fca11fce2214ad8d650b10ab9 # main

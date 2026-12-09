@@ -1,0 +1,51 @@
+# Release flow for main (stable) and beta: merging a channel's release PR cuts its release; other pushes of plugin
+# files refresh that PR. Needs the RELEASE_TOKEN secret. Mechanics and skips: chodeus-ops unraid-plugin-release.yml.
+
+name: Release
+
+on:
+  push:
+    branches: [main, beta]
+    paths:
+      - 'src/**'
+      - 'pkg_build.sh'
+      - 'auto.update.ng.plg'
+      - 'CHANGELOG.md'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'auto = cut a release if a merged release PR has none yet, else refresh the release PR; pr = refresh the release PR; release = cut a release from this branch'
+        type: choice
+        options: [auto, pr, release]
+        default: auto
+      dry_run:
+        description: 'Run everything except pushes, tags and the GitHub release'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# One release flow at a time per repo — the PR refresh and the cut both push branches. queue: max lets up to 100
+# runs wait, where the default keeps one and would drop the other channel's refresh.
+concurrency:
+  group: plg-release
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  release:
+    # What the called job asks for; GitHub checks it against this grant when the run starts.
+    permissions:
+      contents: read
+      actions: write
+    # Pin to a reviewed chodeus-ops commit — @main would run upstream changes with RELEASE_TOKEN.
+    uses: chodeus/chodeus-ops/.github/workflows/unraid-plugin-release.yml@913ced806eeb4d8fca11fce2214ad8d650b10ab9 # main
+    with:
+      plg_file: auto.update.ng.plg
+      stable_branch: main
+      beta_branch: beta
+      mode: ${{ inputs.mode || 'auto' }}
+      dry_run: ${{ inputs.dry_run || false }}
+    secrets:
+      RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}

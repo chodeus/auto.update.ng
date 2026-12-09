@@ -1,0 +1,24 @@
+# Posts issue, pull request, release and discussion events to Discord. A run without the DISCORD_WEBHOOK_URL secret
+# (a fork's pull request) posts nothing and stays green.
+
+name: Repo events
+
+on:
+  issues:
+    types: [opened, closed, reopened]
+  pull_request:
+    types: [opened, closed, reopened, ready_for_review]
+  release:
+    types: [published]
+  discussion:
+    types: [created]
+
+permissions:
+  contents: read
+
+jobs:
+  notify:
+    permissions: {}
+    uses: chodeus/chodeus-ops/.github/workflows/repo-events.yml@913ced806eeb4d8fca11fce2214ad8d650b10ab9 # main
+    secrets:
+      DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}

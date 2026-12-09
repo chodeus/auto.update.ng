@@ -1,0 +1,26 @@
+# Removes a pull request's test builds when it closes; checks out nothing. The repo's Actions policy allows every
+# event, else pull_request_target is blocked. Mechanics: chodeus-ops unraid-plugin-pr-cleanup.yml.
+
+name: PR cleanup
+
+on:
+  pull_request_target:
+    types: [closed]
+
+permissions:
+  contents: read
+
+jobs:
+  cleanup:
+    # The publisher's own group, so a cleanup waits for a publish of this head that is still running: one that ends after
+    # it would put the install URL of a removed build back in the comment. Not for pr-publish.yml: there it would deadlock.
+    concurrency:
+      group: unraid-plugin-pr-publish-${{ github.event.pull_request.head.repo.owner.login }}:${{ github.event.pull_request.head.ref }}
+      queue: max
+    permissions:
+      contents: write
+      pull-requests: write
+    # Pin to a reviewed chodeus-ops commit.
+    uses: chodeus/chodeus-ops/.github/workflows/unraid-plugin-pr-cleanup.yml@913ced806eeb4d8fca11fce2214ad8d650b10ab9 # main
+    with:
+      pr_number: ${{ github.event.pull_request.number }}

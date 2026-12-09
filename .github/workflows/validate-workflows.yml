@@ -5,10 +5,12 @@ on:
     branches: [main, beta]
     paths:
       - '.github/workflows/**'
+      - '.github/actionlint.yaml'
   # Keep actionlint out of the required checks while this filter is here: a pull request that skips it would wait forever.
   pull_request:
     paths:
       - '.github/workflows/**'
+      - '.github/actionlint.yaml'
   workflow_dispatch:
 
 permissions:
@@ -28,10 +30,13 @@ jobs:
         id: install
         shell: bash
         env:
-          # renovate: datasource=github-releases depName=rhysd/actionlint extractVersion=^v(?<version>.+)$
-          ACTIONLINT_VERSION: 1.7.12
+          # Renovate moves both together (renovate.json).
+          ACTIONLINT_VERSION: v1.7.12
+          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
         run: |
-          bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/914e7df21a07ef503a81201c76d2b11c789d3fca/scripts/download-actionlint.bash) "$ACTIONLINT_VERSION"
+          curl -sSfL -o actionlint.tar.gz "https://github.com/rhysd/actionlint/releases/download/${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION#v}_linux_amd64.tar.gz"
+          echo "${ACTIONLINT_SHA256}  actionlint.tar.gz" | sha256sum -c -
+          tar xzf actionlint.tar.gz actionlint
           echo "exe=$PWD/actionlint" >> "$GITHUB_OUTPUT"
 
       - name: Run actionlint

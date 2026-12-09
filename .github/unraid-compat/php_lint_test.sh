@@ -14,13 +14,15 @@ expect() { # expect <case> <exit status> <text the output must hold>
 	case "$out" in *"$3"*) ;; *) fail "$1: output lacks '$3': $out" ;; esac
 }
 
-mkdir "$tmp/clean" "$tmp/syntax" "$tmp/script" "$tmp/deprecated" "$tmp/warning" "$tmp/empty" || exit 2
+mkdir "$tmp/clean" "$tmp/syntax" "$tmp/script" "$tmp/deprecated" "$tmp/warning" "$tmp/empty" "$tmp/tabbed" || exit 2
 printf 'Menu="Utilities"\n---\n<? $a = 1; ?>\n<p><?=$a?></p>\n' > "$tmp/clean/Ok.page"
 printf '<?php\nfunction ok(int $a): int { return $a; }\n' > "$tmp/clean/ok.php"
 printf '#!/usr/bin/php -q\n<?php\n$a = 1;\n' > "$tmp/clean/run"
 # Not PHP by name or first line: never linted, so its text cannot fail the folder
 printf 'notes: <? $a = ; ?>\n' > "$tmp/clean/notes.txt"; cp "$tmp/clean/notes.txt" "$tmp/empty/notes.txt"
 printf '#!/usr/bin/php -q\n<?php\n$a = ;\n' > "$tmp/script/updater"
+# A tab after the interpreter is a shebang too (Linux splits on blanks)
+printf '#!/usr/bin/php\t-q\n<?php\n$a = ;\n' > "$tmp/tabbed/updater"; cp "$tmp/clean/Ok.page" "$tmp/tabbed/"
 printf 'Menu="Utilities"\n---\n<? $a = ; ?>\n' > "$tmp/syntax/Broken.page"
 # Deprecated since PHP 8.2 and reported when the file is compiled, so php -l sees it
 printf '<?php\n$a = 1;\necho "${a}";\n' > "$tmp/deprecated/old.php"
@@ -29,6 +31,7 @@ printf '<?php\ndeclare(no_such_directive=1);\n' > "$tmp/warning/odd.php"
 expect clean 0 '3 files: no syntax error, and no deprecation, warning or notice at compile time'
 expect syntax 1 'Broken.page'
 expect script 1 'script/updater'
+expect tabbed 1 'tabbed/updater'
 expect deprecated 1 'PHP Deprecated:'
 expect warning 1 'PHP Warning:'
 expect empty 1 'no PHP file under'

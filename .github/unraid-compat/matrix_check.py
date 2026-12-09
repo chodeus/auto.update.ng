@@ -4,8 +4,11 @@ import pathlib
 import re
 import sys
 
-# Only a row first on its line, so a commented-out row is not counted as tested
+import yaml  # python3-yaml, installed by ci.yml: without it the check fails
+
+# The one row form renovate.json's regex managers read: a row written another way is never moved
 ROW = re.compile(r"^[ \t]*- \{unraid: '([^']+)', php: '([^']+)'(?:, row: '([^']+)')?\}", re.M)
+FLOOR = re.compile(r'<PLUGIN\s[^>]*?\bmin\s*=\s*(["\'])(\d+)\.(\d+)\.\d+\1')
 RELEASE = re.compile(r'(\d+)\.(\d+)\.\d+')
 # The pre-release form Renovate's allowedVersions takes for the 'newest tag' row
 TAG = re.compile(r'(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.]+)?')
@@ -14,6 +17,21 @@ TAG = re.compile(r'(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.]+)?')
 def order(m):
     """Sort key of a TAG match: a pre-release sorts before its release."""
     return int(m[1]), int(m[2]), int(m[3]), not m[4]
+
+
+def matrix_rows(ci):
+    """The unraid job's matrix rows as GitHub reads them: (unraid, php, row label)."""
+    node = yaml.safe_load(ci)
+    for key in ('jobs', 'unraid', 'strategy', 'matrix', 'include'):
+        node = node.get(key) if isinstance(node, dict) else None
+    return [(str(r.get('unraid', '')), str(r.get('php', '')), str(r.get('row') or '')) for r in node or []
+            if isinstance(r, dict)]
+
+
+def form_problems(ci, rows):
+    written = set(ROW.findall(ci))
+    return [f"row {version} is not written as - {{unraid: '...', php: '...'}}, the only form Renovate moves"
+            for version, php, row in rows if (version, php, row) not in written]
 
 
 def label_problems(rows, tags):
@@ -80,15 +98,15 @@ def tag_problems(minors, releases, tags):
 
 
 def problems(ci, plg):
-    floor = re.search(r'<PLUGIN [^>]*\bmin="(\d+)\.(\d+)\.\d+"', plg)
+    floor = FLOOR.search(plg)
     if not floor:
         return ['auto.update.ng.plg names no min="x.y.z"']
-    floor = (int(floor[1]), int(floor[2]))
-    rows = ROW.findall(ci)
+    floor = (int(floor[2]), int(floor[3]))
+    rows = matrix_rows(ci)
     releases = [version for version, _, row in rows if not row]
     tags = [version for version, _, row in rows if row == 'newest tag']
     minors, malformed = by_minor(releases)
-    out = label_problems(rows, tags) + malformed
+    out = form_problems(ci, rows) + label_problems(rows, tags) + malformed
     if not minors:
         return out + ['ci.yml has no Unraid release rows']
     return out + minor_problems(minors, floor) + gap_problems(minors, tags, floor) + tag_problems(minors, releases, tags)

@@ -5,9 +5,12 @@ import matrix_check
 PLG = '<PLUGIN name="auto.update.ng" version="2099.01.01" min="7.0.0">'
 
 
+HEAD = ['jobs:', '  unraid:', '    strategy:', '      matrix:', '        include:']
+
+
 def ci(*rows, tag="'7.4.0', php: '8.4'"):
     lines = [f"          - {{unraid: '{v}', php: '8.4'}}" for v in rows]
-    return '\n'.join(lines + [f"          - {{unraid: {tag}, row: 'newest tag'}}"])
+    return '\n'.join(HEAD + lines + ([f"          - {{unraid: {tag}, row: 'newest tag'}}"] if tag else []))
 
 
 class MatrixCheckTest(unittest.TestCase):
@@ -75,8 +78,24 @@ class MatrixCheckTest(unittest.TestCase):
 
     def test_a_missing_min_newest_tag_or_release_row_fails_closed(self):
         self.assertEqual(matrix_check.problems(ci('7.0.1'), '<PLUGIN name="auto.update.ng">'), ['auto.update.ng.plg names no min="x.y.z"'])
-        self.assertEqual(matrix_check.problems("- {unraid: '7.0.1', php: '8.3'}", PLG), ["ci.yml needs exactly one 'newest tag' row, not 0"])
+        self.assertEqual(matrix_check.problems(ci('7.0.1', tag=None), PLG), ["ci.yml needs exactly one 'newest tag' row, not 0"])
         self.assertEqual(matrix_check.problems(ci(), PLG), ['ci.yml has no Unraid release rows'])
+        self.assertEqual(matrix_check.problems("- {unraid: '7.0.1', php: '8.3'}", PLG),
+                         ["ci.yml needs exactly one 'newest tag' row, not 0", 'ci.yml has no Unraid release rows'])
+
+    def test_min_in_single_quotes_after_a_newline_is_read(self):
+        plg = "<PLUGIN\n  name='auto.update.ng'\n  min='7.1.0'>"
+        self.assertEqual(matrix_check.problems(ci('7.1.4', '7.2.7', '7.3.5', '7.4.0'), plg), [])
+        self.assertEqual(matrix_check.problems(ci('7.2.7', '7.3.5', '7.4.0'), plg),
+                         ["no release row for Unraid 7.1, between the .plg's min and the newest row"])
+
+    def test_rows_come_from_the_unraid_matrix_and_one_renovate_cannot_read_is_named(self):
+        text = ci('7.0.1', '7.1.4', '7.3.5', '7.4.0') + "\n          - {php: '8.4', unraid: '7.2.7'}"
+        self.assertEqual(matrix_check.problems(text, PLG),
+                         ["row 7.2.7 is not written as - {unraid: '...', php: '...'}, the only form Renovate moves"])
+        other = "\n  other:\n    strategy:\n      matrix:\n        include:\n          - {unraid: '7.2.7', php: '8.4'}"
+        self.assertEqual(matrix_check.problems(ci('7.0.1', '7.1.4', '7.3.5', '7.4.0') + other, PLG),
+                         ["no release row for Unraid 7.2, between the .plg's min and the newest row"])
 
 
 if __name__ == '__main__':

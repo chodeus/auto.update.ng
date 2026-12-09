@@ -16,7 +16,7 @@ php -r 'exit((error_reporting() & E_ALL) === E_ALL && ini_get("log_errors") && i
 
 status=0; files=0
 while IFS= read -r -d '' f; do
-	case "$f" in *.php|*.page) ;; *) head -c 80 "$f" | head -n 1 | grep -qE '^#!.*[/ ]php( |$)' || continue ;; esac
+	case "$f" in *.php|*.page) ;; *) head -c 80 "$f" | head -n 1 | grep -qE '^#!.*[/[:blank:]]php([[:blank:]]|$)' || continue ;; esac
 	files=$((files + 1))
 	php -l "$f" >/dev/null 2>&1 || { php -l "$f"; status=1; }
 done < <(find "${1:-src}" -type f -print0)

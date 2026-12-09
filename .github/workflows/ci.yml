@@ -33,7 +33,7 @@ jobs:
           persist-credentials: false
 
       - name: Install tools
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libxml2-utils shellcheck
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libxml2-utils shellcheck python3-yaml
 
       - name: Validate plugin manifest (XML)
         run: xmllint --noout auto.update.ng.plg

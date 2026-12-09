@@ -1,26 +1,30 @@
 <?php
 namespace AutoUpdateNG;
 
-/** One plugin update run: Unraid's own check, a wait per new version, Unraid's own update, judged by the installed version. */
+/** One plugin update run: Unraid's own check, a wait per new version, Unraid's own update, judged by the installed version. Language packs too under "all". */
 final class PluginRun
 {
     private const OURS = 'auto.update.ng.plg';
     private const DAY = 86400;
     // A daily run starts some seconds off the one before, and one day a year has 23 hours
     private const SLACK = 7200;
+    private bool $all;
 
     /** @param array{mode: string, selected: list<string>, delay: int, notify: bool} $settings */
-    public function __construct(private Plugins $plugins, private Report $report, private State $seen, private array $settings) {}
+    public function __construct(private Plugins $plugins, private Report $report, private State $seen, private array $settings)
+    {
+        $this->all = $settings['mode'] === 'all';
+    }
 
     public function run(): void
     {
-        if ($this->settings['mode'] !== 'all' && !$this->settings['selected']) {
+        if (!$this->all && !$this->settings['selected']) {
             $this->report->log('No plugin is selected: nothing was checked');
             return;
         }
         $now = time();
-        if (!$this->plugins->check()) {
-            $this->report->add('could not check', "Unraid's plugin check", 'it ended with an error, so no plugin was updated');
+        if (!$this->plugins->check($this->all)) {
+            $this->report->add('could not check', "Unraid's check for updates", 'it ended with an error, so nothing was updated');
         } elseif (!$this->seen->save($this->records($now))) {
             $this->report->add('needs attention', 'Auto Update NG', "{$this->seen->file} cannot be written, so a plugin update's wait may start again on every run: check the flash drive");
         }
@@ -34,15 +38,15 @@ final class PluginRun
         $records = $unchecked = [];
         foreach ($this->chosen() as $name => $file) {
             $new = $this->plugins->checked($name);
-            // A download that is not a .plg has no version
-            $to = $new === null ? null : $this->plugins->attribute('version', $new);
-            $why = $to === null ? "Unraid's check got no usable .plg" : $this->plugins->invalid($name);
+            // A download that is not a .plg or a pack's .xml has no version
+            $to = $new === null ? null : $this->plugins->version($new);
+            $why = $to === null ? "Unraid's check got no usable ." . pathinfo($name, PATHINFO_EXTENSION) : $this->plugins->invalid($name);
             if ($why !== null) {
                 $unchecked[$name] = $why;
                 $records[$name] = $this->seen->data[$name] ?? null;
                 continue;
             }
-            $from = (string)$this->plugins->attribute('version', $file);
+            $from = (string)$this->plugins->version($file);
             // Unraid's own test on its Plugins page
             if (strcmp($to, $from) > 0) $records[$name] = $this->decide($name, $from, $to, $this->plugins->refusal($new), $now);
         }
@@ -55,17 +59,16 @@ final class PluginRun
     /** @return array<string, string> name.plg => the .plg it is installed from, for each chosen plugin Unraid can check */
     private function chosen(): array
     {
-        $installed = $this->plugins->installed();
-        $all = $this->settings['mode'] === 'all';
-        if (!$all) {
-            foreach (array_diff($this->settings['selected'], array_keys($installed)) as $name) $this->report->log("$name: skipped, it is not installed");
+        $installed = $this->plugins->installed($this->all);
+        if (!$this->all) {
+            foreach (array_diff($this->settings['selected'], array_keys($installed)) as $name) $this->report->log("$name: skipped, it is not an installed plugin");
             $installed = array_intersect_key($installed, array_flip($this->settings['selected']));
         }
         $out = [];
         foreach ($installed as $name => $file) {
-            if ($this->plugins->attribute('pluginURL', $file)) $out[$name] = $file;
+            if ($this->plugins->checkable($file)) $out[$name] = $file;
             // Under "all" this is every such plugin, every run: say it only for one the user chose
-            elseif (!$all) $this->report->log("$name: skipped, its .plg names no address to check for updates");
+            elseif (!$this->all) $this->report->log("$name: skipped, its .plg names no address to check for updates");
         }
         // Our own update replaces the files of this run: it goes last
         uksort($out, fn(string $a, string $b) => ($a === self::OURS) <=> ($b === self::OURS));
@@ -112,12 +115,15 @@ final class PluginRun
     {
         $this->report->log("$name: updating from $from to $to");
         $said = $this->plugins->update($name);
-        $file = $this->plugins->installed()[$name] ?? null;
-        if ($file !== null && $this->plugins->attribute('version', $file) === $to) {
+        $file = $this->plugins->installed($this->all)[$name] ?? null;
+        if ($file !== null && $this->plugins->version($file) === $to) {
             $this->report->add('updated', $name, "from $from to $to");
             return true;
         }
-        $this->report->add('not updated', $name, "version $to did not install" . ($said === '' ? '' : ": Unraid's installer said: $said"));
+        $why = "version $to did not install" . ($said === '' ? '' : ": Unraid's installer said: $said");
+        if ($file !== null) $this->report->add('not updated', $name, $why);
+        // A language pack whose update failed, and whose old version would not install again either
+        else $this->report->add('needs attention', $name, "$why, and Unraid no longer lists it" . (str_ends_with($name, '.xml') ? ': install it again under Tools > Language' : ''));
         return false;
     }
 

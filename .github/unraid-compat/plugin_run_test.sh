@@ -1,12 +1,12 @@
 #!/bin/bash
-# The plugin's plugin run on one Unraid version, through Unraid's own plugin script. Usage: plugin_run_test.sh <webgui-tree> <unraid-version>
+# The plugin's plugin run on one Unraid version, through Unraid's own plugin and language scripts. Usage: plugin_run_test.sh <webgui-tree> <unraid-version>
 # shellcheck disable=SC2015,SC2016  # each chain ends in fail, which exits; the single-quoted code is PHP's to expand
 set -u
 # shellcheck source=.github/unraid-compat/docker_lib.sh
 . "$(dirname "$0")/docker_lib.sh" "$1" "$2"
 plugin=$docroot/plugins/auto.update.ng; flash=/boot/config/plugins/auto.update.ng; seen=$flash/plugins-seen.json; web=/srv/plugins
-unraid=$docroot/plugins/dynamix.plugin.manager/scripts/plugin
-mkdir -p $flash $web /var/log/plugins /tmp/plugins /boot/config/plugins-error \
+unraid=$docroot/plugins/dynamix.plugin.manager/scripts/plugin; lang=$docroot/plugins/dynamix.plugin.manager/scripts/language
+mkdir -p $flash $web /var/log/plugins /tmp/plugins /boot/config/plugins-error /boot/config/plugins/dynamix \
 	&& cp -a "$here/../../src/auto.update.ng/usr/local/emhttp/plugins/auto.update.ng" $docroot/plugins/ || fail 'the plugin did not install'
 # Each plugin's pluginURL is answered here, as its author's server would: with a Last-Modified time from before the check
 echo '<?php $f = "/srv/plugins" . parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH);
@@ -27,6 +27,12 @@ broken() {
 # have <name> <version>: Unraid's own installer has installed it
 have() { release "$1" "$2"; $unraid install "$web/$1.plg" > /dev/null 2>&1 || fail "Unraid's installer refused $1"; }
 at() { $unraid version "/var/log/plugins/$1.plg"; } # at <name>: its installed version, as Unraid reads it
+# pack <version> [zip]: the author of the language pack xx_XX publishes this version, its files in that zip
+pack() {
+	printf '<?xml version="1.0"?>\n<Language><LanguagePack>xx_XX</LanguagePack><Language>Test</Language><Version>%s</Version>\n' "$1" > $web/lang-xx_XX.xml
+	printf '<LanguageURL>%s/%s</LanguageURL><TemplateURL>%s/lang-xx_XX.xml</TemplateURL></Language>\n' http://127.0.0.1:8080 "${2:-lang-xx_XX.zip}" http://127.0.0.1:8080 >> $web/lang-xx_XX.xml
+}
+packed() { $lang Version /var/log/plugins/lang-xx_XX.xml; } # the installed pack's version, as Unraid reads it
 # run [settings.json's plugins group]: one run. $out is what it printed, $status its exit
 run() {
 	if [ -n "${1:-}" ]; then echo "{\"plugins\": $1}" > $flash/settings.json; else rm -f $flash/settings.json; fi
@@ -41,13 +47,16 @@ aged() {
 
 have app 2026.01.01; have other 2026.01.01
 release local 2026.01.01; sed -i 's/ pluginURL="[^"]*"//' $web/local.plg; $unraid install $web/local.plg > /dev/null 2>&1 || fail "Unraid's installer refused local"
+pack 2026.01.01; php -r '$z = new ZipArchive(); $z->open($argv[1], ZipArchive::CREATE); $z->addFromString("helptext.txt", "text"); $z->close();' $web/lang-xx_XX.zip
+$lang install $web/lang-xx_XX.xml > /dev/null 2>&1 || fail "Unraid's installer refused the language pack"
 run; expect 'a fresh install checks nothing' "$status $out $(find /tmp/plugins -type f | wc -l)" '0 No plugin is selected: nothing was checked 0'; notified 'a fresh install'
 
 # A new version waits the days the user set, counted from the run that first saw it. A plugin that is not selected is left alone
-release app 2026.02.01; release other 2026.02.01; S='{"selected": ["app.plg", "local.plg", "removed.plg"], "delay": 3}'
+release app 2026.02.01; release other 2026.02.01; pack 2026.02.01; S='{"selected": ["app.plg", "local.plg", "removed.plg", "lang-xx_XX.xml"], "delay": 3}'
 run "$S"; says 'first sight' 'app.plg: waiting: version 2026.02.01 has waited 0 days of 3 days'
 says 'a plugin without an address' 'local.plg: skipped, its .plg names no address to check for updates'
-says 'a selected plugin that is gone' 'removed.plg: skipped, it is not installed'
+says 'a selected plugin that is gone' 'removed.plg: skipped, it is not an installed plugin'
+says 'a language pack is no plugin to select' 'lang-xx_XX.xml: skipped, it is not an installed plugin'
 unsaid 'a plugin that is not selected' other.plg; notified 'a wait is not news'
 aged 69; file=$(stat -c %i $seen); run "$S"; says 'two days on' 'app.plg: waiting: version 2026.02.01 has waited 2 days of 3 days'
 expect 'the record is written only when it changes' "$(stat -c %i $seen)" "$file"
@@ -61,14 +70,26 @@ run "$S"; says 'a version that is no date' 'numbered.plg: waiting: version 1.3.4
 aged 72; run "$S"; says 'a version that is no date, after the wait' 'numbered.plg: updated: from 1.3.3 to 1.3.4'
 notified 'a version that is no date, after the wait' normal 'Plugins: 1 updated'
 
-# No wait, every plugin: our own plugin goes last, and the OS is never ours to update
+# No wait, every plugin: language packs too, our own plugin goes last, and the OS is never ours to update
 have auto.update.ng 2026.01.01; have zz 2026.01.01; have unRAIDServer 2026.01.01
 for p in auto.update.ng zz unRAIDServer; do release $p 2026.03.01; done
 $unraid check unRAIDServer.plg > /dev/null || fail "Unraid's own check of the OS"
 run '{"mode": "all", "delay": 0}'
-expect 'the order of the updates' "$(grep -o '^[^:]*: updating' <<< "$out" | tr '\n' ' ')" 'other.plg: updating zz.plg: updating auto.update.ng.plg: updating '
-expect 'every plugin' "$(at other) $(at zz) $(at auto.update.ng) $(at unRAIDServer)" '2026.02.01 2026.03.01 2026.03.01 2026.01.01'
-unsaid 'the OS' unRAIDServer; notified 'every plugin' normal 'Plugins: 3 updated'
+expect 'the order of the updates' "$(grep -o '^[^:]*: updating' <<< "$out" | tr '\n' ' ')" 'other.plg: updating zz.plg: updating lang-xx_XX.xml: updating auto.update.ng.plg: updating '
+expect 'every plugin' "$(at other) $(at zz) $(at auto.update.ng) $(at unRAIDServer) $(packed)" '2026.02.01 2026.03.01 2026.03.01 2026.01.01 2026.02.01'
+unsaid 'the OS' unRAIDServer; notified 'every plugin' normal 'Plugins: 4 updated'
+
+# A language pack whose update fails: Unraid has unlisted it by then, and its own boot command lists the old one again, or cannot
+pack 2026.03.01 missing.zip; run '{"mode": "all", "delay": 0}'
+why="version 2026.03.01 did not install: Unraid's installer said: missing.zip download failure (Invalid URL / Server error response)"
+says 'a pack that fails' "lang-xx_XX.xml: not updated: $why"; notified 'a pack that fails' warning 'Plugins: 1 not updated'
+expect 'the old pack is listed again' "$(packed)" 2026.02.01
+mv $web/lang-xx_XX.xml /tmp/; run '{"mode": "all", "delay": 0}'; mv /tmp/lang-xx_XX.xml $web/
+says 'a pack with no download' "lang-xx_XX.xml: could not check: Unraid's check got no usable .xml"; notified 'a pack with no download' warning 'Plugins: 1 could not check'
+rm $web/lang-xx_XX.zip; run '{"mode": "all", "delay": 0}'
+says 'a pack that cannot come back' "lang-xx_XX.xml: needs attention: $why, and Unraid no longer lists it: install it again under Tools > Language"
+notified 'a pack that cannot come back' alert 'Plugins: 1 needs attention'
+run '{"mode": "all", "delay": 0}'; notified 'a pack Unraid no longer lists is not asked about'
 
 # A process the install leaves running does not hold the run
 release zz 2026.03.02 '' 'sleep 60 &gt; /dev/null &amp;'; SECONDS=0; run '{"selected": ["zz.plg"], "delay": 0}'
@@ -145,10 +166,13 @@ for d in -1 366; do
 done
 run '{"selected": ["other.plg"], "delay": 365}'; says 'a wait of a year' 'other.plg: waiting: version 2026.07.02 has waited 0 days of 365 days'; notified 'a wait of a year'
 
-# Unraid's check itself fails: nothing is updated, and the run says so
-release other 2026.08.01; chmod -x $unraid; run '{"selected": ["other.plg"], "delay": 0}'; chmod +x $unraid
-says "Unraid's check fails" "Unraid's plugin check: could not check: it ended with an error, so no plugin was updated"
-notified "Unraid's check fails" warning 'Plugins: 1 could not check'; expect "Unraid's check fails" "$(at other)" 2026.07.01
+# checkfails <script> <settings>: that check of Unraid's ends with an error: nothing is updated, and the run says so
+checkfails() {
+	chmod -x "$1"; run "$2"; chmod +x "$1"
+	says "Unraid's ${1##*/} check fails" "Unraid's check for updates: could not check: it ended with an error, so nothing was updated"
+	notified "Unraid's ${1##*/} check fails" warning 'Plugins: 1 could not check'; expect "Unraid's ${1##*/} check fails" "$(at other)" 2026.07.01
+}
+release other 2026.08.01; checkfails "$lang" '{"mode": "all", "delay": 0}'; checkfails "$unraid" '{"selected": ["other.plg"], "delay": 0}'
 
 # A second start while a run is going ends at once
 release other 2026.09.01 '' 'touch /tmp/installing; while [ ! -e /tmp/go ]; do sleep 0.1; done'

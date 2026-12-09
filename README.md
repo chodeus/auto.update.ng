@@ -13,7 +13,7 @@ nothing starts them yet: the settings page and schedules come next.
 - **Shared networks**: containers on another container's network (a VPN container, for example) are rebuilt on it
   after its update.
 - **Plugin updates**: the plugins you choose, with Unraid's own plugin command; each new version waits the days you
-  set. This plugin goes last; the Unraid OS is never updated.
+  set. Set to all plugins, it updates language packs too. This plugin goes last; the Unraid OS is never updated.
 - **Hooks**: your own scripts run before and after container updates. See [Hooks](docs/hooks.md).
 - **Report**: one Unraid notification per run, a summary such as "Docker: 2 updated, 1 needs attention". Its details
   give each container's result and reason, and the system log has every line.

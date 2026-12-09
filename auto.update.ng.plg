@@ -31,11 +31,12 @@ echo "&name; &version; is installed"
 </INLINE>
 </FILE>
 
+<!-- A step that fails keeps the plugin listed in Unraid, so the removal can be run again. -->
 <FILE Run="/bin/bash" Method="remove">
 <INLINE>
 removepkg &package;
-rm -rf /usr/local/emhttp/plugins/&name;
-rm -rf /boot/config/plugins/&name;
+[ ! -e /var/log/packages/&package; ] || { echo "&package; could not be removed"; exit 1; }
+rm -rf /usr/local/emhttp/plugins/&name; /boot/config/plugins/&name; || { echo "Some files of &name; could not be removed. Unraid still lists the plugin: remove it again."; exit 1; }
 </INLINE>
 </FILE>
 

@@ -30,6 +30,8 @@ reviews:
         instructions: |
           Pass when the pull request does not change how a saved setting, a file under
           /boot/config/plugins/auto.update.ng or a cron entry is named, stored or read.
+          Two things always pass: the package archive in that folder, and a setting, file
+          or cron entry that no release has shipped yet (no server holds an older form).
           Otherwise fail unless it both reads the form an installed version wrote and
           converts it, and adds a test that starts from that older form.
 
@@ -88,7 +90,7 @@ reviews:
         non-zero exit there is not a finding. Report an attribute or element
         the installer does not read at Unraid 7.0.0. The version and md5 entities are
         written by the build and release jobs: a hand edit of either is a finding.
-        The remove block deletes only this plugin's own folders.
+        The remove block deletes only this plugin's own folders, and exits non-zero with a message if one stays.
     - path: ".github/workflows/**"
       instructions: |
         Actions are pinned to full commit SHAs. Each job asks for the least permissions it

@@ -81,3 +81,77 @@ jobs:
           failed=0
           for t in tests/*_test.sh; do bash "$t" || { echo "::error::$t failed"; failed=1; }; done
           exit "$failed"
+
+      # After the tests and after a failed step too: a missing row must not hide a failing test, nor the other way round
+      - name: The Unraid matrix has a row for every minor up to the newest release
+        if: ${{ success() || failure() }}
+        working-directory: .github/unraid-compat
+        run: |
+          python3 -B -m unittest matrix_check_test
+          python3 -B matrix_check.py
+
+  unraid:
+    name: Unraid ${{ matrix.unraid }}${{ matrix.row && format(' ({0})', matrix.row) || '' }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # One release row per minor from the .plg's min, on the PHP its release notes name; Renovate moves each to its newest
+        # patch, and the 'newest tag' row to any newer tag. matrix_check.py fails when a release has no row of its own.
+        include:
+          # 7.2.0 to 7.2.7 ship PHP 8.3, which only the 7.0 and 7.1 rows test: before the .plg's min passes 7.1, teach
+          # matrix_check.py a second 7.2 row
+          - {unraid: '7.0.1', php: '8.3'}
+          - {unraid: '7.1.4', php: '8.3'}
+          - {unraid: '7.2.9', php: '8.4'}
+          - {unraid: '7.3.6', php: '8.4'}
+          - {unraid: '7.4.1', php: '8.4'}
+          # Runs only while it names a beta or release candidate; one on a newer PHP needs its php raised by hand
+          - {unraid: '7.4.2-rc.0.3', php: '8.4', row: 'newest tag'}
+    env:
+      RUNS: ${{ matrix.row != 'newest tag' || contains(matrix.unraid, '-') }}
+      PHP_IMAGE: php:${{ matrix.php }}-cli
+    steps:
+      - name: Nothing newer than the release rows
+        if: env.RUNS != 'true'
+        env:
+          UNRAID_VERSION: ${{ matrix.unraid }}
+        run: echo "::notice::Unraid $UNRAID_VERSION is a release, so its own release row tests it"
+
+      - name: Checkout
+        if: env.RUNS == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # No step reads these files yet: the checkout is here to fail on a row that names no Unraid tag
+      - name: Checkout the Unraid webGUI at this version
+        if: env.RUNS == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          repository: unraid/webgui
+          ref: ${{ matrix.unraid }}
+          path: .webgui
+          sparse-checkout: emhttp/plugins/dynamix.plugin.manager
+
+      - name: The lint stops on a syntax error and on a deprecation
+        if: env.RUNS == 'true'
+        run: docker run --rm -v "$PWD:/repo" -w /repo "$PHP_IMAGE" bash .github/unraid-compat/php_lint_test.sh
+
+      # Runs after a failed lint test too: this one reports on the plugin's own files
+      - name: PHP lint on the PHP this Unraid ships
+        if: ${{ (success() || failure()) && env.RUNS == 'true' }}
+        run: docker run --rm -v "$PWD:/repo" -w /repo "$PHP_IMAGE" bash .github/unraid-compat/php_lint.sh
+
+  # One check for branch protection: the version rows rename themselves as Renovate moves them
+  unraid-compat:
+    name: Unraid compatibility
+    needs: unraid
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every Unraid version passed
+        env:
+          RESULT: ${{ needs.unraid.result }}
+        run: '[ "$RESULT" = success ]'

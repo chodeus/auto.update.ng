@@ -13,13 +13,14 @@ fail() { echo "FAIL: $*" >&2; fails=$((fails + 1)); }
 
 # A step as Unraid runs it, entities filled in, with its folders moved under the scratch folder. $1 = which FILE block.
 step_of() {
-  xmllint --noent --xpath "string(/PLUGIN/FILE[$1]/INLINE)" "$plg" | sed -e "s|/var/log/packages|$root/packages|g" \
-    -e "s|/boot/config/plugins/$name|$root/config|g" -e "s|/usr/local/emhttp/plugins/$name|$root/page|g"
+  local s
+  s=$(xmllint --noent --xpath "string(/PLUGIN/FILE[$1]/INLINE)" "$plg" | sed -e "s|/var/log/packages|$root/packages|g" \
+    -e "s|/boot/config/plugins/$name|$root/config|g" -e "s|/usr/local/emhttp/plugins/$name|$root/page|g") || exit 1
+  ! grep -qE '(^|[ "=])/[A-Za-z]' <<<"${s//"$root"/ROOT}" || { echo "FAIL: step [$1] names a path this test does not move" >&2; exit 1; }
+  printf '%s\n' "$s"
 }
 step=$(step_of 'not(@Name) and not(@Method)')
-package=$(xmllint --noent --xpath 'string(/PLUGIN/FILE/@Name)' "$plg")
-package=${package##*/}
-package=${package%.txz}
+package=$(basename "$(xmllint --noent --xpath 'string(/PLUGIN/FILE/@Name)' "$plg")" .txz)
 older="$name-1999.01.01-noarch-1.txz"
 mkdir -p "$root/packages" "$root/config" "$root/page"
 touch "$root/config/$older" "$root/config/$package.txz" "$root/config/settings.cfg"

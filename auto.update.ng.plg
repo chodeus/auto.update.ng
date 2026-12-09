@@ -3,7 +3,7 @@
 <!ENTITY name "auto.update.ng">
 <!ENTITY author "chodeus">
 <!ENTITY launch "Settings/AutoUpdateNG">
-<!ENTITY pluginURL "https://raw.githubusercontent.com/chodeus/auto.update.ng/main/auto.update.ng.plg">
+<!ENTITY pluginURL "https://raw.githubusercontent.com/chodeus/auto.update.ng/beta/auto.update.ng.plg">
 <!ENTITY version "0000.00.00">
 <!ENTITY md5 "00000000000000000000000000000000">
 <!ENTITY package "&name;-&version;-noarch-1">

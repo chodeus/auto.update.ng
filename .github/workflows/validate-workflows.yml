@@ -1,0 +1,41 @@
+name: Validate workflows
+
+on:
+  push:
+    branches: [main, beta]
+    paths:
+      - '.github/workflows/**'
+  # Keep actionlint out of the required checks while this filter is here: a pull request that skips it would wait forever.
+  pull_request:
+    paths:
+      - '.github/workflows/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  actionlint:
+    name: actionlint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Install actionlint
+        id: install
+        shell: bash
+        env:
+          # renovate: datasource=github-releases depName=rhysd/actionlint extractVersion=^v(?<version>.+)$
+          ACTIONLINT_VERSION: 1.7.12
+        run: |
+          bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/914e7df21a07ef503a81201c76d2b11c789d3fca/scripts/download-actionlint.bash) "$ACTIONLINT_VERSION"
+          echo "exe=$PWD/actionlint" >> "$GITHUB_OUTPUT"
+
+      - name: Run actionlint
+        shell: bash
+        env:
+          SHELLCHECK_OPTS: --severity=warning
+        run: ${{ steps.install.outputs.exe }} -color

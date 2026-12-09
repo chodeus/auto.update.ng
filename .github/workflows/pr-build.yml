@@ -1,0 +1,25 @@
+# Test-builds a pull request each time the test-build label is added; a newer press replaces a waiting one.
+# Needs that repo label, "PR publish" and "PR cleanup". Mechanics: chodeus-ops unraid-plugin-pr-build.yml.
+
+name: PR build
+# PR publish reads the pull request from this name
+run-name: 'PR build #${{ github.event.pull_request.number }}'
+
+on:
+  pull_request:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # Only the label press builds; the pull request's own build script runs with a read-only token.
+    if: github.event.label.name == 'test-build'
+    # Pin to a reviewed chodeus-ops commit.
+    uses: chodeus/chodeus-ops/.github/workflows/unraid-plugin-pr-build.yml@913ced806eeb4d8fca11fce2214ad8d650b10ab9 # main
+    with:
+      plg_file: auto.update.ng.plg
+      pr_number: ${{ github.event.pull_request.number }}
+      head_sha: ${{ github.event.pull_request.head.sha }}
+      base_branch: ${{ github.event.pull_request.base.ref }}

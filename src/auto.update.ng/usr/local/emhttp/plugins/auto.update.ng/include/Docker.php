@@ -50,6 +50,30 @@ final class Docker
         return $code !== true && str_starts_with((string)($said['message'] ?? ''), 'No such container');
     }
 
+    /** Runs Unraid's own update script for one container and waits for it. It tells no result up to 7.4.1: judge by inspect(). */
+    public function update(string $name): void
+    {
+        // The script decodes its argument. No pipe is read: see Hooks::run().
+        exec(escapeshellarg(self::SCRIPTS . '/update_container') . ' ' . escapeshellarg(rawurlencode($name)) . ' > /dev/null 2>&1');
+    }
+
+    /** Removes an image by its full Id, never forced, unless a tag or a container still uses it. @return ?string why it is not removed */
+    public function removeUnused(string $id): ?string
+    {
+        if (!preg_match('/^sha256:[0-9a-f]{64}$/', $id)) return 'kept, its Id cannot be read';
+        $image = $this->client->getDockerJSON("/images/$id/json", 'GET', $code);
+        if ($code !== true) return str_starts_with((string)($image['message'] ?? ''), 'No such image') ? 'gone already' : 'kept, Docker did not answer about it';
+        // Docker's plain removal takes an image's last tag with it: the tag check is ours
+        if (!empty($image['RepoTags'])) return 'kept, the tag ' . $image['RepoTags'][0] . ' names it';
+        $containers = $this->client->getDockerJSON('/containers/json?all=1', 'GET', $code);
+        if ($code !== true) return "kept, Docker's container list could not be read";
+        foreach ($containers as $c) {
+            if (($c['ImageID'] ?? null) === $id) return 'kept, container ' . ltrim((string)($c['Names'][0] ?? ''), '/') . ' uses it';
+        }
+        $said = $this->client->getDockerJSON("/images/$id", 'DELETE', $code);
+        return $code === true ? null : 'kept, Docker refused: ' . ($said['message'] ?? $code);
+    }
+
     /** The full Id of the image a tag or other reference points to on this server, or null */
     public function imageOf(string $reference): ?string
     {

@@ -50,6 +50,8 @@ for _ in $(seq 100); do [ -s /var/run/dockerd.pid ] && break; sleep 0.1; done
 expect() { [ "$2" = "$3" ] || fail "$1: got '$2', not '$3'"; } # expect <what> <actual> <expected>
 remote() { php "$here/fake/docker.php" remote "$@" || fail "remote $*"; }
 engine() { curl -s --unix-socket /var/run/docker.sock -X "$1" "http://docker$2"; } # engine <method> <path>
+# answer <key> <method> <path>: one value of Docker's JSON answer, or nothing
+answer() { engine "$2" "$3" | php -r 'echo json_decode(stream_get_contents(STDIN), true)[$argv[1]] ?? "";' "$1"; }
 # image <tag> <label>: the registry holds image <label> for the tag, and Docker has pulled it
 image() { remote "$1" "$2"; engine POST "/images/create?fromImage=$1" | grep -q '"Status: ' || fail "image $*"; }
 # inspect <name> <key>...: one value of Docker's own inspect answer

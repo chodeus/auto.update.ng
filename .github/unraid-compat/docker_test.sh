@@ -26,8 +26,6 @@ pulled() {
 }
 # update <name>: Unraid's own update script, as the plugin runs it; PHP exits 255 on a fatal error
 update() { $dockerman/scripts/update_container "$1" >/dev/null; [ $? -ne 255 ] || fail "Unraid's update script crashed on $1"; }
-# answer <key> <method> <path>: one value of Docker's JSON answer, or nothing
-answer() { engine "$2" "$3" | php -r 'echo json_decode(stream_get_contents(STDIN), true)[$argv[1]] ?? "";' "$1"; }
 # on_its_tag <name> <tag>: whether the container runs the image its tag points to
 on_its_tag() {
 	unraid '$tagged = $client->getImageID($argv[2]);

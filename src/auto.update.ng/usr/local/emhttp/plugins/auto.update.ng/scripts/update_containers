@@ -5,14 +5,19 @@ namespace AutoUpdateNG;
 
 $docroot ??= ($_SERVER['DOCUMENT_ROOT'] ?: '/usr/local/emhttp');
 require_once "$docroot/plugins/dynamix.docker.manager/include/DockerClient.php";
-foreach (['Settings', 'Report', 'Docker', 'DockerRun'] as $file) require_once dirname(__DIR__) . "/include/$file.php";
+foreach (['Settings', 'Report', 'Lock', 'Hooks', 'Docker', 'DockerRun'] as $file) require_once dirname(__DIR__) . "/include/$file.php";
 
 $report = new Report('Docker');
 $notify = Settings::DEFAULTS['docker']['notify'];
 try {
+    // dcron can start a job twice
+    if (!Lock::take(basename(__FILE__))) {
+        $report->log('Another Docker update run is still going: this one ends');
+        exit(0);
+    }
     $settings = Settings::load()['docker'];
     $notify = $settings['notify'];
-    (new DockerRun(new Docker(new \DockerClient(), new \DockerTemplates()), $report, $settings))->run();
+    (new DockerRun(new Docker(new \DockerClient(), new \DockerTemplates()), $report, new Hooks($report), $settings))->run();
 } catch (\Throwable $e) {
     $report->add('could not check', 'Docker', 'the run stopped: ' . $e->getMessage() . ($e instanceof \RuntimeException ? '' : " ({$e->getFile()}:{$e->getLine()})"));
     $report->send($notify);

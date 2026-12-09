@@ -73,7 +73,7 @@ bash "$work/pkg_build.sh" --version 2026.01.02.4 >/dev/null
 [ "$(packages)" = 1 ] || fail "a second build left $(packages) packages in dist/"
 [ "$(entity pluginURL)" = "https://raw.githubusercontent.com/chodeus/$name/main/$name.plg" ] || fail "pluginURL without --branch is '$(entity pluginURL)'"
 
-# A build that fails once its package is written puts dist/ and the manifest back as the last good build left them.
+# A build that fails before its new manifest is in place puts dist/ and the manifest back as the last good build left them.
 late_failure() {  # $1 tool that fails, $2 glob for the last argument of the call that fails, $3 version to build
   local tool="$1" real err why="a build of $3 whose $1 fails on $2"
   real=$(command -v "$tool")

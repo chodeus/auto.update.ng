@@ -1,0 +1,41 @@
+<?xml version="1.0" standalone="yes"?>
+<!DOCTYPE PLUGIN [
+<!ENTITY name "auto.update.ng">
+<!ENTITY author "chodeus">
+<!ENTITY launch "Settings/AutoUpdateNG">
+<!ENTITY pluginURL "https://raw.githubusercontent.com/chodeus/auto.update.ng/main/auto.update.ng.plg">
+<!ENTITY version "0000.00.00">
+<!ENTITY md5 "00000000000000000000000000000000">
+<!ENTITY package "&name;-&version;-noarch-1">
+]>
+
+<PLUGIN name="&name;" author="&author;" version="&version;" launch="&launch;" pluginURL="&pluginURL;" icon="refresh" support="https://github.com/chodeus/auto.update.ng/issues" min="7.0.0">
+
+<CHANGES>
+
+</CHANGES>
+
+<!-- The package. It stays on the flash drive so Unraid installs it again at boot. -->
+<FILE Name="/boot/config/plugins/&name;/&package;.txz" Run="upgradepkg --install-new --reinstall">
+<URL>https://github.com/chodeus/auto.update.ng/releases/download/v&version;/&package;.txz</URL>
+<MD5>&md5;</MD5>
+</FILE>
+
+<!-- Must stay below the package block: older packages go only once this one is installed. -->
+<FILE Run="/bin/bash">
+<INLINE>
+[ -e /var/log/packages/&package; ] || { echo "&package; did not install"; exit 1; }
+find /boot/config/plugins/&name; -maxdepth 1 -type f -name '&name;-*.txz' ! -name '&package;.txz' -delete
+echo "&name; &version; is installed"
+</INLINE>
+</FILE>
+
+<FILE Run="/bin/bash" Method="remove">
+<INLINE>
+removepkg &package;
+rm -rf /usr/local/emhttp/plugins/&name;
+rm -rf /boot/config/plugins/&name;
+</INLINE>
+</FILE>
+
+</PLUGIN>

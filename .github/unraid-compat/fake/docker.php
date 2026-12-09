@@ -12,7 +12,7 @@ function fake_state(callable $do) {
     $fh = fopen(FAKE_STATE, 'c+');
     flock($fh, LOCK_EX);
     $s = json_decode((string)stream_get_contents($fh), true)
-        ?: ['containers' => [], 'images' => [], 'remote' => [], 'networks' => ['bridge' => 'bridge', 'host' => 'host', 'none' => 'null'], 'made' => 0];
+        ?: ['containers' => [], 'images' => [], 'remote' => [], 'networks' => ['bridge' => 'bridge', 'host' => 'host', 'none' => 'null'], 'made' => 0, 'fail' => []];
     $out = $do($s);
     ftruncate($fh, 0);
     rewind($fh);
@@ -51,12 +51,13 @@ function fake_remote(array $s, string $tag): ?array {
 }
 
 function fake_networks(array $c): array {
+    if (str_starts_with($c['Net'], 'container:')) return [];
     return [$c['Net'] => ['IPAddress' => $c['Status'] === 'running' && $c['Net'] !== 'host' ? '172.17.0.2' : '']];
 }
 
 function fake_listed(array $s, array $c): array {
     $tagged = fake_image($s, $c['Ref']);
-    $status = ['running' => 'Up 2 hours', 'exited' => 'Exited (0) 2 hours ago', 'created' => 'Created'][$c['Status']];
+    $status = ['running' => 'Up 2 hours', 'paused' => 'Up 2 hours (Paused)', 'exited' => 'Exited (0) 2 hours ago', 'created' => 'Created'][$c['Status']];
     return [
         'Id' => $c['Id'], 'Names' => ["/{$c['Name']}"], 'ImageID' => $c['ImageID'], 'Command' => 'sleep infinity', 'Created' => $c['Created'],
         // Docker names the image by Id once its tag has moved to another image
@@ -67,10 +68,10 @@ function fake_listed(array $s, array $c): array {
 }
 
 function fake_inspected(array $c): array {
-    $up = $c['Status'] === 'running';
+    $up = in_array($c['Status'], ['running', 'paused'], true);
     return [
         'Id' => $c['Id'], 'Name' => "/{$c['Name']}", 'Image' => $c['ImageID'],
-        'State' => ['Status' => $c['Status'], 'Running' => $up, 'Paused' => false, 'Pid' => $up ? 4242 : 0],
+        'State' => ['Status' => $c['Status'], 'Running' => $up, 'Paused' => $c['Status'] === 'paused', 'Pid' => $up ? 4242 : 0],
         'Config' => ['Image' => $c['Ref'], 'Labels' => (object)$c['Labels'], 'ExposedPorts' => null],
         'HostConfig' => ['NetworkMode' => $c['Net'], 'Binds' => null, 'CpusetCpus' => '', 'PortBindings' => (object)[]],
         'NetworkSettings' => ['Networks' => (object)fake_networks($c)],
@@ -100,13 +101,46 @@ function fake_pull(array &$s, string $tag): ?array {
     return [200, [...$lines, ['status' => "Digest: {$remote['Digest']}"], ['status' => 'Status: ' . ($new ? 'Downloaded newer image for ' : 'Image is up to date for ') . $tag]]];
 }
 
+// Docker's refusal to start a container whose network owner is gone or stopped, else null. A paused owner is no refusal.
+function fake_no_network(array $s, array $c): ?array {
+    if (!str_starts_with($c['Net'], 'container:')) return null;
+    $owner = fake_container($s, substr($c['Net'], 10));
+    if ($owner === null) return [500, [['message' => 'joining network namespace of container: No such container: ' . substr($c['Net'], 10)]]];
+    $o = $s['containers'][$owner];
+    if (in_array($o['Status'], ['running', 'paused'], true)) return null;
+    return [409, [['message' => "cannot join network namespace of a non running container: container {$o['Name']} is {$o['Status']}"]]];
+}
+
 function fake_power(array &$s, string $ref, string $verb): array {
     $i = fake_container($s, $ref);
     if ($i === null) return [404, [['message' => "No such container: $ref"]]];
     $c = &$s['containers'][$i];
-    if (($c['Status'] === 'running') === ($verb === 'start')) return [304, []];
-    $c['Status'] = $verb === 'start' ? 'running' : 'exited';
+    $no = fn(int $code, string $why) => [$code, [['message' => $why]]];
+    $next = ['start' => 'running', 'stop' => 'exited', 'pause' => 'paused', 'unpause' => 'running'][$verb];
+    if ($verb === 'pause' && $c['Status'] !== 'running') return $no(409, "container {$c['Id']} is " . ($c['Status'] === 'paused' ? 'already paused' : 'not running'));
+    if ($verb === 'unpause' && $c['Status'] !== 'paused') return $no(500, "Container {$c['Id']} is not paused");
+    if ($verb === 'start' && $c['Status'] === 'paused') return $no(409, 'cannot start a paused container, try unpause instead');
+    if (in_array($verb, ['start', 'stop'], true) && in_array($c['Status'], ['running', 'paused'], true) === ($verb === 'start')) return [304, []];
+    $refused = $verb === 'start' ? fake_no_network($s, $c) : null;
+    if ($refused) return $refused;
+    $c['Status'] = $next;
     return [204, []];
+}
+
+// DELETE /images/<id>: Docker keeps an image a container uses, unless every such container is stopped and the call is forced
+function fake_remove_image(array &$s, string $ref, bool $force): array {
+    $i = fake_image($s, $ref);
+    if ($i === null) return [404, [['message' => "No such image: $ref"]]];
+    $img = $s['images'][$i];
+    $no = fn(string $why) => [409, [['message' => 'conflict: unable to delete ' . substr($img['Id'], 7, 12) . " $why"]]];
+    foreach ($s['containers'] as $c) {
+        if ($c['ImageID'] !== $img['Id']) continue;
+        if (in_array($c['Status'], ['running', 'paused'], true)) return $no('(cannot be forced) - image is being used by running container ' . substr($c['Id'], 0, 12));
+        if (!$force) return $no('(must be forced) - image is being used by stopped container ' . substr($c['Id'], 0, 12));
+    }
+    if (count($img['RepoTags']) > 1 && !$force) return $no('(must be forced) - image is referenced in multiple repositories');
+    array_splice($s['images'], $i, 1);
+    return [200, [[...array_map(fn($t) => ['Untagged' => $t], $img['RepoTags']), ['Deleted' => $img['Id']]]]];
 }
 
 // [status, one JSON value per body line], or null for a request this fake does not know
@@ -135,7 +169,10 @@ function fake_engine(array &$s, string $method, string $target): ?array {
     if ($method === 'POST' && $path === '/images/create' && array_keys($query) === ['fromImage'] && is_string($query['fromImage'])) {
         return fake_pull($s, $query['fromImage']);
     }
-    if ($method === 'POST' && preg_match('#^/containers/([^/]+)/(start|stop)$#', $path, $m) && !array_diff(array_keys($query), $m[2] === 'stop' ? ['t'] : [])) {
+    if ($method === 'DELETE' && preg_match('#^/images/(sha256:[0-9a-f]+|[0-9a-f]{12,})$#', $path, $m) && in_array($query, [[], ['force' => '1']], true)) {
+        return fake_remove_image($s, $m[1], $query !== []);
+    }
+    if ($method === 'POST' && preg_match('#^/containers/([^/]+)/(start|stop|pause|unpause)$#', $path, $m) && !array_diff(array_keys($query), $m[2] === 'stop' ? ['t'] : [])) {
         return fake_power($s, $m[1], $m[2]);
     }
     return null;
@@ -172,20 +209,46 @@ function fake_create(array &$s, array $args, bool $run): ?array {
     $net ??= 'bridge';
     $at = fake_image($s, (string)$image);
     // A real Docker would pull a missing image; this one is asked only for images it has, on networks it has
-    if (!preg_match('/^[a-zA-Z0-9][a-zA-Z0-9_.-]+$/', (string)$name) || $at === null || !isset($s['networks'][$net])) return null;
-    if (fake_container($s, $name) !== null) {
-        return [$run ? 125 : 1, '', "Error response from daemon: Conflict. The container name \"/$name\" is already in use.\n"];
+    if (!preg_match('/^[a-zA-Z0-9][a-zA-Z0-9_.-]+$/', (string)$name) || $at === null || !(str_starts_with($net, 'container:') || isset($s['networks'][$net]))) return null;
+    // The CLI's words for a refusal: `run` exits 125 and adds a hint, `create` exits 1
+    $refused = fn(string $why, string $out = '') => $run
+        ? [125, $out, "docker: Error response from daemon: $why\n\nRun 'docker run --help' for more information\n"]
+        : [1, $out, "Error response from daemon: $why\n"];
+    $taken = fake_container($s, $name);
+    if ($taken !== null) {
+        $by = $s['containers'][$taken]['Id'];
+        return $refused("Conflict. The container name \"/$name\" is already in use by container \"$by\". You have to remove (or rename) that container to be able to reuse that name.");
     }
+    [$step, $why] = $s['fail'][$name] ?? [null, null];
+    unset($s['fail'][$name]);
+    if ($step === 'create') return $refused($why);
+    // Docker stores the owner's full Id; an owner it cannot find stays as written
+    $owner = str_starts_with($net, 'container:') ? fake_container($s, substr($net, 10)) : null;
+    if ($owner !== null) $net = 'container:' . $s['containers'][$owner]['Id'];
     $made = ++$s['made'];
-    $id = fake_id('container', "$made $name");
-    $s['containers'][] = ['Id' => $id, 'Name' => $name, 'Ref' => $image, 'ImageID' => $s['images'][$at]['Id'], 'Status' => $run ? 'running' : 'created',
+    $c = ['Id' => fake_id('container', "$made $name"), 'Name' => $name, 'Ref' => $image, 'ImageID' => $s['images'][$at]['Id'], 'Status' => 'created',
         'Net' => $net, 'Labels' => $labels, 'Created' => 1700000000 + $made];
-    return [0, "$id\n", ''];
+    // A run that cannot start leaves the container created
+    $why = $run ? ($step === 'start' ? $why : (fake_no_network($s, $c)[1][0]['message'] ?? null)) : null;
+    if ($run && $why === null) $c['Status'] = 'running';
+    $s['containers'][] = $c;
+    return $why === null ? [0, "{$c['Id']}\n", ''] : $refused($why, "{$c['Id']}\n");
 }
 
 // [exit status, stdout, stderr], or null for a command line this fake does not know
 function fake_cli(array &$s, array $args): ?array {
     if (in_array($args[0] ?? '', ['create', 'run'], true)) return fake_create($s, array_slice($args, 1), $args[0] === 'run');
+    if (count($args) === 3 && $args[0] === 'inspect' && str_starts_with($args[1], '--format=')) {
+        $i = fake_container($s, $args[2]);
+        if ($i === null) return [1, "\n", "error: no such object: {$args[2]}\n"];
+        $c = $s['containers'][$i];
+        $networks = implode(' ', array_map(fn($n) => "$n:0xc000000000", array_keys(fake_networks($c))));
+        return match (substr($args[1], 9)) {
+            '{{.Name}}' => [0, "/{$c['Name']}\n", ''],
+            '{{.State.Pid}} {{.NetworkSettings.Networks}}' => [0, fake_inspected($c)['State']['Pid'] . " map[$networks]\n", ''],
+            default => null,
+        };
+    }
     $list = fn(array $names) => [0, $names ? implode("\n", $names) . "\n" : '', ''];
     if ($args === ['network', 'ls', '--format={{.Name}}={{.Driver}}']) return $list(array_map(fn($n, $d) => "$n=$d", array_keys($s['networks']), $s['networks']));
     if ($args === ['network', 'ls', '--filter', 'driver=bridge', '--filter', 'driver=macvlan', '--filter', 'driver=ipvlan', '--format={{.Name}}']) {
@@ -220,6 +283,11 @@ if ($mode === 'answer' && in_array(count($args), [2, 4], true)) {
         if (count($args) === 4) $s['answers']["$args[0] $args[1]"] = [(int)$args[2], $args[3]];
         else unset($s['answers']["$args[0] $args[1]"]);
     });
+    exit(0);
+}
+// `fail <name> create|start <text>`: Docker refuses that step of the next create or run of the name
+if ($mode === 'fail' && count($args) === 3 && in_array($args[1], ['create', 'start'], true)) {
+    fake_state(function (array &$s) use ($args) { $s['fail'][$args[0]] = [$args[1], $args[2]]; });
     exit(0);
 }
 if ($mode === 'serve') {
@@ -259,5 +327,5 @@ if ($mode === 'serve') {
     }
 }
 fwrite(STDERR, "usage: docker.php serve | cli <docker arguments> | remote <tag> <label> [unchecked] | remote <tag> error <status> <text>"
-    . " | answer <method> <target> [<status> <message>]\n");
+    . " | answer <method> <target> [<status> <message>] | fail <name> create|start <text>\n");
 exit(2);

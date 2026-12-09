@@ -4,10 +4,11 @@ namespace AutoUpdateNG;
 /** The frame of a cron entry: one run at a time; a run still going an hour later, or one that stops, is "could not check". */
 final class Entry
 {
-    /** Calls $run(the settings of $group) under the lock of $script. @return int the exit status: 1 when the run stopped */
+    /** Calls $run(the settings of $group) under the lock of $script, then leaves the run for the settings page. @return int the exit status: 1 when the run stopped */
     public static function run(string $script, Report $report, string $group, string $stuck, callable $run): int
     {
         $notify = Settings::DEFAULTS[$group]['notify'];
+        $status = 0;
         try {
             if (!Lock::take($script)) {
                 $age = Lock::age($script);
@@ -24,11 +25,13 @@ final class Entry
             $settings = Settings::load()[$group];
             $notify = $settings['notify'];
             $run($settings);
-            return 0;
         } catch (\Throwable $e) {
             $report->add('could not check', $report->area, 'the run stopped: ' . $e->getMessage() . ($e instanceof \RuntimeException ? '' : " ({$e->getFile()}:{$e->getLine()})"));
             $report->send($notify);
-            return 1;
+            $status = 1;
         }
+        // Not reached by a second start: the run that is going leaves its own
+        $report->keep(new State(State::DIR . "/last-run-$group.json"));
+        return $status;
     }
 }

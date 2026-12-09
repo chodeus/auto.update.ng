@@ -25,7 +25,9 @@ final class State
         $this->data = $data;
         if ($data === $this->saved) return true;
         $tmp = "$this->file.tmp";
-        if (@file_put_contents($tmp, json_encode($data, JSON_PRETTY_PRINT) . "\n") === false || !@rename($tmp, $this->file)) return false;
+        // A program's error line is not always UTF-8
+        $json = json_encode($data, JSON_PRETTY_PRINT | JSON_INVALID_UTF8_SUBSTITUTE);
+        if ($json === false || @file_put_contents($tmp, "$json\n") === false || !@rename($tmp, $this->file)) return false;
         $this->saved = $data;
         return true;
     }

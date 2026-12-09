@@ -8,9 +8,12 @@ final class Report
     private const NOTIFY = '/usr/local/emhttp/webGui/scripts/notify';
     /** @var array<string, list<string>> outcome => its lines */
     private array $lines = [];
+    private int $started;
+    private string $last = '';
 
     public function __construct(public readonly string $area)
     {
+        $this->started = time();
         // Unraid's Docker client prints its socket error with no line end: every piece of output ends its line
         ob_start(fn(string $piece) => $piece === '' || str_ends_with($piece, "\n") ? $piece : "$piece\n", 1);
     }
@@ -19,6 +22,7 @@ final class Report
     public function log(string $line): void
     {
         $line = trim((string)preg_replace('/\s+/', ' ', $line));
+        $this->last = $line;
         echo "$line\n";
         \my_logger($line, 'auto.update.ng');
     }
@@ -29,6 +33,15 @@ final class Report
         $line = trim((string)preg_replace('/\s+/', ' ', "$name: $outcome" . ($reason === '' ? '' : ": $reason")));
         $this->lines[$outcome][] = $line;
         $this->log($line);
+    }
+
+    /** Leaves the run for the settings page: when it started, each outcome's count, the outcome lines and its last log line */
+    public function keep(State $file): void
+    {
+        $counts = [];
+        foreach (self::OUTCOMES as $outcome) $counts[$outcome] = count($this->lines[$outcome] ?? []);
+        $run = ['time' => $this->started, 'counts' => $counts, 'lines' => array_merge(...array_values($this->lines)), 'ended' => $this->last];
+        if (!$file->save($run)) $this->log("$file->file could not be written: the settings page shows an older run");
     }
 
     /** The summary line, and one Unraid notification when $notify is on and there is an outcome to tell */

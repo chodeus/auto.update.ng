@@ -116,7 +116,8 @@ notified 'failing hooks' alert 'Docker: 1 updated, 1 not updated, 1 needs attent
 # A template that names another tag than the container: Unraid makes it again from the template, and that is no update
 rm -r $hooks; image $T/web:pinned web6; sed -i "s#<Repository>.*</Repository>#<Repository>$T/web:pinned</Repository>#" $templates/my-first.xml
 run '{"selected": ["first"]}'; notified 'a template on another tag' warning 'Docker: 1 not updated'
-says 'a template on another tag' "first: not updated: Unraid made it again, but not on the image of $T/web:latest: check the Repository in its template"
+why="first: not updated: Unraid made it again, but not on the image of $T/web:latest: check the Repository in its template"
+says 'a template on another tag' "$why"; expect 'the run left for the page' "$(kept docker)" "{\"counts\":{\"updated\":0,\"not updated\":1,\"needs attention\":0,\"could not check\":0},\"lines\":[\"$why\"],\"ended\":\"Docker: 1 not updated\"}"
 managed first $T/web:latest; start first
 
 # A before hook that stops its container and an after hook that starts it: the result is read after the after hook

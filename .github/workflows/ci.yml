@@ -112,11 +112,11 @@ jobs:
       RUNS: ${{ matrix.row != 'newest tag' || contains(matrix.unraid, '-') }}
       PHP_IMAGE: php:${{ matrix.php }}-cli
     steps:
-      - name: Nothing newer than the release rows
+      - name: No beta or release candidate to test
         if: env.RUNS != 'true'
         env:
           UNRAID_VERSION: ${{ matrix.unraid }}
-        run: echo "::notice::Unraid $UNRAID_VERSION is a release, so its own release row tests it"
+        run: echo "::notice::Unraid $UNRAID_VERSION is no beta or release candidate, so this row runs nothing; releases run in their own rows"
 
       - name: Checkout
         if: env.RUNS == 'true'

@@ -1,6 +1,6 @@
 #!/bin/bash
 # php_lint.sh on fixtures: clean files pass; a syntax error inside a short tag or a php-shebang script, a deprecation, a
-# warning and a folder with no PHP each stop it.
+# warning, a folder with no PHP and a PHP that skips the lint's settings each stop it.
 # shellcheck disable=SC2016  # the fixtures are PHP source, kept as written
 set -u
 lint=$(cd "$(dirname "$0")" && pwd)/php_lint.sh
@@ -32,4 +32,7 @@ expect script 1 'script/updater'
 expect deprecated 1 'PHP Deprecated:'
 expect warning 1 'PHP Warning:'
 expect empty 1 'no PHP file under'
+mkdir "$tmp/bin" || exit 2
+printf '#!/bin/sh\nexec %s -n "$@"\n' "$(command -v php)" > "$tmp/bin/php" && chmod +x "$tmp/bin/php" || exit 2
+PATH="$tmp/bin:$PATH" expect deprecated 1 'FAILED: the lint settings did not load'
 echo 'php_lint tests passed'

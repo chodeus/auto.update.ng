@@ -29,8 +29,22 @@ class MatrixCheckTest(unittest.TestCase):
                          ["the 'newest tag' row names 7.4.1-rc.2, older than the release row 7.4.1"])
         self.assertEqual(matrix_check.problems(ci(*rows, tag="'7.4.0', php: '8.4'"), PLG),
                          ["the 'newest tag' row names 7.4.0, older than the release row 7.4.1"])
-        self.assertEqual(matrix_check.problems(ci(*rows, tag="'7.5', php: '8.4'"), PLG),
-                         ["the 'newest tag' row 7.5 is not a version x.y.z or x.y.z-<pre-release>"])
+        for tag in ('7.5', 'master', '7.4.2rc1', '7.5.0+1'):
+            with self.subTest(tag=tag):
+                self.assertEqual(matrix_check.problems(ci(*rows, tag=f"'{tag}', php: '8.4'"), PLG),
+                                 [f"the 'newest tag' row {tag} is not a version x.y.z or x.y.z-<pre-release>"])
+
+    def test_a_second_newest_tag_row_and_a_beta_as_release_row_are_named(self):
+        text = ci('7.0.1', '7.1.4', '7.2.7', '7.3.5', '7.4.0') + "\n          - {unraid: '7.4.0', php: '8.4', row: 'newest tag'}"
+        self.assertEqual(matrix_check.problems(text, PLG), ["ci.yml needs exactly one 'newest tag' row, not 2"])
+        self.assertEqual(matrix_check.problems(ci('7.0.1', '7.1.4', '7.2.7', '7.3.5', '7.4.0-beta.1'), PLG), [
+            'release row 7.4.0-beta.1 is not a release version x.y.z',
+            'Unraid 7.4.0 is out: give it a release row, with the PHP its release notes name'])
+
+    def test_a_later_major_needs_its_first_minor_when_the_min_is_past_a_first_minor(self):
+        plg = PLG.replace('min="7.0.0"', 'min="7.1.0"')
+        self.assertEqual(matrix_check.problems(ci('7.1.4', '7.2.7', '7.3.5', '7.4.0', '8.1.0', tag="'8.1.0', php: '8.4'"), plg),
+                         ["no release row for Unraid 8.0, between the .plg's min and the newest row"])
 
     def test_a_newest_tag_past_a_release_needs_that_minors_row(self):
         rows = ('7.0.1', '7.1.4', '7.2.7', '7.3.5', '7.4.0')

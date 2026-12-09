@@ -1,5 +1,5 @@
 #!/bin/bash
-# Sourced by the Docker tests: one Unraid version in this container, its own PHP files from <webgui-tree>, with Docker and
+# Sourced by a test: one Unraid version in this container, its own PHP files from <webgui-tree>, with Docker and
 # the registry of registry.test faked by fake/docker.php. Usage: . docker_lib.sh <webgui-tree> <unraid-version>
 # shellcheck disable=SC2015,SC2016  # each chain ends in fail, which exits; the single-quoted code is PHP's to expand
 version=$2; here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -49,6 +49,14 @@ for _ in $(seq 100); do [ -s /var/run/dockerd.pid ] && break; sleep 0.1; done
 [ -s /var/run/dockerd.pid ] || fail "the fake Docker did not start: $(cat /var/log/dockerd.log)"
 
 expect() { [ "$2" = "$3" ] || fail "$1: got '$2', not '$3'"; } # expect <what> <actual> <expected>
+out='' # a test's run() leaves here what the run printed
+says() { grep -qxF -- "$2" <<< "$out" || fail "$1: no line '$2' in: $out"; } # says <what> <whole line>
+unsaid() { ! grep -qF -- "$2" <<< "$out" || fail "$1: '$2' in: $out"; }      # unsaid <what> <text>
+# notified <what> [<level> <subject>]: the run left this one notification, or none; then they are cleared. Unraid quotes the values from 7.2
+notified() {
+	expect "$1" "$(cat /tmp/notifications/unread/*.notify 2>/dev/null | grep -E '^(importance|subject)=' | sort | tr -d '"' | tr '\n' ' ')" "${2:+importance=$2 subject=$3 }"
+	rm -f /tmp/notifications/*/*.notify
+}
 remote() { php "$here/fake/docker.php" remote "$@" || fail "remote $*"; }
 engine() { curl -s --unix-socket /var/run/docker.sock -X "$1" "http://docker$2"; } # engine <method> <path>
 # answer <key> <method> <path>: one value of Docker's JSON answer, or nothing

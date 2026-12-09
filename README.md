@@ -4,15 +4,17 @@ An Unraid plugin that will update Docker containers and plugins on a schedule.
 
 Inspired by Squid's CA Auto Update Applications. Written from scratch: it shares no code with it.
 
-**Status:** in development. There is no release yet. The Docker update run is built and tested, but nothing starts
-it yet: the settings page and schedules come next.
+**Status:** in development. There is no release yet. The Docker and plugin update runs are built and tested, but
+nothing starts them yet: the settings page and schedules come next.
 
 ## Features
 
 - **Container updates**: one container at a time, each checked afterwards by what Docker shows.
 - **Shared networks**: containers on another container's network (a VPN container, for example) are rebuilt on it
   after its update.
-- **Hooks**: your own scripts run before and after updates. See [Hooks](docs/hooks.md).
+- **Plugin updates**: the plugins you choose, with Unraid's own plugin command; each new version waits the days you
+  set. This plugin goes last; the Unraid OS is never updated.
+- **Hooks**: your own scripts run before and after container updates. See [Hooks](docs/hooks.md).
 - **Report**: one Unraid notification per run, a summary such as "Docker: 2 updated, 1 needs attention". Its details
   give each container's result and reason, and the system log has every line.
 
@@ -29,7 +31,6 @@ it yet: the settings page and schedules come next.
 ## Coming next
 
 - Settings page and schedules
-- Plugin updates: each new version waits the days you choose
 - Import of your CA Auto Update Applications settings and scripts
 
 ## Requirements

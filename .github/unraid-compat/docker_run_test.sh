@@ -14,13 +14,6 @@ run() {
 	out=$($plugin/scripts/update_containers 2>&1); status=$?
 	asked=$(tail -n "+$((before + 1))" $fakes); pulls=$(grep -c 'POST /images/create' <<< "$asked")
 }
-says() { grep -qxF -- "$2" <<< "$out" || fail "$1: no line '$2' in: $out"; } # says <what> <whole line>
-unsaid() { ! grep -qF -- "$2" <<< "$out" || fail "$1: '$2' in: $out"; }      # unsaid <what> <text>
-# notified <what> [<level> <subject>]: the run left this one notification, or none; then they are cleared. Unraid quotes the values from 7.2
-notified() {
-	expect "$1" "$(cat /tmp/notifications/unread/*.notify 2>/dev/null | grep -E '^(importance|subject)=' | sort | tr -d '"' | tr '\n' ' ')" "${2:+importance=$2 subject=$3 }"
-	rm -f /tmp/notifications/*/*.notify
-}
 # after_start <name> <command>: <name>'s before hook leaves a process that runs <command> 3 s after Docker makes its new container
 after_start() {
 	mkdir -p $hooks/before

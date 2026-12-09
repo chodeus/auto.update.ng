@@ -8,7 +8,7 @@ final class DockerRun
     private const SETTLE = 10;
 
     /** @param array{mode: string, selected: list<string>, notify: bool} $settings */
-    public function __construct(private Docker $docker, private Report $report, private Hooks $hooks, private array $settings) {}
+    public function __construct(private Docker $docker, private Report $report, private Hooks $hooks, private Network $network, private array $settings) {}
 
     public function run(): void
     {
@@ -94,10 +94,11 @@ final class DockerRun
         if (!$pending) return;
         $go = $this->hooks->run('before-all');
         $left = [];
-        foreach ($pending as $c) {
+        foreach ($this->network->order($pending) as $c) {
             if ($go) $left[] = $this->updateOne($c['Name'], $c['Image']);
             else $this->report->add('not updated', $c['Name'], 'the before-all hook failed');
         }
+        $this->network->finish();
         if (!$this->hooks->run('after-all')) $this->report->add('needs attention', 'after-all hook', 'it failed');
         foreach (array_unique(array_filter($left)) as $image) {
             $this->report->log('old image ' . substr($image, 7, 12) . ': ' . ($this->docker->removeUnused($image) ?? 'removed'));
@@ -126,6 +127,7 @@ final class DockerRun
         $this->docker->update($name);
         // The report goes out at the end of the run: judge what the after hook left, which may start the container again
         if (!$this->hooks->run('after', $name)) $this->report->add('needs attention', "after hook $name", 'it failed');
+        $this->network->after($name, $before['Id']);
         $after = $this->settled($name, $before);
         $this->report->add(...$this->judge($name, $tag, $before, $after));
         return $after !== null && $after['Image'] !== $before['Image'] ? $before['Image'] : null;

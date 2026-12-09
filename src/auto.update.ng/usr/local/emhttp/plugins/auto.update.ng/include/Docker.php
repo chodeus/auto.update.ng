@@ -74,6 +74,64 @@ final class Docker
         return $code === true ? null : 'kept, Docker refused: ' . ($said['message'] ?? $code);
     }
 
+    /** True when a raw NetworkMode names the container with that full Id. Docker stores the owner's full Id: compared by prefix. */
+    public static function onNetworkOf(string $mode, string $id): bool
+    {
+        $owner = str_starts_with($mode, 'container:') ? substr($mode, 10) : '';
+        return strlen($owner) >= 12 && $id !== '' && (str_starts_with($id, $owner) || str_starts_with($owner, $id));
+    }
+
+    /**
+     * The containers on the network of the container that has or had this Id; null when Docker's list cannot be read.
+     * @return ?list<array{Name: string, Id: string, Image: string, State: string, Template: ?string}>
+     */
+    public function sharers(string $id): ?array
+    {
+        $list = $this->client->getDockerJSON('/containers/json?all=1', 'GET', $code);
+        if ($code !== true) return null;
+        $out = [];
+        foreach ($list as $c) {
+            if (!self::onNetworkOf((string)($c['HostConfig']['NetworkMode'] ?? ''), $id)) continue;
+            $name = ltrim((string)($c['Names'][0] ?? ''), '/');
+            // A template belongs to a container only when Unraid's Docker manager made it
+            $managed = ($c['Labels']['net.unraid.docker.managed'] ?? '') === 'dockerman';
+            $template = $managed ? ($this->templates->getUserTemplate($name) ?: null) : null;
+            $out[] = ['Name' => $name, 'Id' => (string)$c['Id'], 'Image' => (string)($c['ImageID'] ?? ''), 'State' => (string)($c['State'] ?? ''), 'Template' => $template];
+        }
+        return $out;
+    }
+
+    /** Runs Unraid's own rebuild script for one container and waits for it. It tells no result: judge by inspect(). */
+    public function rebuild(string $name): void
+    {
+        exec(escapeshellarg(self::SCRIPTS . '/rebuild_container') . ' ' . escapeshellarg($name) . ' > /dev/null 2>&1');
+    }
+
+    /** Starts or stops a container through Unraid's client when $runs is not what $wanted says. @return ?string Unraid's word for a refusal */
+    public function setRunning(string $name, bool $wanted, bool $runs): ?string
+    {
+        if ($wanted === $runs) return null;
+        $code = $wanted ? $this->client->startContainer($name) : $this->client->stopContainer($name);
+        return $code === true ? null : (string)$code;
+    }
+
+    /** The full Id of the image a template's Repository names on this server, or null */
+    public function templateImage(string $template): ?string
+    {
+        $xml = @simplexml_load_file($template);
+        return $xml === false ? null : $this->imageOf(trim((string)$xml->Repository));
+    }
+
+    /** The seconds Unraid waits after it autostarts this container ("wait" on the Docker page), 0 when it has none */
+    public function autostartWait(string $name): int
+    {
+        foreach (@file('/var/lib/docker/unraid-autostart', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $row) {
+            [$listed, $wait] = array_pad(preg_split('/\s+/', trim($row)) ?: [], 2, '');
+            if ($listed === $name) return ctype_digit($wait) ? (int)$wait : 0;
+        }
+        return 0;
+    }
+
     /** The full Id of the image a tag or other reference points to on this server, or null */
     public function imageOf(string $reference): ?string
     {

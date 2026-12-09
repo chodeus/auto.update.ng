@@ -30,3 +30,16 @@ A hook is a script of yours that a Docker update run starts at a fixed point. Pu
   it again.
 - `before-all` and `after-all` run only when, after the pulls, at least one container does not run the newest image
   of its tag.
+
+## Containers on another container's network
+
+A container whose Network is another container (`container:<name>`, a VPN container for example) loses that network
+when the other container is updated: the update makes a new container, and Docker ties the network to the old one.
+
+- When both have an update, the owner of the network is updated first.
+- After the owner's update, each container on its network is rebuilt from its template with Unraid's own rebuild
+  script, and ends as it was: running or stopped. The log says "rebuilt: uses the network of ...".
+- A rebuild never changes a container's image. A container that cannot be rebuilt as it is gets a "needs attention"
+  line that says what to do: it is paused, Unraid has no template for it (Compose or another tool made it), the
+  owner does not run, or its template names another image than the one it runs.
+- On an Unraid version that rebuilds these containers itself after an update, the plugin leaves them to Unraid.

@@ -124,6 +124,11 @@ function fake_power(array &$s, string $ref, string $verb): array {
     if (in_array($verb, ['start', 'stop'], true) && in_array($c['Status'], ['running', 'paused', 'restarting'], true) === ($verb === 'start')) return [304, []];
     $refused = $verb === 'start' ? fake_no_network($s, $c) : null;
     if ($refused) return $refused;
+    if ($verb === 'start' && ($s['fail'][$c['Name']][0] ?? null) === 'request') {
+        $why = $s['fail'][$c['Name']][1];
+        unset($s['fail'][$c['Name']]);
+        return $no(500, $why);
+    }
     $c['Status'] = $next;
     return [204, []];
 }
@@ -149,7 +154,8 @@ function fake_engine(array &$s, string $method, string $target): ?array {
     if (isset($s['answers']["$method $target"])) return [$s['answers']["$method $target"][0], [['message' => $s['answers']["$method $target"][1]]]];
     $path = (string)parse_url($target, PHP_URL_PATH);
     parse_str((string)parse_url($target, PHP_URL_QUERY), $query);
-    if ("$method $target" === 'GET /containers/json?all=1') return [200, [array_map(fn($c) => fake_listed($s, $c), $s['containers'])]];
+    // Docker lists the newest container first
+    if ("$method $target" === 'GET /containers/json?all=1') return [200, [array_map(fn($c) => fake_listed($s, $c), array_reverse($s['containers']))]];
     if ("$method $target" === 'GET /images/json?all=0') {
         return [200, [array_map(fn($i) => $i + ['ParentId' => '', 'Created' => 1700000000, 'Size' => 1000000], $s['images'])]];
     }
@@ -222,7 +228,7 @@ function fake_create(array &$s, array $args, bool $run): ?array {
         return $refused("Conflict. The container name \"/$name\" is already in use by container \"$by\". You have to remove (or rename) that container to be able to reuse that name.");
     }
     [$step, $why] = $s['fail'][$name] ?? [null, null];
-    unset($s['fail'][$name]);
+    if ($step !== 'request') unset($s['fail'][$name]);
     if ($step === 'create') return $refused($why);
     // Docker stores the owner's full Id; an owner it cannot find stays as written
     $owner = str_starts_with($net, 'container:') ? fake_container($s, substr($net, 10)) : null;
@@ -250,6 +256,12 @@ function fake_cli(array &$s, array $args): ?array {
             '{{.State.Pid}} {{.NetworkSettings.Networks}}' => [0, fake_inspected($c)['State']['Pid'] . " map[$networks]\n", ''],
             default => null,
         };
+    }
+    // Unraid 7.4.2 asks this before it starts a container
+    if (count($args) === 5 && array_slice($args, 0, 4) === ['inspect', '--type', 'container', '--']) {
+        $i = fake_container($s, $args[4]);
+        return $i === null ? [1, "[]\n", "Error response from daemon: No such container: {$args[4]}\n"]
+            : [0, json_encode([fake_inspected($s['containers'][$i])], JSON_UNESCAPED_SLASHES) . "\n", ''];
     }
     $list = fn(array $names) => [0, $names ? implode("\n", $names) . "\n" : '', ''];
     if ($args === ['network', 'ls', '--format={{.Name}}={{.Driver}}']) return $list(array_map(fn($n, $d) => "$n=$d", array_keys($s['networks']), $s['networks']));
@@ -287,8 +299,9 @@ if ($mode === 'answer' && in_array(count($args), [2, 4], true)) {
     });
     exit(0);
 }
-// `fail <name> create|start <text>`: Docker refuses that step of the next create or run of the name
-if ($mode === 'fail' && count($args) === 3 && in_array($args[1], ['create', 'start'], true)) {
+// `fail <name> create|start <text>`: Docker refuses that step of the next create or run of the name; `fail <name>
+// request <text>`: its next start request
+if ($mode === 'fail' && count($args) === 3 && in_array($args[1], ['create', 'start', 'request'], true)) {
     fake_state(function (array &$s) use ($args) { $s['fail'][$args[0]] = [$args[1], $args[2]]; });
     exit(0);
 }
@@ -341,5 +354,5 @@ if ($mode === 'serve') {
     }
 }
 fwrite(STDERR, "usage: docker.php serve | cli <docker arguments> | remote <tag> <label> [unchecked] | remote <tag> error <status> <text>"
-    . " | answer <method> <target> [<status> <message>] | fail <name> create|start <text> | crash <name> [back]\n");
+    . " | answer <method> <target> [<status> <message>] | fail <name> create|start|request <text> | crash <name> [back]\n");
 exit(2);

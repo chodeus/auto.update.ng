@@ -56,6 +56,7 @@
       "description": "One Unraid PR, merged by hand: a patch can change the PHP a release ships (7.2.8 did), so each row's php is checked against the release notes.",
       "matchDepNames": ["unraid/webgui"],
       "groupName": "Unraid versions",
+      "prBodyNotes": ["Before merging: read each changed version's release notes and set that row's `php:` in `ci.yml` to the PHP it ships."],
       "automerge": false
     }
   ]

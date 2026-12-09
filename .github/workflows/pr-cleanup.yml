@@ -12,6 +12,11 @@ permissions:
 
 jobs:
   cleanup:
+    # The publisher's own group, so a cleanup waits for a publish of this head that is still running: one that ends after
+    # it would put the install URL of a removed build back in the comment. Not for pr-publish.yml: there it would deadlock.
+    concurrency:
+      group: unraid-plugin-pr-publish-${{ github.event.pull_request.head.repo.owner.login }}:${{ github.event.pull_request.head.ref }}
+      queue: max
     permissions:
       contents: write
       pull-requests: write

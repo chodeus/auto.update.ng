@@ -1,0 +1,110 @@
+# CodeRabbit config: auto.update.ng (Unraid plugin: PHP for emhttp, bash, .plg manifest)
+# Kept on main and beta: a pull request from a fork is reviewed with its target branch's copy.
+language: "en-US"
+
+reviews:
+  profile: "assertive"
+  request_changes_workflow: false
+  pre_merge_checks:
+    # off: a docstring-coverage warning contradicts the one-line-docstring rule under "**"
+    docstrings:
+      mode: "off"
+    custom_checks:
+      - name: "Runs on every supported Unraid"
+        mode: "warning"
+        instructions: |
+          Supported: Unraid 7.0.0 (the min attribute in auto.update.ng.plg) up to the
+          newest release. Unraid 7.0.0 ships PHP 8.3 and bash 5.2. Pass when the pull
+          request changes nothing under src/ and not the manifest. Otherwise fail when it:
+          1. raises or removes min, or adds max;
+          2. starts to use something Unraid provides (a PHP function, class, global or
+             include, a script, a file, a page header field, a CSS class, a JavaScript
+             helper, an endpoint, a command-line tool) and neither a test nor the pull
+             request description shows it working on Unraid 7.0.0 and on the newest release;
+          3. branches on the Unraid version in a way that makes a newer, unlisted version
+             fail or take the oldest path;
+          4. uses PHP syntax or a PHP function added after PHP 8.3, or bash syntax added
+             after bash 5.2.
+      - name: "Upgrades keep settings and schedules"
+        mode: "warning"
+        instructions: |
+          Pass when the pull request does not change how a saved setting, a file under
+          /boot/config/plugins/auto.update.ng or a cron entry is named, stored or read.
+          Otherwise fail unless it both reads the form an installed version wrote and
+          converts it, and adds a test that starts from that older form.
+
+  auto_review:
+    enabled: true
+    drafts: false
+    # main is the default branch and is always reviewed; base_branches are regex, so beta is anchored
+    base_branches:
+      - "^beta$"
+
+  path_filters:
+    - "!dist/**"
+    - "!**/*.txz"
+
+  path_instructions:
+    - path: "**"
+      instructions: |
+        Report a finding only with a concrete failure: the input or state, and the wrong
+        result a user or caller would see. No style, naming or preference comments.
+        Comments in this repo are one or two lines and only warn or point; docstrings are
+        one line. Do not ask for more comments, docstrings or defensive checks for cases
+        that cannot happen. A comment, help text, label or test name that disagrees with
+        the code is a correctness finding: say which side is wrong.
+    - path: "src/**"
+      instructions: |
+        Runs on users' servers: Unraid 7.0.0 to the newest release, with only the PHP
+        (8.3 at 7.0.0), bash (5.2 at 7.0.0) and tools each release ships. Unraid's own
+        code is github.com/unraid/webgui, one tag per release. For every Unraid function,
+        global, file, script, page field, CSS class or endpoint the change relies on,
+        compare tag 7.0.0 with the newest tag and report one that is missing, renamed, or
+        takes or returns something else at either. If you cannot compare, ask which
+        versions it was tested on; do not assume. Report a version-number comparison
+        where a check for the feature itself (function_exists, is_file) would do, and
+        anything in PHP that a release after 8.3 deprecates.
+    - path: "src/**/*.{php,page}"
+      instructions: |
+        PHP for Unraid's emhttp: no Composer or autoloader, plain require_once. Check:
+        every request value is validated before use (allowlist or tight regex); every
+        dynamic value is escaped where it is echoed; a guard that cannot read its config
+        or list denies instead of falling through; nothing user-shaped reaches a shell.
+    - path: "{pkg_build.sh,*.plg,src/**/*.sh}"
+      instructions: |
+        Runs as root on the server or builds what root installs. Check: every failure path
+        exits non-zero with a message and leaves no half-written file; every value that
+        reaches a path, a sed replacement or a command is validated first; rm and find
+        -delete only ever get constant paths.
+    - path: "*.plg"
+      instructions: |
+        Read by Unraid's plugin installer on every supported version. A FILE block whose
+        Run exits non-zero stops the install, and the blocks below it do not run: the
+        package block stays above anything that deletes. Report an attribute or element
+        the installer does not read at Unraid 7.0.0. The version and md5 entities are
+        written by the build and release jobs: a hand edit of either is a finding.
+        The remove block deletes only this plugin's own folders.
+    - path: ".github/workflows/**"
+      instructions: |
+        Actions are pinned to full commit SHAs. Each job asks for the least permissions it
+        needs. A step that runs a pull request's own code gets no secret and no write token.
+        Untrusted text (a title, a branch name) reaches run: only through env. Report a
+        check that is removed, skipped or allowed to fail (continue-on-error, || true).
+    - path: "tests/**"
+      instructions: |
+        Tests run the shipped code and assert what a user would see. Flag a test that
+        stubs the part under test, or that would still pass if the code were broken.
+
+  tools:
+    gitleaks:
+      enabled: true
+    # off: no autoloader and Unraid's globals read as undefined, so these report noise; CI lints instead
+    phpstan:
+      enabled: false
+    phpmd:
+      enabled: false
+    phpcs:
+      enabled: false
+    # off: docs and the changelog only
+    markdownlint:
+      enabled: false

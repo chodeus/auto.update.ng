@@ -46,9 +46,13 @@ when the other container is updated: the update makes a new container, and Docke
   its own in the same run is not rebuilt: it is updated in its own turn, after the owner's `after` hook.
 - A rebuild never changes a container's image. A container that cannot be rebuilt as it is gets a "needs attention"
   line that says what to do: it is paused, Unraid has no template for it (Compose or another tool made it), the
-  owner does not run, its template names another image than the one it runs, or its Extra Parameters hold
-  `--pull=always`. What the owner's `after` hook does counts: when it resumes such a container, or starts or makes
-  the owner again, the rebuild goes ahead after the hook.
+  owner does not run, its template names another network or another image than the ones it has, or its Extra
+  Parameters hold `--pull=always`. What the owner's `after` hook does counts: when it resumes such a container, or
+  starts or makes the owner again, the rebuild goes ahead after the hook.
+- A network option in Extra Parameters is followed only when it is one plain `--net=container:<name>` or
+  `--network=container:<name>`, no option before it takes it as its value, and Extra Parameters hold no unquoted
+  shell sign (`$ ; & | < > ( )` or a backtick). Anything else stops the rebuild: Unraid versions read it
+  differently, and a rebuild could move the container off the owner's network.
 - A container that its rebuild puts on another network than the owner's is stopped again (Unraid's rebuild starts a
   container on its autostart list), and the report says so, or that Docker refused the stop.
 - When the owner is gone after its update and its `after` hook (Docker could not make it again, for example), a

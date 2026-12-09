@@ -1,0 +1,69 @@
+#!/bin/bash
+# The Docker test bed on one Unraid version: Unraid's own Docker manager, on the fake Docker and registry, answers as the
+# plugin relies on. Usage: docker_test.sh <webgui-tree> <unraid-version>
+# shellcheck disable=SC2016  # the single-quoted code is PHP's to expand
+set -u
+# shellcheck source=.github/unraid-compat/docker_lib.sh
+. "$(dirname "$0")/docker_lib.sh" "$1" "$2"
+T=registry.test/app
+
+# unraid <php> [argument...]: PHP run after Unraid's own Docker client is loaded, as an entry script loads it
+unraid() { php -r 'require_once "/usr/local/emhttp/plugins/dynamix.docker.manager/include/DockerClient.php"; $client = new DockerClient(); '"$1" "${@:2}"; }
+# listed <name>: its Image, the lengths of Id and ImageId, Running, NetworkMode and Manager in Unraid's container list
+listed() {
+	unraid 'foreach ($client->getDockerContainers() as $c) if ($c["Name"] === $argv[1])
+		echo implode(" ", [$c["Image"], strlen($c["Id"]), strlen($c["ImageId"]), var_export($c["Running"], true), $c["NetworkMode"], var_export($c["Manager"], true)]);' "$1"
+}
+# info <name> template|updated: one value of Unraid's per-container info
+info() {
+	unraid '$all = (new DockerTemplates())->getAllInfo();
+		echo isset($all[$argv[1]]) ? var_export($all[$argv[1]][$argv[2]] ?? null, true) : "not in the info";' "$1" "$2"
+}
+check() { $dockerman/scripts/dockerupdate check nonotify || fail "Unraid's update check"; }
+# pulled <tag>: the last line Docker sends for a pull through Unraid's client
+pulled() {
+	unraid '$client->pullImage($argv[1], function ($line) { $l = json_decode($line, true); if (is_array($l)) echo $l["error"] ?? $l["message"] ?? $l["status"], "\n"; });' "$1" | tail -1
+}
+# on_its_tag <name> <tag>: whether the container runs the image its tag points to
+on_its_tag() {
+	unraid '$tagged = $client->getImageID($argv[2]);
+		echo $tagged === null ? "no image has the tag" : (array_column($client->getDockerContainers(), "ImageId", "Name")[$argv[1]] === $tagged ? "yes" : "no");' "$1" "$2"
+}
+
+# Unraid's list and info: a container its Docker manager made, and one it did not
+image $T/web:latest web1; image $T/db:latest db1
+managed app $T/web:latest; start app
+docker run -d --name=stack-db $T/db:latest >/dev/null || fail 'a third-party container'
+expect "a managed container in Unraid's list" "$(listed app)" "$T/web:latest 12 12 true bridge 'dockerman'"
+expect "a third-party container in Unraid's list" "$(listed stack-db)" "$T/db:latest 12 12 true bridge false"
+expect "a managed container's template" "$(info app template)" "'$templates/my-app.xml'"
+expect "a third-party container's template" "$(info stack-db template)" NULL
+
+# Docker reads a name with no tag as its :latest: the list keeps the name, and the image answers to it
+docker run -d --name=plain $T/db >/dev/null || fail 'a container from a name with no tag'
+expect "a container from a name with no tag in Docker's list" "$(engine GET '/containers/json?all=1' \
+	| php -r 'foreach (json_decode(stream_get_contents(STDIN), true) as $c) if ($c["Names"] === ["/plain"]) echo $c["Image"];')" "$T/db"
+expect 'an image inspected by a name with no tag' "$(engine GET "/images/$T/db/json" | php -r 'echo json_decode(stream_get_contents(STDIN), true)["Id"] ?? "";')" \
+	"sha256:$(printf %s image:db1 | sha256sum | cut -d' ' -f1)"
+
+# Unraid's update flag follows the registry
+check; expect 'the flag when the registry holds the same image' "$(info app updated)" "'true'"
+remote $T/web:latest web2; check; expect 'the flag when the registry holds a newer image' "$(info app updated)" "'false'"
+remote $T/web:latest web2 unchecked; check; expect 'the flag when the registry does not answer' "$(info app updated)" "'NULL'"
+
+# A pull moves the tag and leaves the container on its image; a refused pull and one that fails part-way say why
+expect 'a container on the image of its tag' "$(on_its_tag app $T/web:latest)" yes
+expect 'a pull of a newer image' "$(pulled $T/web:latest)" "Status: Downloaded newer image for $T/web:latest"
+expect 'a container whose tag moved' "$(on_its_tag app $T/web:latest)" no
+expect 'a pull with nothing newer' "$(pulled $T/web:latest)" "Status: Image is up to date for $T/web:latest"
+expect 'a pull answered in chunks, as dockerd streams it' "$(curl -s -D - -o /dev/null --unix-socket /var/run/docker.sock \
+	-X POST "http://docker/images/create?fromImage=$T/web:latest" | tr -d '\r' | grep -i '^transfer-encoding:')" 'Transfer-Encoding: chunked'
+remote $T/web:latest error 404 "pull access denied for $T/web"
+expect 'a pull Docker refuses' "$(pulled $T/web:latest)" "pull access denied for $T/web"
+expect 'a refused pull answered whole, not streamed' "$(curl -s -D - -o /dev/null --unix-socket /var/run/docker.sock \
+	-X POST "http://docker/images/create?fromImage=$T/web:latest" | tr -d '\r' | grep -ci '^transfer-encoding:')" 0
+remote $T/web:latest error 200 'unexpected EOF'
+expect 'a pull that fails part-way' "$(pulled $T/web:latest)" 'unexpected EOF'
+
+clean
+echo "Docker test bed passed [Unraid $version]"

@@ -1,0 +1,69 @@
+#!/bin/bash
+# Sourced by the Docker tests: one Unraid version in this container, its own PHP files from <webgui-tree>, with Docker and
+# the registry of registry.test faked by fake/docker.php. Usage: . docker_lib.sh <webgui-tree> <unraid-version>
+# shellcheck disable=SC2015,SC2016  # each chain ends in fail, which exits; the single-quoted code is PHP's to expand
+version=$2; here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+docroot=/usr/local/emhttp; dockerman=$docroot/plugins/dynamix.docker.manager
+templates=/boot/config/plugins/dockerMan/templates-user; fake=/var/lib/aung-fake; fakes=/var/log/aung-fakes.log
+fail() { echo "FAILED [Unraid $version]: $*"; exit 1; }
+# It replaces system files and the Docker socket: a fresh Docker container with no network (loopback alone), never a host
+if [ ! -f /.dockerenv ] || [ -e /etc/unraid-version ] || [ -d /boot/config ] || [ "$(ls /sys/class/net 2>/dev/null)" != lo ]; then
+	echo 'Refusing to run outside a fresh Docker container with no network' >&2; exit 2
+fi
+
+# Unraid's /usr/local/emhttp from the webGUI checkout, and the state its Docker manager reads
+[ -f "$1/emhttp/plugins/dynamix.docker.manager/include/DockerClient.php" ] || fail "no Unraid Docker manager under $1"
+mkdir -p $docroot /var/local/emhttp $templates /boot/config/plugins/dynamix /var/lib/docker $fake /var/run \
+	&& cp -a "$1/emhttp/." $docroot/ && touch /var/run/aung-fake-unraid || fail 'could not lay out the Unraid folders'
+printf 'version="%s"\n' "$version" > /etc/unraid-version
+printf 'version="%s"\nNAME="Tower"\ntimeZone="Etc/UTC"\ncsrf_token="compat-test-token"\n' "$version" > /var/local/emhttp/var.ini
+printf '[eth0]\nIPADDR:0="192.0.2.10"\n' > /var/local/emhttp/network.ini
+printf 'DOCKER_ENABLED="yes"\n' > /boot/config/docker.cfg
+# PHP as Unraid's php.ini sets it, for scripts too: short tags and Unraid's prepend file; errors to a log, never into the output
+printf 'short_open_tag=On\nauto_prepend_file=%s\ndisplay_errors=Off\nlog_errors=On\nerror_log=/var/log/phplog\nerror_reporting=E_ALL\n' \
+	$docroot/webGui/include/local_prepend.php > "$PHP_INI_DIR/conf.d/zz-fake-unraid.ini"
+: > /var/log/phplog; : > $fakes
+
+# Unraid's scripts run as #!/usr/bin/php and call /usr/bin/docker; ip is the OS image's, in the one form ipaddr() asks from 7.1
+ln -sf "$(command -v php)" /usr/bin/php
+printf '#!/bin/sh\nexec php %s/fake/docker.php cli "$@"\n' "$here" > /usr/bin/docker && chmod +x /usr/bin/docker
+cat > /usr/sbin/ip <<'STUB'
+#!/bin/bash
+[ "$#:$*" = '7:-4 -br addr show eth0 scope global' ] && echo 'eth0             UP             192.0.2.10/24 ' && exit 0
+echo "ip UNKNOWN $* ($# arguments)" >> /var/log/aung-fakes.log; exit 1
+STUB
+chmod +x /usr/sbin/ip
+# The registry answers Unraid's update check over HTTPS, on a certificate this container trusts
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 2 -subj /CN=registry.test \
+	-addext subjectAltName=DNS:registry.test -keyout $fake/registry.key -out $fake/registry.crt 2>/dev/null \
+	&& cat $fake/registry.crt $fake/registry.key > $fake/registry.pem && cat $fake/registry.crt >> /etc/ssl/certs/ca-certificates.crt \
+	&& echo '127.0.0.1 registry.test' >> /etc/hosts || fail 'no certificate for the fake registry'
+# Under Docker's own name: Unraid looks for dockerd's pid, and its update check counts the processes named docker
+ln -sf "$(command -v php)" /usr/local/sbin/dockerd
+dockerd "$here/fake/docker.php" serve > /var/log/dockerd.log 2>&1 &
+for _ in $(seq 100); do [ -s /var/run/dockerd.pid ] && break; sleep 0.1; done
+[ -s /var/run/dockerd.pid ] || fail "the fake Docker did not start: $(cat /var/log/dockerd.log)"
+
+expect() { [ "$2" = "$3" ] || fail "$1: got '$2', not '$3'"; } # expect <what> <actual> <expected>
+remote() { php "$here/fake/docker.php" remote "$@" || fail "remote $*"; }
+engine() { curl -s --unix-socket /var/run/docker.sock -X "$1" "http://docker$2"; } # engine <method> <path>
+# image <tag> <label>: the registry holds image <label> for the tag, and Docker has pulled it
+image() { remote "$1" "$2"; engine POST "/images/create?fromImage=$1" | grep -q '"Status: ' || fail "image $*"; }
+# inspect <name> <key>...: one value of Docker's own inspect answer
+inspect() {
+	engine GET "/containers/$1/json" | php -r '$v = json_decode(stream_get_contents(STDIN), true);
+		foreach (array_slice($argv, 1) as $k) $v = $v[$k] ?? null;
+		echo is_bool($v) ? var_export($v, true) : $v;' "${@:2}"
+}
+# managed <name> <tag> [network]: a container as Unraid's Docker manager makes it from a template, left stopped
+managed() {
+	printf '<?xml version="1.0"?>\n<Container version="2">\n  <Name>%s</Name>\n  <Repository>%s</Repository>\n  <Network>%s</Network>\n</Container>\n' \
+		"$1" "$2" "${3:-bridge}" > "$templates/my-$1.xml"
+	$dockerman/scripts/rebuild_container "$1" >/dev/null && [ "$(inspect "$1" State Status)" = exited ] || fail "Unraid's rebuild_container did not make $1"
+}
+start() { engine POST "/containers/$1/start" >/dev/null; expect "start of $1" "$(inspect "$1" State Status)" running; }
+# The end of every scenario: the fakes knew every request, and no file of this repository or of the plugin raised a PHP message
+clean() {
+	! grep UNKNOWN $fakes || fail 'a fake met a request it does not know'
+	! grep -F -e "$here" -e /plugins/auto.update.ng/ /var/log/phplog || fail 'PHP reported on a file of this repository'
+}

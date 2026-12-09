@@ -1,0 +1,10 @@
+claude.md
+CLAUDE.md
+.claude/
+AGENTS.md
+.DS_Store
+tmp/
+dist/
+.ops/
+__pycache__/
+node_modules/

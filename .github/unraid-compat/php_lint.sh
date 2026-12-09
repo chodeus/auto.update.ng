@@ -1,6 +1,6 @@
 #!/bin/bash
 # php -l over each .php, .page and php-shebang file under src, short tags on as Unraid runs them. A syntax error fails, and
-# so does a deprecation, warning or notice raised at compile time; nothing is run. Usage: php_lint.sh [folder]
+# so does a deprecation, warning or notice raised at compile time; nothing is run. Usage: php_lint.sh [folder from repo root]
 set -u
 cd "$(dirname "$0")/../.." || exit 2
 ini=$(mktemp -d) || exit 2

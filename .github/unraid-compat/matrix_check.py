@@ -10,6 +10,11 @@ RELEASE = re.compile(r'(\d+)\.(\d+)\.\d+')
 TAG = re.compile(r'(\d+)\.(\d+)\.(\d+)(-.+)?')
 
 
+def order(m):
+    """Sort key of a TAG match: a pre-release sorts before its release."""
+    return int(m[1]), int(m[2]), int(m[3]), not m[4]
+
+
 def problems(ci, plg):
     floor = re.search(r'<PLUGIN [^>]*\bmin="(\d+)\.(\d+)\.\d+"', plg)
     if not floor:
@@ -48,9 +53,17 @@ def problems(ci, plg):
         last = max([n for m, n in needed if m == major], default=first)
         missing = [f'{major}.{n}' for n in range(first, last + 1) if n not in present]
         out += [f'no release row for Unraid {v}, between the .plg\'s min and the newest row' for v in missing]
-    # The 'newest tag' row runs only betas; a release it reaches needs a row of its own and the PHP that release ships
-    out += [f'Unraid {tag} is out: give it a release row with the PHP its release notes name' for tag in tags
-            if RELEASE.fullmatch(tag) and tag not in releases]
+    # The 'newest tag' row runs only betas and must not trail the release rows; a release it reaches needs a row
+    top = max((v for v in releases if RELEASE.fullmatch(v)), key=lambda v: order(TAG.fullmatch(v)))
+    for tag in tags:
+        m = TAG.fullmatch(tag)
+        if not m:
+            out.append(f"the 'newest tag' row {tag} is not a version x.y.z or x.y.z-<pre-release>")
+        elif order(m) < order(TAG.fullmatch(top)):
+            out.append(f"the 'newest tag' row names {tag}, older than the release row {top}")
+        elif not m[4] and tag not in releases:
+            fix = f'move the {m[1]}.{m[2]} row to it' if (int(m[1]), int(m[2])) in minors else 'give it a release row'
+            out.append(f'Unraid {tag} is out: {fix}, with the PHP its release notes name')
     return out
 
 

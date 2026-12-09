@@ -17,7 +17,20 @@ class MatrixCheckTest(unittest.TestCase):
 
     def test_a_release_the_newest_tag_reached_needs_its_own_row(self):
         self.assertEqual(matrix_check.problems(ci('7.0.1', '7.1.4', '7.2.7', '7.3.5', '7.4.0', tag="'7.5.0', php: '8.4'"), PLG),
-                         ['Unraid 7.5.0 is out: give it a release row with the PHP its release notes name'])
+                         ['Unraid 7.5.0 is out: give it a release row, with the PHP its release notes name'])
+
+    def test_a_release_the_newest_tag_reached_in_a_minor_with_a_row_moves_that_row(self):
+        self.assertEqual(matrix_check.problems(ci('7.0.1', '7.1.4', '7.2.7', '7.3.5', '7.4.0', tag="'7.4.1', php: '8.4'"), PLG),
+                         ['Unraid 7.4.1 is out: move the 7.4 row to it, with the PHP its release notes name'])
+
+    def test_a_newest_tag_older_than_a_release_row_or_not_a_version_is_named(self):
+        rows = ('7.0.1', '7.1.4', '7.2.7', '7.3.5', '7.4.1')
+        self.assertEqual(matrix_check.problems(ci(*rows, tag="'7.4.1-rc.2', php: '8.4'"), PLG),
+                         ["the 'newest tag' row names 7.4.1-rc.2, older than the release row 7.4.1"])
+        self.assertEqual(matrix_check.problems(ci(*rows, tag="'7.4.0', php: '8.4'"), PLG),
+                         ["the 'newest tag' row names 7.4.0, older than the release row 7.4.1"])
+        self.assertEqual(matrix_check.problems(ci(*rows, tag="'7.5', php: '8.4'"), PLG),
+                         ["the 'newest tag' row 7.5 is not a version x.y.z or x.y.z-<pre-release>"])
 
     def test_a_newest_tag_past_a_release_needs_that_minors_row(self):
         rows = ('7.0.1', '7.1.4', '7.2.7', '7.3.5', '7.4.0')
@@ -26,7 +39,7 @@ class MatrixCheckTest(unittest.TestCase):
         self.assertEqual(matrix_check.problems(ci(*rows, tag="'7.6.0-beta.1', php: '8.4'"), PLG), missing)
         self.assertEqual(matrix_check.problems(ci(*rows, '7.5.2', tag="'7.6.0-beta.1', php: '8.4'"), PLG), [])
         self.assertEqual(matrix_check.problems(ci(*rows, tag="'7.6.0', php: '8.4'"), PLG),
-                         missing + ['Unraid 7.6.0 is out: give it a release row with the PHP its release notes name'])
+                         missing + ['Unraid 7.6.0 is out: give it a release row, with the PHP its release notes name'])
 
     def test_a_row_label_other_than_newest_tag_is_refused(self):
         text = ci('7.0.1', '7.1.4', '7.2.7', '7.3.5', '7.4.0') + "\n          - {unraid: '7.1.0', php: '8.3', row: 'PHP 8.3'}"

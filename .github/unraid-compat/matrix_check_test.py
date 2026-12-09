@@ -96,6 +96,8 @@ class MatrixCheckTest(unittest.TestCase):
         other = "\n  other:\n    strategy:\n      matrix:\n        include:\n          - {unraid: '7.2.7', php: '8.4'}"
         self.assertEqual(matrix_check.problems(ci('7.0.1', '7.1.4', '7.3.5', '7.4.0') + other, PLG),
                          ["no release row for Unraid 7.2, between the .plg's min and the newest row"])
+        self.assertEqual(matrix_check.problems(text + other, PLG),
+                         ["row 7.2.7 is not written as - {unraid: '...', php: '...'}, the only form Renovate moves"])
 
 
 if __name__ == '__main__':

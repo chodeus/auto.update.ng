@@ -28,8 +28,16 @@ def matrix_rows(ci):
             if isinstance(r, dict)]
 
 
+def include_text(ci):
+    """The unraid job's matrix include list as written in ci.yml, or '' when it has none."""
+    node = yaml.compose(ci)
+    for key in ('jobs', 'unraid', 'strategy', 'matrix', 'include'):
+        node = next((v for k, v in node.value if k.value == key), None) if isinstance(node, yaml.MappingNode) else None
+    return ci[node.start_mark.index:node.end_mark.index] if node else ''
+
+
 def form_problems(ci, rows):
-    written = set(ROW.findall(ci))
+    written = set(ROW.findall(include_text(ci)))
     return [f"row {version} is not written as - {{unraid: '...', php: '...'}}, the only form Renovate moves"
             for version, php, row in rows if (version, php, row) not in written]
 

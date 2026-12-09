@@ -74,8 +74,8 @@ bash "$work/pkg_build.sh" --version 2026.01.02.4 >/dev/null
 [ "$(entity pluginURL)" = "https://raw.githubusercontent.com/chodeus/$name/main/$name.plg" ] || fail "pluginURL without --branch is '$(entity pluginURL)'"
 
 # A build that fails once its package is written puts dist/ and the manifest back as the last good build left them.
-late_failure() {  # $1 tool that fails, $2 glob for the last argument of the call that fails
-  local tool="$1" real err why="a build whose $1 fails on $2"
+late_failure() {  # $1 tool that fails, $2 glob for the last argument of the call that fails, $3 version to build
+  local tool="$1" real err why="a build of $3 whose $1 fails on $2"
   real=$(command -v "$tool")
   cat > "$work/bin/$tool" <<STUB
 #!/bin/bash
@@ -83,18 +83,29 @@ case "\${!#}" in $2) echo "$tool: broken on purpose" >&2; exit 1 ;; esac
 exec "$real" "\$@"
 STUB
   chmod +x "$work/bin/$tool"
-  if err=$(PATH="$work/bin:$PATH" bash "$work/pkg_build.sh" --version 2026.01.02.5 2>&1 >/dev/null); then fail "$why was not refused"; fi
+  if err=$(PATH="$work/bin:$PATH" bash "$work/pkg_build.sh" --version "$3" 2>&1 >/dev/null); then fail "$why was not refused"; fi
   rm -f -- "$work/bin/$tool"
   [[ "$err" == *"broken on purpose"* ]] || fail "$why said '$err'"
   cmp -s "$work/before.plg" "$work/$name.plg" || fail "$why changed the manifest"
-  [ "$(in_dist)" = "$name-2026.01.02.4-noarch-1.txz " ] || fail "$why left dist/ holding: $(in_dist)"
+  [ "$(in_dist)" = "${last##*/} " ] || fail "$why left dist/ holding: $(in_dist)"
+  [ "$(md5sum "$last" 2>/dev/null | cut -d' ' -f1)" = "$(entity md5)" ] || fail "$why left a package that is not the one the manifest names"
   [ -z "$(find "$work" -maxdepth 1 -name "$name.plg.*")" ] || fail "$why left a half-written manifest"
 }
+last="$work/dist/$name-2026.01.02.4-noarch-1.txz"
 mkdir "$work/bin"
 cp "$work/$name.plg" "$work/before.plg"
-late_failure sed '*.plg'
-late_failure mv '*.txz'
-late_failure mv '*.plg'
+echo "changed since the last build" >> "$work/src/$name/usr/local/emhttp/plugins/$name/README.md"
+for v in 2026.01.02.5 2026.01.02.4; do  # a new version, then the last good build's own
+  late_failure sed '*.plg' "$v"
+  late_failure mv '*.txz' "$v"
+  late_failure mv '*.plg' "$v"
+done
+
+# A rebuild of the same version swaps the package and the manifest together and leaves nothing else in dist/.
+bash "$work/pkg_build.sh" --version 2026.01.02.4 >/dev/null
+[ "$(in_dist)" = "${last##*/} " ] || fail "a rebuild of the same version left dist/ holding: $(in_dist)"
+[ "$(md5sum "$last" | cut -d' ' -f1)" = "$(entity md5)" ] || fail "a rebuild of the same version left a manifest md5 that is not the package's"
+! cmp -s "$work/before.plg" "$work/$name.plg" || fail "a rebuild of the same version with a changed file kept the old manifest"
 
 refused "--version is required" no_change
 refused "--version must be a date like" no_change --version '1.2;x'

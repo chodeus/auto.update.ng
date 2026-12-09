@@ -33,5 +33,14 @@ bash -c "$step" >/dev/null || fail "the step failed although $package is install
 [ -e "$root/config/$package.txz" ] || fail "a good install deleted its own package"
 [ -e "$root/config/settings.cfg" ] || fail "a good install deleted a file that is not a package"
 
+# Older packages that cannot be deleted: the install still passes, and says so in plain words.
+touch "$root/config/$older"
+mkdir "$root/bin"
+printf '#!/bin/bash\necho "find: cannot delete: Read-only file system" >&2\nexit 1\n' > "$root/bin/find"
+chmod +x "$root/bin/find"
+out=$(PATH="$root/bin:$PATH" bash -c "$step" 2>&1) || fail "a clean-up that failed made the install fail"
+[[ "$out" == *"could not be removed"* ]] || fail "a clean-up that failed said '$out'"
+[[ "$out" == *"is installed"* ]] || fail "a clean-up that failed did not report the install: '$out'"
+
 [ "$fails" = 0 ] || { echo "$fails check(s) failed" >&2; exit 1; }
 echo "manifest tests passed"

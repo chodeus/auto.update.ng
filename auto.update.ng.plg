@@ -25,7 +25,8 @@
 <FILE Run="/bin/bash">
 <INLINE>
 [ -e /var/log/packages/&package; ] || { echo "&package; did not install"; exit 1; }
-find /boot/config/plugins/&name; -maxdepth 1 -type f -name '&name;-*.txz' ! -name '&package;.txz' -delete
+# Not fatal on purpose: a failed step makes Unraid treat a working install as failed.
+find /boot/config/plugins/&name; -maxdepth 1 -type f -name '&name;-*.txz' ! -name '&package;.txz' -delete || echo "Older packages in /boot/config/plugins/&name; could not be removed. The install is not affected."
 echo "&name; &version; is installed"
 </INLINE>
 </FILE>

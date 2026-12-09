@@ -36,7 +36,8 @@ stage=$(mktemp -d)
 # Both are written beside their targets and renamed last: a failure before that touches neither dist/ nor the manifest.
 new_pkg="$out/.$name.$$.txz"
 new_plg="$plg.$$"
-cleanup() { rm -rf -- "$stage" "$new_pkg" "$new_plg"; }
+old_pkg="$out/.$name.$$.old.txz"
+cleanup() { rm -rf -- "$stage" "$new_pkg" "$new_plg" "$old_pkg"; }
 trap cleanup EXIT
 
 # Unraid unpacks as root and keeps what the archive says: root-owned, nothing writable by others.
@@ -57,9 +58,11 @@ sed -E \
   -e "s|^(<!ENTITY md5 \")[^\"]*|\1$md5|" \
   -e "s|^(<!ENTITY pluginURL \")[^\"]*|\1$url|" "$plg" > "$new_plg"
 
-# The package first, so the manifest never names one that is not there; it comes back out if the manifest stays old.
+# The package first, so the manifest never names one that is not there. If the manifest stays old, so does dist/:
+# the new package comes back out, and a rebuild of the same version gets its last package back.
+[ ! -e "$out/$pkg" ] || cp -p -- "$out/$pkg" "$old_pkg"
 mv -- "$new_pkg" "$out/$pkg"
-mv -- "$new_plg" "$plg" || { rm -f -- "$out/$pkg"; exit 1; }
+mv -- "$new_plg" "$plg" || { rm -f -- "$out/$pkg"; [ ! -e "$old_pkg" ] || mv -- "$old_pkg" "$out/$pkg"; exit 1; }
 find "$out" -maxdepth 1 -type f -name "$name-*.txz" ! -name "$pkg" -delete
 
 echo "built dist/$pkg"

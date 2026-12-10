@@ -3,6 +3,7 @@
 # Unraid starts its own, and the test in a second container that shares its network, its processes and its socket.
 # Docker Hub is out of reach, and registry.test stands in as its mirror.
 # Usage: run.sh <test file> <webgui-tree> <unraid-version> <row image>   (DIND names another Docker image)
+# A webgui tree, of a tag or of a pull request's branch: git -C <webgui checkout> archive <ref> emhttp sbin | tar -x -C <folder>
 set -u
 [ $# -eq 4 ] || { echo "usage: $0 <test file> <webgui-tree> <unraid-version> <row image>" >&2; exit 2; }
 name=aung-harness-$$; socket=unix:///shared/docker.sock

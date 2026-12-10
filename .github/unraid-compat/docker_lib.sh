@@ -88,11 +88,11 @@ inspect() {
 		foreach (array_slice($argv, 1) as $k) $v = $v[$k] ?? null;
 		echo is_bool($v) ? var_export($v, true) : $v;' "${@:2}"
 }
-# managed <name> <tag> [network]: a container as Unraid's Docker manager makes it from a template, left stopped
+# managed <name> <tag> [network]: a container as Unraid's Docker manager makes it from a template, left stopped (never started, from webgui PR #2824)
 managed() {
 	printf '<?xml version="1.0"?>\n<Container version="2">\n  <Name>%s</Name>\n  <Repository>%s</Repository>\n  <Network>%s</Network>\n</Container>\n' \
 		"$1" "$2" "${3:-bridge}" > "$templates/my-$1.xml"
-	$dockerman/scripts/rebuild_container "$1" >/dev/null && [ "$(inspect "$1" State Status)" = exited ] || fail "Unraid's rebuild_container did not make $1"
+	$dockerman/scripts/rebuild_container "$1" >/dev/null && [[ "$(inspect "$1" State Status)" =~ ^(exited|created)$ ]] || fail "Unraid's rebuild_container did not make $1"
 }
 start() { engine POST "/containers/$1/start" >/dev/null; expect "start of $1" "$(inspect "$1" State Status)" running; }
 # hooked <before|after> <container> <target>/<stop?t=1|start>: that hook of <container> asks Docker to stop or start <target>, and fails when Docker refuses

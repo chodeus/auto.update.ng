@@ -161,6 +161,13 @@ jobs:
           docker build -q -t aung-unraid --build-arg PHP="$PHP_VERSION" .github/unraid-compat
           docker run --rm --network none -v "$PWD:/repo" -w /repo aung-unraid bash .github/unraid-compat/install_test.sh .webgui "$UNRAID_VERSION" .previous
 
+      # Needs the image the step above builds; runs after a failed install test too
+      - name: Unraid's own Docker manager answers on the test bed's fake Docker
+        if: ${{ (success() || failure()) && env.RUNS == 'true' }}
+        env:
+          UNRAID_VERSION: ${{ matrix.unraid }}
+        run: docker run --rm --network none -v "$PWD:/repo" -w /repo aung-unraid bash .github/unraid-compat/docker_test.sh .webgui "$UNRAID_VERSION"
+
   # One check for branch protection: the version rows rename themselves as Renovate moves them
   unraid-compat:
     name: Unraid compatibility

@@ -12,11 +12,11 @@ final class Kept
         return self::DIR . '/' . md5("$name $version") . "/$name";
     }
 
-    /** Keeps $plg as this version's. False when the flash did not take it */
+    /** Keeps $plg as this version's, again when its author published it again under the same number. False when the flash did not take it */
     public static function keep(string $name, string $version, string $plg): bool
     {
         $file = self::file($name, $version);
-        if (is_file($file)) return true;
+        if (is_file($file) && md5_file($file) === md5_file($plg)) return true;
         return (is_dir(dirname($file)) || @mkdir(dirname($file), 0777, true)) && @copy($plg, "$file.tmp") && @rename("$file.tmp", $file);
     }
 

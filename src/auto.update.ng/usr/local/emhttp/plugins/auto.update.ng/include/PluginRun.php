@@ -1,7 +1,7 @@
 <?php
 namespace AutoUpdateNG;
 
-/** One plugin update run: Unraid's own check, a wait per version, Unraid's own update, judged by the installed version. Language packs too under "all". */
+/** One plugin update run: Unraid's own check, a wait per version, Unraid's own update, judged by the installed version. Language packs too under "all": only a pack's newest version waits. */
 final class PluginRun
 {
     private const OURS = 'auto.update.ng.plg';
@@ -92,17 +92,13 @@ final class PluginRun
         $record = $this->record($name, $from, $to, $new, $now);
         $wait = $this->settings['delay'] * self::DAY;
         // Of the versions that have waited, the newest is the one to install. With none, the oldest is the next
-        $first = 0;
-        $due = false;
-        foreach ($record['waiting'] as $i => $v) {
-            if ($now - $v['seen'] >= $wait - self::SLACK) [$first, $due] = [$i, true];
-        }
-        $record['waiting'] = array_slice($record['waiting'], $first);
+        $due = self::newestDue($record['waiting'], $wait, $now);
+        $record['waiting'] = array_slice($record['waiting'], $due ?? 0);
         ['version' => $version, 'seen' => $seen] = $record['waiting'][0];
         // Unraid's check left only the newest in the place its update takes it from
         $older = $version === $to ? null : Kept::file($name, $version);
         $advice = '. Shorten the wait in the Auto Update NG settings, or update it ' . (str_ends_with($name, '.xml') ? 'under Tools > Language' : 'on the Plugins page');
-        if (!$due) {
+        if ($due === null) {
             [$state, $why] = ['waiting', "version $version has waited " . $this->days($now - $seen) . ' of ' . $this->days($wait)];
         } elseif (($refused = $this->plugins->refusal($older ?? $new)) !== null) {
             [$state, $why, $advice] = ['skipped', "version $version $refused", ''];
@@ -120,6 +116,16 @@ final class PluginRun
         $this->report->add('not updated', $name, 'its updates have waited ' . $this->days($pending) . ": $why$advice");
         $record['warned'] = true;
         return $record;
+    }
+
+    /** @param list<array{version: string, seen: int}> $waiting @return ?int the place of the newest version that has waited $wait, or null */
+    private static function newestDue(array $waiting, int $wait, int $now): ?int
+    {
+        $due = null;
+        foreach ($waiting as $i => $v) {
+            if ($now - $v['seen'] >= $wait - self::SLACK) $due = $i;
+        }
+        return $due;
     }
 
     /** A plugin's record: each version that waits, from the run that first saw it, and since when its updates wait. Keeps the newest one's .plg */

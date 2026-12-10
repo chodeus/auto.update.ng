@@ -177,6 +177,11 @@ notified 'an older version that fails' warning 'Plugins: 1 not updated'; expect 
 aged 48; run "$S"; says 'the newest after it' 'app.plg: updated: from 2026.06.07 to 2026.06.10'; notified 'the newest after it' normal 'Plugins: 1 updated'
 expect 'nothing is kept once nothing waits' "$(cat $seen) $(find $flash/waiting -type f | wc -l)" '[] 0'
 
+# A version its author publishes again under the same number while it waits: the kept .plg is the one published last
+have re 2026.01.01; release re 2026.02.01; packaged re re-1.txz; R='{"selected": ["re.plg"], "delay": 3}'; run "$R"
+release re 2026.02.01; packaged re re-2.txz; rm $web/re-1.txz; run "$R"; aged 72; release re 2026.02.02; run "$R"
+says 'a version published again' 're.plg: updated: from 2026.01.01 to 2026.02.01'; notified 'a version published again' normal 'Plugins: 1 updated'
+
 # The folder of kept versions cannot be written: the run says so, and a version with no .plg kept is passed over once a newer one is out
 rm -rf $flash/waiting; touch $flash/waiting; release other 2026.07.01; run "$S"
 says 'a version that cannot be kept' "Auto Update NG: needs attention: $flash/waiting cannot be written, so a version that waits is passed over once a newer one is out: check the flash drive"

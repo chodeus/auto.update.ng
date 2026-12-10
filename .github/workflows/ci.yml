@@ -124,7 +124,6 @@ jobs:
         with:
           persist-credentials: false
 
-      # No step reads these files yet: the checkout is here to fail on a row that names no Unraid tag
       - name: Checkout the Unraid webGUI at this version
         if: env.RUNS == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -133,7 +132,15 @@ jobs:
           repository: unraid/webgui
           ref: ${{ matrix.unraid }}
           path: .webgui
-          sparse-checkout: emhttp/plugins/dynamix.plugin.manager
+          sparse-checkout: emhttp
+
+      - name: Checkout main, the build an upgrade starts from
+        if: env.RUNS == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          ref: main
+          path: .previous
 
       - name: The lint stops on a syntax error and on a deprecation
         if: env.RUNS == 'true'
@@ -143,6 +150,16 @@ jobs:
       - name: PHP lint on the PHP this Unraid ships
         if: ${{ (success() || failure()) && env.RUNS == 'true' }}
         run: docker run --rm -v "$PWD:/repo" -w /repo "$PHP_IMAGE" bash .github/unraid-compat/php_lint.sh
+
+      # Runs after a failed lint too: the two report on different things
+      - name: Install, upgrade, reboot, remove and failures through Unraid's own plugin installer
+        if: ${{ (success() || failure()) && env.RUNS == 'true' }}
+        env:
+          PHP_VERSION: ${{ matrix.php }}
+          UNRAID_VERSION: ${{ matrix.unraid }}
+        run: |
+          docker build -q -t aung-unraid --build-arg PHP="$PHP_VERSION" .github/unraid-compat
+          docker run --rm --network none -v "$PWD:/repo" -w /repo aung-unraid bash .github/unraid-compat/install_test.sh .webgui "$UNRAID_VERSION" .previous
 
   # One check for branch protection: the version rows rename themselves as Renovate moves them
   unraid-compat:

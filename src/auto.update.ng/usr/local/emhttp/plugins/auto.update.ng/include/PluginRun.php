@@ -33,7 +33,7 @@ final class PluginRun
         if ($this->seen->unreadable) $this->report->log("{$this->seen->file} could not be read: every wait for a plugin update starts again");
         $records = $unchecked = [];
         foreach ($this->chosen() as $name => $file) {
-            $new = $this->plugins->checked($name, $now);
+            $new = $this->plugins->checked($name);
             // A download that is not a .plg has no version
             $to = $new === null ? null : $this->plugins->attribute('version', $new);
             if ($to === null) {

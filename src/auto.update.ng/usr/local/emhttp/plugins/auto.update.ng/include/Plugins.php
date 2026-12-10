@@ -27,13 +27,11 @@ final class Plugins
         return $out;
     }
 
-    /** The .plg Unraid's check downloaded for $name at or after $since, or null: an older file is an earlier check's */
-    public function checked(string $name, int $since): ?string
+    /** The .plg Unraid's check downloaded for $name, or null: its check removes the file when the download fails */
+    public function checked(string $name): ?string
     {
         $file = "/tmp/plugins/$name";
-        clearstatcache(true, $file);
-        // Not the mtime: Unraid's wget sets it to the server's Last-Modified
-        return is_file($file) && filectime($file) >= $since ? $file : null;
+        return is_file($file) ? $file : null;
     }
 
     /** One attribute of a .plg as Unraid's script reads it, or null when the file has none */
@@ -53,7 +51,7 @@ final class Plugins
         return $max && version_compare($unraid, $max, '>') ? "is for Unraid $max or older" : null;
     }
 
-    /** Unraid's own update to the .plg its check downloaded. @return string the last line its script said itself: its hooks print too */
+    /** Unraid's own update of $name to the newest .plg: its hook checks again first. @return string the last line its script said itself: its hooks print too */
     public function update(string $name): string
     {
         // A file, not a pipe: a process the install leaves running would keep a pipe open. A new file each time, as in Hooks

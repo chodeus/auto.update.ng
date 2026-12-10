@@ -135,8 +135,10 @@ $dockerman/scripts/rebuild_container torrent >/dev/null
 expect 'a rebuild on a stopped owner' "$(inspect torrent State Status) $(inspect torrent HostConfig NetworkMode)" "created container:$(inspect vpn Id)"
 
 # A restart policy's loop as Docker 29.5.2 shows it: running and restarting, no Pid, counted; a stop ends it
-start vpn; php "$here/fake/docker.php" crash vpn
+start vpn; php "$here/fake/docker.php" crash vpn; img=$(inspect vpn Image)
 expect 'a restarting container' "$(inspect vpn State Running) $(inspect vpn State Restarting) $(inspect vpn State Pid) $(inspect vpn RestartCount)" 'true true 0 1'
+expect 'a forced removal of the image a restarting container runs' "$(answer message DELETE "/images/$img?force=1")" \
+	"conflict: unable to delete ${img:7:12} (cannot be forced) - image is being used by running container $(inspect vpn Id | cut -c1-12)"
 expect 'a stop of a restarting container' "$(engine POST '/containers/vpn/stop?t=1' >/dev/null; inspect vpn State Status)" exited
 
 clean

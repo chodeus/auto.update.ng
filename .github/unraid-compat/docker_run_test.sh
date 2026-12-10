@@ -125,6 +125,14 @@ run '{"selected": ["first"]}'; notified 'a template on another tag' warning 'Doc
 says 'a template on another tag' "first: not updated: Unraid made it again, but not on the image of $T/web:latest: check the Repository in its template"
 managed first $T/web:latest; start first
 
+# A before hook that stops its container and an after hook that starts it: the result is read after the after hook
+mkdir -p $hooks/before $hooks/after; remote $T/web:latest web-hooks; was=$(inspect first Id)
+echo "curl -s --unix-socket /var/run/docker.sock -X POST 'http://docker/containers/first/stop?t=1'" > $hooks/before/first
+echo "curl -s --unix-socket /var/run/docker.sock -X POST http://docker/containers/first/start" > $hooks/after/first
+run '{"selected": ["first"]}'; says 'a container its hooks stop and start' 'first: updated'
+expect 'a container its hooks stop and start' "$([ "$(inspect first Id)" != "$was" ] && echo new) $(inspect first State Status)" 'new running'
+notified 'a container its hooks stop and start' normal 'Docker: 1 updated'; rm -r $hooks
+
 # A paused container is left alone. Unraid's own pull fails after ours worked: its script leaves the container, and the run says so
 remote $T/web:latest web8; engine POST /containers/first/pause >/dev/null; was=$(inspect first Id)
 run '{"selected": ["first"]}'; says 'a paused container' 'first: not updated: it is paused: resume it and the next run updates it'

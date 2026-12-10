@@ -124,9 +124,10 @@ final class DockerRun
         }
         $this->report->log("$name: updating");
         $this->docker->update($name);
+        // The report goes out at the end of the run: judge what the after hook left, which may start the container again
+        if (!$this->hooks->run('after', $name)) $this->report->add('needs attention', "after hook $name", 'it failed');
         $after = $this->settled($name, $before);
         $this->report->add(...$this->judge($name, $tag, $before, $after));
-        if (!$this->hooks->run('after', $name)) $this->report->add('needs attention', "after hook $name", 'it failed');
         return $after !== null && $after['Image'] !== $before['Image'] ? $before['Image'] : null;
     }
 

@@ -136,7 +136,7 @@ function fake_remove_image(array &$s, string $ref, bool $force): array {
     $no = fn(string $why) => [409, [['message' => 'conflict: unable to delete ' . substr($img['Id'], 7, 12) . " $why"]]];
     foreach ($s['containers'] as $c) {
         if ($c['ImageID'] !== $img['Id']) continue;
-        if (in_array($c['Status'], ['running', 'paused'], true)) return $no('(cannot be forced) - image is being used by running container ' . substr($c['Id'], 0, 12));
+        if (in_array($c['Status'], ['running', 'paused', 'restarting'], true)) return $no('(cannot be forced) - image is being used by running container ' . substr($c['Id'], 0, 12));
         if (!$force) return $no('(must be forced) - image is being used by stopped container ' . substr($c['Id'], 0, 12));
     }
     if (count($img['RepoTags']) > 1 && !$force) return $no('(must be forced) - image is referenced in multiple repositories');

@@ -41,7 +41,10 @@ final class Network
         return null;
     }
 
-    /** After the update of $owner, whose Id was $oldId: the containers still on that Id's network are rebuilt, or reported. $hookNext: not yet when $owner does not run */
+    /**
+     * After the update of $owner, whose Id was $oldId: the containers still on that Id's network are rebuilt or reported,
+     * unless Docker gives no answer about $owner. $hookNext: not yet when $owner does not run
+     */
     public function after(string $owner, string $oldId, bool $hookNext = false): void
     {
         // Its after hook may start it, and only a running owner's network can be joined
@@ -117,7 +120,7 @@ final class Network
         sleep($seconds);
     }
 
-    /** Unraid's rebuild script tells nothing: Docker's state does. The container ends as it was, running or stopped. */
+    /** Unraid's rebuild script tells nothing: Docker's state does. The container ends as it was, running or stopped, unless it is off the owner's network */
     private function rebuild(array $s, string $owner, string $ownerId, string $how): void
     {
         $name = $s['Name'];

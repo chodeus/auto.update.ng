@@ -244,7 +244,11 @@ notified 'a rebuild that cannot make the sharer' alert 'Docker: 1 updated, 1 nee
 again vpn9; sed -i 's#container:vpn#bridge#' $templates/my-app.xml; echo app > /var/lib/docker/unraid-autostart
 run '{"selected": ["vpn"]}'; says 'a rebuild onto another network' 'app: needs attention: its rebuild did not put it on the network of vpn, so it was stopped: check the Network in its template'
 expect 'a rebuild onto another network' "$(inspect app State Status)" exited; notified 'a rebuild onto another network' alert 'Docker: 1 updated, 1 needs attention'
-rm /var/lib/docker/unraid-autostart
+rm /var/lib/docker/unraid-autostart; again vpn9b; sed -i 's#container:vpn#bridge#' $templates/my-app.xml; echo app > /var/lib/docker/unraid-autostart
+php "$here/fake/docker.php" answer POST '/containers/app/stop?t=10' 500 'fake: busy'
+run '{"selected": ["vpn"]}'; php "$here/fake/docker.php" answer POST '/containers/app/stop?t=10'
+says 'a rebuild onto another network that does not stop' 'app: needs attention: its rebuild did not put it on the network of vpn, and it did not stop (Server error): stop it on the Docker page and check the Network in its template'
+notified 'a rebuild onto another network that does not stop' alert 'Docker: 1 updated, 1 needs attention'; rm /var/lib/docker/unraid-autostart
 again vpn10; php "$here/fake/docker.php" fail app request 'port is already allocated'
 run '{"selected": ["vpn"]}'; says 'a rebuilt sharer that does not start' 'app: needs attention: it was rebuilt on the network of vpn, but it did not start (Server error): start it on the Docker page'
 expect 'a rebuilt sharer that does not start' "$(inspect app HostConfig NetworkMode) $(inspect app State Status)" "container:$(inspect vpn Id) exited"

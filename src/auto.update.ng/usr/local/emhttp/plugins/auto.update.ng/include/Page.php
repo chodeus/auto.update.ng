@@ -26,6 +26,14 @@ final class Page
         return htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     }
 
+    /** The never-both banner */
+    public function paused(): string
+    {
+        if (!Guard::paused()) return '';
+        return '<div class="aung-banner"><strong>Auto Update NG is paused.</strong> ' . Guard::OTHER . ' is still installed, and only one of the two may run updates. '
+            . 'Remove it on the <a href="/Plugins">Plugins page</a> to switch over. Your settings here are kept.</div>';
+    }
+
     /** Why the page shows the defaults, when the settings file cannot be read */
     public function problem(): string
     {

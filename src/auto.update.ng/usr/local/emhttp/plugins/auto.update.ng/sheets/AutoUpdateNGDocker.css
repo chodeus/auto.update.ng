@@ -38,6 +38,15 @@
 .aung input[name=delay] { width: 60px; min-width: 0; }
 /* Unraid gives a row's parts a display of their own, and shows help by a style on it: both beat the hidden attribute */
 .aung [hidden] { display: none !important; }
+/* A warning names its own colours: it reads the same in every theme */
+.aung-banner {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border: 1px solid #e68a00;
+  border-radius: 4px;
+  background: #feefb3;
+  color: #1d1b1b;
+}
 .aung-choices {
   margin: 16px 0;
   padding: 4px 16px;

@@ -4,13 +4,18 @@ namespace AutoUpdateNG;
 /** The frame of a cron entry: one run at a time; a run still going an hour later, or one that stops, is "could not check". */
 final class Entry
 {
-    /** Calls $run(the settings of $group) under the lock of $script; every start but a second one is left for the settings page. @return int the exit status: 1 when the run stopped */
+    /** Calls $run(the settings of $group) under the lock of $script; every start but a paused or a second one is left for the settings page. @return int the exit status: 1 when the run stopped */
     public static function run(string $script, Report $report, string $group, string $stuck, callable $run): int
     {
         $notify = Settings::DEFAULTS[$group]['notify'];
         $status = 0;
         $second = false;
         try {
+            // Never both: a paused run takes no lock and sends nothing
+            if (Guard::paused()) {
+                $report->log("$report->area: " . Guard::LINE);
+                return 0;
+            }
             if (!Lock::take($script)) {
                 $second = true;
                 $age = Lock::age($script);

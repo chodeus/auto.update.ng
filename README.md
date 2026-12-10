@@ -27,6 +27,8 @@ nothing starts them yet: the settings page and schedules come next.
 - It rebuilds the containers on an updated container's network, so they keep that network.
 - It has no "skip third-party" setting: it never updates a container that Unraid did not make (Compose, for example).
 - It has no stop timeout of its own: Unraid's Docker Stop Timeout (Settings > Docker) applies.
+- A plugin that releases more often than the wait still updates: each version waits its own days, and the run installs
+  the newest one that has waited.
 
 ## Coming next
 

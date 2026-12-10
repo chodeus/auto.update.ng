@@ -5,7 +5,7 @@ namespace AutoUpdateNG;
 
 $docroot ??= ($_SERVER['DOCUMENT_ROOT'] ?: '/usr/local/emhttp');
 require_once "$docroot/webGui/include/Wrappers.php";
-foreach (['Settings', 'Report', 'Lock', 'State', 'Plugins', 'PluginRun'] as $file) require_once dirname(__DIR__) . "/include/$file.php";
+foreach (['Settings', 'Report', 'Lock', 'State', 'Kept', 'Plugins', 'PluginRun'] as $file) require_once dirname(__DIR__) . "/include/$file.php";
 
 $report = new Report('Plugins');
 $notify = Settings::DEFAULTS['plugins']['notify'];

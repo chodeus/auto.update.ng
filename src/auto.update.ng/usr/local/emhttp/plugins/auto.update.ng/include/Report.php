@@ -9,7 +9,7 @@ final class Report
     /** @var array<string, list<string>> outcome => its lines */
     private array $lines = [];
 
-    public function __construct(private string $area)
+    public function __construct(public readonly string $area)
     {
         // Unraid's Docker client prints its socket error with no line end: every piece of output ends its line
         ob_start(fn(string $piece) => $piece === '' || str_ends_with($piece, "\n") ? $piece : "$piece\n", 1);

@@ -134,5 +134,10 @@ expect 'a start once the owner is recreated' "$(answer message POST /containers/
 $dockerman/scripts/rebuild_container torrent >/dev/null
 expect 'a rebuild on a stopped owner' "$(inspect torrent State Status) $(inspect torrent HostConfig NetworkMode)" "created container:$(inspect vpn Id)"
 
+# A restart policy's loop as Docker 29.5.2 shows it: running and restarting, no Pid, counted; a stop ends it
+start vpn; php "$here/fake/docker.php" crash vpn
+expect 'a restarting container' "$(inspect vpn State Running) $(inspect vpn State Restarting) $(inspect vpn State Pid) $(inspect vpn RestartCount)" 'true true 0 1'
+expect 'a stop of a restarting container' "$(engine POST '/containers/vpn/stop?t=1' >/dev/null; inspect vpn State Status)" exited
+
 clean
 echo "Docker test bed passed [Unraid $version]"

@@ -127,7 +127,7 @@ remote $T/web:latest web8; engine POST /containers/first/pause >/dev/null; was=$
 run '{"selected": ["first"]}'; says 'a paused container' 'first: not updated: it is paused: resume it and the next run updates it'
 expect 'a paused container' "$(inspect first Id) $(inspect first State Status)" "$was paused"; notified 'a paused container' warning 'Docker: 1 not updated'
 # A restart in its past, by a restart policy, is no failure of the container left as it was
-engine POST /containers/first/unpause >/dev/null; php "$here/fake/docker.php" crash first; start first; mkdir -p $hooks/before
+engine POST /containers/first/unpause >/dev/null; php "$here/fake/docker.php" crash first back; mkdir -p $hooks/before
 echo "php $here/fake/docker.php remote $T/web:latest error 200 'unexpected EOF'" > $hooks/before/first
 run '{"selected": ["first"]}'; says "a pull of Unraid's own that failed" "first: not updated: Unraid's update script left it as it was"
 expect "a pull of Unraid's own that failed" "$(inspect first Id) $(inspect first State Status)" "$was running"

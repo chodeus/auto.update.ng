@@ -71,7 +71,8 @@ function fake_inspected(array $c): array {
     $up = in_array($c['Status'], ['running', 'paused', 'restarting'], true);
     return [
         'Id' => $c['Id'], 'Name' => "/{$c['Name']}", 'Image' => $c['ImageID'], 'RestartCount' => $c['Restarts'] ?? 0,
-        'State' => ['Status' => $c['Status'], 'Running' => $up, 'Paused' => $c['Status'] === 'paused', 'Restarting' => $c['Status'] === 'restarting', 'Pid' => $up ? 4242 : 0],
+        'State' => ['Status' => $c['Status'], 'Running' => $up, 'Paused' => $c['Status'] === 'paused', 'Restarting' => $c['Status'] === 'restarting',
+            'Pid' => in_array($c['Status'], ['running', 'paused'], true) ? 4242 : 0],
         'Config' => ['Image' => $c['Ref'], 'Labels' => (object)$c['Labels'], 'ExposedPorts' => null],
         'HostConfig' => ['NetworkMode' => $c['Net'], 'Binds' => null, 'CpusetCpus' => '', 'PortBindings' => (object)[]],
         'NetworkSettings' => ['Networks' => (object)fake_networks($c)],
@@ -120,7 +121,7 @@ function fake_power(array &$s, string $ref, string $verb): array {
     if ($verb === 'pause' && $c['Status'] !== 'running') return $no(409, "container {$c['Id']} is " . ($c['Status'] === 'paused' ? 'already paused' : 'not running'));
     if ($verb === 'unpause' && $c['Status'] !== 'paused') return $no(500, "Container {$c['Id']} is not paused");
     if ($verb === 'start' && $c['Status'] === 'paused') return $no(409, 'cannot start a paused container, try unpause instead');
-    if (in_array($verb, ['start', 'stop'], true) && in_array($c['Status'], ['running', 'paused'], true) === ($verb === 'start')) return [304, []];
+    if (in_array($verb, ['start', 'stop'], true) && in_array($c['Status'], ['running', 'paused', 'restarting'], true) === ($verb === 'start')) return [304, []];
     $refused = $verb === 'start' ? fake_no_network($s, $c) : null;
     if ($refused) return $refused;
     $c['Status'] = $next;
@@ -291,12 +292,13 @@ if ($mode === 'fail' && count($args) === 3 && in_array($args[1], ['create', 'sta
     fake_state(function (array &$s) use ($args) { $s['fail'][$args[0]] = [$args[1], $args[2]]; });
     exit(0);
 }
-// `crash <name>`: its process exits and a restart policy brings it back; Docker 29.5.2 reads that as running and restarting
-if ($mode === 'crash' && count($args) === 1) {
+// `crash <name> [back]`: its process exits and a restart policy restarts it (Docker 29.5.2: running and restarting, Pid 0),
+// or with `back` has brought it back up; either way Docker counts the restart
+if ($mode === 'crash' && (count($args) === 1 || (count($args) === 2 && $args[1] === 'back'))) {
     $found = fake_state(function (array &$s) use ($args) {
         $i = fake_container($s, $args[0]);
         if ($i === null) return false;
-        $s['containers'][$i]['Status'] = 'restarting';
+        $s['containers'][$i]['Status'] = count($args) === 2 ? 'running' : 'restarting';
         $s['containers'][$i]['Restarts'] = ($s['containers'][$i]['Restarts'] ?? 0) + 1;
         return true;
     });
@@ -339,5 +341,5 @@ if ($mode === 'serve') {
     }
 }
 fwrite(STDERR, "usage: docker.php serve | cli <docker arguments> | remote <tag> <label> [unchecked] | remote <tag> error <status> <text>"
-    . " | answer <method> <target> [<status> <message>] | fail <name> create|start <text> | crash <name>\n");
+    . " | answer <method> <target> [<status> <message>] | fail <name> create|start <text> | crash <name> [back]\n");
 exit(2);

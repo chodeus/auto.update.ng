@@ -104,7 +104,9 @@ final class Docker
     /** Runs Unraid's own rebuild script for one container and waits for it. It tells no result: judge by inspect(). */
     public function rebuild(string $name): void
     {
-        exec(escapeshellarg(self::SCRIPTS . '/rebuild_container') . ' ' . escapeshellarg($name) . ' > /dev/null 2>&1');
+        // Without $var Unraid's script gives the container an empty TZ and HOST_HOSTNAME
+        $var = escapeshellarg('auto_prepend_file=' . __DIR__ . '/UnraidVar.php');
+        exec("/usr/bin/php -d $var " . escapeshellarg(self::SCRIPTS . '/rebuild_container') . ' ' . escapeshellarg($name) . ' > /dev/null 2>&1');
     }
 
     /** Starts or stops a container through Unraid's client when $runs is not what $wanted says. @return ?string Unraid's word for a refusal */

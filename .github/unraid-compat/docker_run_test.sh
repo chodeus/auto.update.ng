@@ -196,6 +196,7 @@ run '{"selected": ["vpn"]}'; says 'the owner' 'vpn: updated'; says "the owner's 
 says 'a running sharer' 'app: rebuilt: uses the network of vpn, which this run updated'
 says 'a stopped sharer' 'idle: rebuilt: uses the network of vpn, which this run updated'; on="container:$(inspect vpn Id)"
 expect 'the sharers' "$(inspect app State Status) $(inspect app HostConfig NetworkMode) $(inspect idle State Status) $(inspect idle HostConfig NetworkMode)" "running $on exited $on"
+expect "a rebuilt sharer's time zone and server name" "$(engine GET /containers/app/json | grep -oE '"(TZ|HOST_HOSTNAME)=[^"]*"' | tr '\n' ' ')" '"TZ=Etc/UTC" "HOST_HOSTNAME=Tower" '
 none='and Unraid has no template to rebuild it from: make it again with the tool that made it'
 says 'a third-party sharer' "stack-app: needs attention: it uses the network of vpn, which this run updated, $none"
 notified 'an updated owner' alert 'Docker: 1 updated, 1 needs attention'

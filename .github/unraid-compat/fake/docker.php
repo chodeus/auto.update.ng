@@ -73,7 +73,7 @@ function fake_inspected(array $c): array {
         'Id' => $c['Id'], 'Name' => "/{$c['Name']}", 'Image' => $c['ImageID'], 'RestartCount' => $c['Restarts'] ?? 0,
         'State' => ['Status' => $c['Status'], 'Running' => $up, 'Paused' => $c['Status'] === 'paused', 'Restarting' => $c['Status'] === 'restarting',
             'Pid' => in_array($c['Status'], ['running', 'paused'], true) ? 4242 : 0],
-        'Config' => ['Image' => $c['Ref'], 'Labels' => (object)$c['Labels'], 'ExposedPorts' => null],
+        'Config' => ['Image' => $c['Ref'], 'Labels' => (object)$c['Labels'], 'Env' => $c['Env'] ?? [], 'ExposedPorts' => null],
         'HostConfig' => ['NetworkMode' => $c['Net'], 'Binds' => null, 'CpusetCpus' => '', 'PortBindings' => (object)[]],
         'NetworkSettings' => ['Networks' => (object)fake_networks($c)],
     ];
@@ -196,7 +196,7 @@ function fake_registry(array $s, string $method, string $target): ?array {
 // other --option=value as one word; -e, -p, -v and --pids-limit take the next word
 function fake_create(array &$s, array $args, bool $run): ?array {
     $name = $net = $image = null;
-    $labels = [];
+    $labels = $env = [];
     while ($args && $image === null) {
         $word = array_shift($args);
         if ($run && $word === '-d') continue;
@@ -205,6 +205,7 @@ function fake_create(array &$s, array $args, bool $run): ?array {
         if (in_array($word, ['-e', '-l', '-p', '-v', '--pids-limit'], true)) {
             $value = (string)array_shift($args);
             if ($word === '-l') $labels[explode('=', $value, 2)[0]] = explode('=', $value, 2)[1] ?? '';
+            if ($word === '-e') $env[] = $value;
         } elseif (preg_match('/^--(name|net|network)=(.*)$/s', $word, $m)) {
             if ($m[1] === 'name') $name = $m[2]; else $net = $m[2];
         } elseif (str_starts_with($word, '-') && !preg_match('/^--[a-z0-9-]+=/', $word)) {
@@ -235,7 +236,7 @@ function fake_create(array &$s, array $args, bool $run): ?array {
     if ($owner !== null) $net = 'container:' . $s['containers'][$owner]['Id'];
     $made = ++$s['made'];
     $c = ['Id' => fake_id('container', "$made $name"), 'Name' => $name, 'Ref' => $image, 'ImageID' => $s['images'][$at]['Id'], 'Status' => 'created',
-        'Net' => $net, 'Labels' => $labels, 'Created' => 1700000000 + $made];
+        'Net' => $net, 'Labels' => $labels, 'Env' => $env, 'Created' => 1700000000 + $made];
     // A run that cannot start leaves the container created
     $why = $run ? ($step === 'start' ? $why : (fake_no_network($s, $c)[1][0]['message'] ?? null)) : null;
     if ($run && $why === null) $c['Status'] = 'running';

@@ -11,6 +11,9 @@ final class Page
         'clock' => '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
         'options' => '<path d="M4 6h8M16 6h4M4 12h2M10 12h10M4 18h10M18 18h2"/><circle cx="14" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="16" cy="18" r="2"/>',
         'scripts' => '<path d="M4 17l6-5-6-5M12 19h8"/>',
+        'box' => '<path d="M21 8l-9-5-9 5v8l9 5 9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
+        'plug' => '<path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0V8zM12 18v4"/>',
+        'search' => '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>',
     ];
     /** This area's saved settings, or its defaults when the settings file cannot be read */
     public readonly array $settings;
@@ -67,20 +70,35 @@ final class Page
         return '<p class="red-text" role="alert" data-defaults>' . self::esc($this->unread) . '. This page shows the defaults: Apply saves what it shows over that file.</p>';
     }
 
-    /** When the saved schedule starts this area's run. Nothing when the settings file cannot be read: it holds no schedule to tell */
-    public function schedule(): string
+    /** The panel above the settings: what the saved settings update and when, beside the last run */
+    public function summary(Choices $list): string
+    {
+        return '<section class="aung-summary" aria-label="' . ($this->area === 'docker' ? 'Docker' : 'Plugin') . ' update summary">' . $this->headline($list)
+            . ' <div class="aung-run">' . $this->lastRun() . '</div></section>';
+    }
+
+    /** What the saved settings update, and when. Nothing when the settings file cannot be read: it holds no schedule to tell */
+    private function headline(Choices $list): string
     {
         if ($this->unread !== null) return '';
         $s = $this->settings;
+        [$things, $one, $whose, $more] = $this->area === 'docker'
+            ? ['containers', 'container', 'Docker', 'One container at a time. A stopped container stays stopped.']
+            : ['plugins', 'plugin', 'Plugin', 'Auto Update NG goes last when it is updated. The Unraid OS is never updated here.'];
+        if ($s['schedule'] === 'off') {
+            return "<div class=\"aung-lead\"><h2>$whose updates are <strong>off</strong>.</h2> <p>Pick a schedule below to turn them on. Your $one choices are kept.</p></div>";
+        }
         $at = sprintf('at %02d:%02d', $s['hour'], $s['minute']);
         $when = match ($s['schedule']) {
-            'off' => 'off',
             'daily' => "every day $at",
             'weekly' => 'every ' . self::WEEKDAYS[$s['weekday']] . " $at",
-            'monthly' => "day {$s['day']} of every month $at",
-            'custom' => 'the cron line ' . self::esc($s['cron']),
+            'monthly' => "on day {$s['day']} of each month $at",
+            'custom' => 'on the cron line ' . self::esc($s['cron']),
         };
-        return "<p>Saved schedule: <strong>$when</strong>.</p>";
+        // With no list to count: what the mode says
+        $count = $list->count() ?? ($s['mode'] === 'all' ? 'all' : 'the selected');
+        $wait = $this->area === 'plugins' ? ', <strong>' . ($s['delay'] === 0 ? 'with no wait' : "after a {$s['delay']} day wait") . '</strong>' : '';
+        return "<div class=\"aung-lead\"><h2>Updates <strong>$count</strong> $things <strong>$when</strong>$wait.</h2> <p>$more</p></div>";
     }
 
     /** The <option> elements of the select for $key, the saved value selected */
@@ -115,21 +133,26 @@ final class Page
     }
 
     /** This area's last run as its record tells it, or why there is none to show */
-    public function lastRun(): string
+    private function lastRun(): string
     {
+        $head = '<div class="aung-last"><span>Last run</span> ';
         $state = Report::kept($this->area);
         $run = $state->data;
-        if (!$run && !$state->unreadable) return '<p>Last run: none yet.</p>';
+        if (!$run && !$state->unreadable) return "$head<span>None yet</span></div>";
         if (!is_int($run['time'] ?? null) || !is_array($run['counts'] ?? null) || !is_array($run['lines'] ?? null) || !is_string($run['ended'] ?? null)) {
-            return '<p class="orange-text">Last run: ' . self::esc($state->file) . ' could not be read.</p>';
+            return "$head<span class=\"orange-text\">" . self::esc($state->file) . ' could not be read</span></div>';
         }
-        $counts = [];
+        $out = "$head<span>" . date('l j F Y, H:i', $run['time']) . '</span></div><div class="aung-counts">';
         foreach (Report::OUTCOMES as $outcome) {
             $count = (int)($run['counts'][$outcome] ?? 0);
-            $counts[] = $outcome === 'needs attention' && $count > 0 ? "<span class=\"red-text\">$count $outcome</span>" : "$count $outcome";
+            $out .= '<div' . ($outcome === 'needs attention' && $count > 0 ? ' class="aung-alert"' : '') . "><strong>$count</strong> <span>" . ucfirst($outcome) . '</span></div> ';
         }
-        $out = '<p>Last run: ' . date('l j F Y, H:i', $run['time']) . '. ' . implode(', ', $counts) . '.</p><ul>';
-        foreach (array_filter($run['lines'], 'is_string') as $line) $out .= '<li>' . self::esc($line) . '</li>';
+        $out .= '</div> <ul>';
+        // A line is "name: outcome", as Report::add() writes it
+        foreach (array_filter($run['lines'], 'is_string') as $line) {
+            [$name, $rest] = explode(': ', $line, 2) + [1 => ''];
+            $out .= '<li' . (str_starts_with($rest, 'needs attention') ? ' class="aung-alert"' : '') . '><strong>' . self::esc($name) . '</strong>' . ($rest === '' ? '' : ': ' . self::esc($rest)) . '</li> ';
+        }
         return "$out</ul><p>Its log ended with: " . self::esc($run['ended']) . '</p>';
     }
 

@@ -46,6 +46,12 @@ expect 'the record is written only when it changes' "$(stat -c %i $seen)" "$file
 aged 1; run "$S"; says 'after the wait' 'app.plg: updated: from 2026.01.01 to 2026.02.01'; notified 'after the wait' normal 'Plugins: 1 updated'
 expect 'after the wait' "$status $(at app) $(at other) $(cat $seen)" '0 2026.02.01 2026.01.01 []'
 
+# A version that is no date waits the same days
+have numbered 1.3.3; release numbered 1.3.4; S='{"selected": ["numbered.plg"], "delay": 3}'
+run "$S"; says 'a version that is no date' 'numbered.plg: waiting: version 1.3.4 has waited 0 days of 3 days'; notified 'a version that is no date'
+aged 72; run "$S"; says 'a version that is no date, after the wait' 'numbered.plg: updated: from 1.3.3 to 1.3.4'
+notified 'a version that is no date, after the wait' normal 'Plugins: 1 updated'
+
 # No wait, every plugin: our own plugin goes last, and the OS is never ours to update
 have auto.update.ng 2026.01.01; have zz 2026.01.01; have unRAIDServer 2026.01.01
 for p in auto.update.ng zz unRAIDServer; do release $p 2026.03.01; done

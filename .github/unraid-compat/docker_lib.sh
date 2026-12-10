@@ -1,14 +1,16 @@
 #!/bin/bash
-# Sourced by a test: one Unraid version in this container, its own PHP files from <webgui-tree>, with Docker and
-# the registry of registry.test faked by fake/docker.php. Usage: . docker_lib.sh <webgui-tree> <unraid-version>
+# Sourced by a test: one Unraid version in this container, its own PHP files from <webgui-tree>, with Docker and the
+# registry of registry.test from fake/engine.sh, or from the engine file named. Usage: . docker_lib.sh <webgui-tree> <unraid-version> [<engine file>]
 # shellcheck disable=SC2015,SC2016  # each chain ends in fail, which exits; the single-quoted code is PHP's to expand
 version=$2; here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 docroot=/usr/local/emhttp; dockerman=$docroot/plugins/dynamix.docker.manager
 templates=/boot/config/plugins/dockerMan/templates-user; fake=/var/lib/aung-fake; fakes=/var/log/aung-fakes.log
 hooks=/boot/config/plugins/auto.update.ng/hooks
 fail() { echo "FAILED [Unraid $version]: $*"; exit 1; }
-# It replaces system files and the Docker socket: a fresh Docker container with no network (loopback alone), never a host
-if [ ! -f /.dockerenv ] || [ -e /etc/unraid-version ] || [ -d /boot/config ] || [ "$(ls /sys/class/net 2>/dev/null)" != lo ]; then
+# It replaces system files and the Docker socket: a fresh Docker container with no network (loopback, and the bridge of
+# the harness's own Docker), never a host
+nets=$(cd /sys/class/net 2>/dev/null && echo *)
+if [ ! -f /.dockerenv ] || [ -e /etc/unraid-version ] || [ -d /boot/config ] || { [ "$nets" != lo ] && [ "$nets" != 'docker0 lo' ]; }; then
 	echo 'Refusing to run outside a fresh Docker container with no network' >&2; exit 2
 fi
 
@@ -25,9 +27,8 @@ printf 'short_open_tag=On\nauto_prepend_file=%s\ndisplay_errors=Off\nlog_errors=
 	$docroot/webGui/include/local_prepend.php > "$PHP_INI_DIR/conf.d/zz-fake-unraid.ini"
 : > /var/log/phplog; : > $fakes
 
-# Unraid's scripts run as #!/usr/bin/php and call /usr/bin/docker; ip is the OS image's, in the one form ipaddr() asks from 7.1
+# Unraid's scripts run as #!/usr/bin/php; ip is the OS image's, in the one form ipaddr() asks from 7.1
 ln -sf "$(command -v php)" /usr/bin/php
-printf '#!/bin/sh\nexec php %s/fake/docker.php cli "$@"\n' "$here" > /usr/bin/docker && chmod +x /usr/bin/docker
 cat > /usr/sbin/ip <<'STUB'
 #!/bin/bash
 [ "$#:$*" = '7:-4 -br addr show eth0 scope global' ] && echo 'eth0             UP             192.0.2.10/24 ' && exit 0
@@ -42,11 +43,9 @@ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 
 	-addext subjectAltName=DNS:registry.test -keyout $fake/registry.key -out $fake/registry.crt 2>/dev/null \
 	&& cat $fake/registry.crt $fake/registry.key > $fake/registry.pem && cat $fake/registry.crt >> /etc/ssl/certs/ca-certificates.crt \
 	&& echo '127.0.0.1 registry.test' >> /etc/hosts || fail 'no certificate for the fake registry'
-# Under Docker's own name: Unraid looks for dockerd's pid, and its update check counts the processes named docker
-ln -sf "$(command -v php)" /usr/local/sbin/dockerd
-dockerd "$here/fake/docker.php" serve > /var/log/dockerd.log 2>&1 &
-for _ in $(seq 100); do [ -s /var/run/dockerd.pid ] && break; sleep 0.1; done
-[ -s /var/run/dockerd.pid ] || fail "the fake Docker did not start: $(cat /var/log/dockerd.log)"
+# The engine: /usr/bin/docker, Docker's socket and dockerd's pid file, the registry, and remote()
+# shellcheck source=.github/unraid-compat/fake/engine.sh
+. "${3:-$here/fake/engine.sh}"
 
 expect() { [ "$2" = "$3" ] || fail "$1: got '$2', not '$3'"; } # expect <what> <actual> <expected>
 out='' # a test's run() leaves here what the run printed
@@ -78,7 +77,6 @@ echo "crontab UNKNOWN $*" >> /var/log/aung-fakes.log; exit 1
 STUB
 	chmod +x /usr/bin/crontab
 }
-remote() { php "$here/fake/docker.php" remote "$@" || fail "remote $*"; }
 engine() { curl -s --unix-socket /var/run/docker.sock -X "$1" "http://docker$2"; } # engine <method> <path>
 # answer <key> <method> <path>: one value of Docker's JSON answer, or nothing
 answer() { engine "$2" "$3" | php -r 'echo json_decode(stream_get_contents(STDIN), true)[$argv[1]] ?? "";' "$1"; }

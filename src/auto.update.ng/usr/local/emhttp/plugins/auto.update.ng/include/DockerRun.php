@@ -8,7 +8,7 @@ final class DockerRun
     private const SETTLE = 10;
 
     /** @param array{mode: string, selected: list<string>, notify: bool} $settings */
-    public function __construct(private Docker $docker, private Report $report, private Hooks $hooks, private array $settings) {}
+    public function __construct(private Docker $docker, private Report $report, private Hooks $hooks, private Network $network, private array $settings) {}
 
     public function run(): void
     {
@@ -94,10 +94,11 @@ final class DockerRun
         if (!$pending) return;
         $go = $this->hooks->run('before-all');
         $left = [];
-        foreach ($pending as $c) {
+        foreach ($this->network->order($pending) as $c) {
             if ($go) $left[] = $this->updateOne($c['Name'], $c['Image']);
             else $this->report->add('not updated', $c['Name'], 'the before-all hook failed');
         }
+        $this->network->finish();
         if (!$this->hooks->run('after-all')) $this->report->add('needs attention', 'after-all hook', 'it failed');
         foreach (array_unique(array_filter($left)) as $image) {
             $this->report->log('old image ' . substr($image, 7, 12) . ': ' . ($this->docker->removeUnused($image) ?? 'removed'));
@@ -107,6 +108,11 @@ final class DockerRun
     /** @return ?string the image the container ran before, when it now runs another */
     private function updateOne(string $name, string $tag): ?string
     {
+        // Unraid's update would remove it and could not make it again on that network: finish() reports it
+        if (($owner = $this->network->goneOwner($name)) !== null) {
+            $this->report->log("$name: skipped, it uses the network of $owner, which is gone");
+            return null;
+        }
         $before = $this->docker->inspect($name);
         if ($before === null) {
             if ($this->docker->gone($name)) $this->report->log("$name: skipped, it no longer exists");
@@ -124,8 +130,11 @@ final class DockerRun
         }
         $this->report->log("$name: updating");
         $this->docker->update($name);
-        // The report goes out at the end of the run: judge what the after hook left, which may start the container again
+        // Before the after hook, which may start a container on this one's network. Again after it, which may start this one
+        $this->network->after($name, $before['Id'], true);
         if (!$this->hooks->run('after', $name)) $this->report->add('needs attention', "after hook $name", 'it failed');
+        $this->network->after($name, $before['Id']);
+        // The report goes out at the end of the run: the result is what the after hook left
         $after = $this->settled($name, $before);
         $this->report->add(...$this->judge($name, $tag, $before, $after));
         return $after !== null && $after['Image'] !== $before['Image'] ? $before['Image'] : null;

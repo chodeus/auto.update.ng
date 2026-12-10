@@ -6,7 +6,10 @@ final class Settings
 {
     public const FILE = '/boot/config/plugins/auto.update.ng/settings.json';
     // A fresh install updates nothing: nothing is selected
-    public const DEFAULTS = ['docker' => ['mode' => 'selected', 'selected' => [], 'notify' => true]];
+    public const DEFAULTS = [
+        'docker' => ['mode' => 'selected', 'selected' => [], 'notify' => true],
+        'plugins' => ['mode' => 'selected', 'selected' => [], 'delay' => 3, 'notify' => true],
+    ];
 
     /** @throws \RuntimeException with a line for the log */
     public static function load(string $file = self::FILE): array
@@ -33,6 +36,7 @@ final class Settings
             'mode' => $value === 'all' || $value === 'selected',
             'selected' => is_array($value) && array_is_list($value) && $value === array_filter($value, 'is_string'),
             'notify' => is_bool($value),
+            'delay' => is_int($value) && $value >= 0 && $value <= 365,
         };
     }
 }

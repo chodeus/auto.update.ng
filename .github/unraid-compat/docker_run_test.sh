@@ -217,6 +217,12 @@ managed nap $T/db:latest container:vpn; start nap; engine POST /containers/nap/p
 run '{"selected": ["vpn"]}'; says 'a sharer of a rebuilt sharer' 'tail: rebuilt: uses the network of app, which this run rebuilt'
 says 'a paused sharer' "nap: needs attention: it uses the network of vpn, which this run updated: it is paused, and a rebuild would remove it. Resume it, then $page nap"
 expect 'a paused sharer' "$(inspect nap Id) $(inspect nap State Status)" "$was paused"; notified 'a paused sharer' alert 'Docker: 1 updated, 1 needs attention'
+# Up a chain through a sharer with no update: the owner still goes first, and the sharer at the end is updated, not rebuilt
+remote $T/vpn:latest vpn4a; remote $T/db:latest db4
+run '{"selected": ["tail", "vpn"]}'; expect 'an owner up a chain goes first' "$(grep ': updating$' <<< "$out" | tr '\n' ' ')" 'vpn: updating tail: updating '
+says 'the sharer between them' 'app: rebuilt: uses the network of vpn, which this run updated'; unsaid 'the sharer at the end' 'tail: rebuilt'
+expect 'the chain' "$(inspect app HostConfig NetworkMode) $(inspect tail HostConfig NetworkMode) $(inspect tail State Status)" "container:$(inspect vpn Id) container:$(inspect app Id) running"
+notified 'an owner up a chain' normal 'Docker: 2 updated'
 
 # A sharer that was to be updated and was not is left as it is too: its rebuild would update it
 mkdir -p $hooks/before; echo 'exit 1' > $hooks/before/app; remote $T/vpn:latest vpn5; remote $T/web:latest web12; was=$(inspect app Id)

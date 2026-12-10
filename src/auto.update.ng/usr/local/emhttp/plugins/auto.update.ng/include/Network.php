@@ -17,7 +17,7 @@ final class Network
 
     public function __construct(private Docker $docker, private Report $report) {}
 
-    /** Owners before the containers on their network, else the order given. @param list<array{Name: string, Image: string}> $pending */
+    /** Owners before the containers on their network, also through one with no update, else the order given. @param list<array{Name: string, Image: string}> $pending */
     public function order(array $pending): array
     {
         $seen = array_map(fn(array $c) => $this->docker->inspect($c['Name']), $pending);
@@ -25,20 +25,25 @@ final class Network
         foreach ($pending as $i => $c) {
             $this->queued[$c['Name']] = true;
             $depth[$i] = 0;
-            $at = $i;
-            // One step up for each owner that is pending too; the count ends a loop
-            while ($depth[$i] < count($pending) && ($at = $this->ownerIn($seen, $at)) !== null) $depth[$i]++;
+            $at = $seen[$i];
+            $been = [];
+            // Up the chain, one step for each owner that is pending too; an Id seen before ends a loop
+            while ($at !== null && !isset($been[$at['Id']]) && str_starts_with($mode = (string)($at['HostConfig']['NetworkMode'] ?? ''), 'container:')) {
+                $been[$at['Id']] = true;
+                $j = $this->ownerIn($seen, $mode);
+                if ($j !== null) $depth[$i]++;
+                $at = $j === null ? $this->docker->inspect(substr($mode, 10)) : $seen[$j];
+            }
         }
         $index = array_keys($pending);
         array_multisort($depth, $index, $pending);
         return $pending;
     }
 
-    private function ownerIn(array $seen, int $at): ?int
+    private function ownerIn(array $seen, string $mode): ?int
     {
-        $mode = (string)($seen[$at]['HostConfig']['NetworkMode'] ?? '');
         foreach ($seen as $i => $other) {
-            if ($i !== $at && Docker::onNetworkOf($mode, (string)($other['Id'] ?? ''))) return $i;
+            if (Docker::onNetworkOf($mode, (string)($other['Id'] ?? ''))) return $i;
         }
         return null;
     }

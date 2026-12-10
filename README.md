@@ -36,7 +36,8 @@ A hook is a script of yours that a Docker update run starts at a fixed point. Pu
 A container whose Network is another container (`container:<name>`, a VPN container for example) loses that network
 when the other container is updated: the update makes a new container, and Docker ties the network to the old one.
 
-- When both have an update, the owner of the network is updated first.
+- When both have an update, the owner of the network is updated first, also when a container with no update is between
+  them (a container on the network of a container on the VPN's network).
 - After the owner's update, each container on its network is rebuilt from its template with Unraid's own rebuild
   script, and ends as it was: running or stopped. The log says "rebuilt: uses the network of ...".
 - The rebuild comes before the owner's `after` [hook](#hooks), so that hook may start a container on the network.

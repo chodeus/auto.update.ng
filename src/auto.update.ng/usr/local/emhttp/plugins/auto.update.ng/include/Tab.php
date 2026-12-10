@@ -1,6 +1,7 @@
 <?php
 // One tab of the settings page, loaded through Unraid's parse_file(): Markdown rows with PHP between them.
 // $aung is the tab's AutoUpdateNG\Page and $aungList its AutoUpdateNG\Choices; the Docker tab has loaded Unraid's DockerClient.php ($dockercfg).
+// From Unraid 7.2 a row's value is a column: more than one thing in it goes in ONE span with Unraid's own classes.
 ?>
 <form markdown="1" class="aung" data-area="<?=$aung->area?>" onsubmit="return false">
 <?=$aung->problem()?>
@@ -21,7 +22,7 @@ Day of month:
 > Day 1 to 28: every month has them. For day 29, 30 or 31, use a custom cron line.
 
 Time:
-: <select name="hour" class="narrow" aria-label="Hour"><?=$aung->options('hour')?></select> : <select name="minute" class="narrow" aria-label="Minute"><?=$aung->options('minute')?></select>
+: <span class="flex flex-row items-center gap-2"><select name="hour" class="narrow" aria-label="Hour"><?=$aung->options('hour')?></select> : <select name="minute" class="narrow" aria-label="Minute"><?=$aung->options('minute')?></select></span>
 
 Cron line:
 : <input type="text" name="cron" aria-label="Cron line" value="<?=$aung->value('cron')?>">
@@ -31,7 +32,7 @@ Cron line:
 <?if ($aung->area === 'plugins'):?>
 
 Wait before installing:
-: <input type="number" name="delay" class="narrow" min="0" max="<?=AutoUpdateNG\Settings::MAX_DELAY?>" aria-label="Days to wait before installing" value="<?=$aung->value('delay')?>"> days
+: <span class="flex flex-row items-center gap-2"><input type="number" name="delay" class="narrow" min="0" max="<?=AutoUpdateNG\Settings::MAX_DELAY?>" aria-label="Days to wait before installing" value="<?=$aung->value('delay')?>"> days</span>
 
 > An update is installed once Auto Update NG has seen it for this many days. 0 installs it on the next run.
 
@@ -43,7 +44,7 @@ Notifications:
 <?if ($aung->area === 'docker'):?>
 
 Stop timeout:
-: <?=AutoUpdateNG\Page::stopTimeout($dockercfg)?> (<a href="/Settings/DockerSettings">Unraid's Docker setting</a>)
+: <span class="inline-block"><?=AutoUpdateNG\Page::stopTimeout($dockercfg)?> (<a href="/Settings/DockerSettings">Unraid's Docker setting</a>)</span>
 
 Script before the run:
 : <?=$aung->hook('before-all')?>
@@ -71,5 +72,5 @@ Update:
 <?=$aungList->html()?>
 
 &nbsp;
-: <input type="button" value="Apply" class="lock" disabled><input type="button" value="Done" onclick="done()">
+: <span class="buttons-spaced"><input type="button" value="Apply" class="lock" disabled><input type="button" value="Done" onclick="done()"></span>
 </form>

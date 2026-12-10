@@ -1,0 +1,87 @@
+/* Both tabs of the settings page: Unraid links a sheet by page name, and the Docker tab is in every view of the page. */
+/* Neutral greys over the theme's own background, so no rule here names a theme. */
+.aung input[role=switch] {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  position: relative;
+  width: 36px;
+  height: 20px;
+  margin: 0 10px 0 0;
+  border: 0;
+  border-radius: 10px;
+  background: rgba(128, 128, 128, .5);
+  vertical-align: middle;
+  cursor: pointer;
+  transition: background-color .15s;
+}
+.aung input[role=switch]::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform .15s;
+}
+.aung input[role=switch]:checked { background: #486dba; }
+.aung input[role=switch]:checked::before { transform: translateX(16px); }
+.aung input[role=switch]:disabled { opacity: .45; cursor: default; }
+.aung input[role=switch]:focus-visible { outline: 2px solid #ff8c2f; outline-offset: 2px; }
+.aung input[name=delay] { width: 60px; min-width: 0; }
+.aung-choices {
+  margin: 16px 0;
+  padding: 4px 16px;
+  border-radius: 6px;
+  background: rgba(128, 128, 128, .12);
+}
+.aung-choices > p {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin: 10px 0;
+}
+.aung-choices ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.aung-choices li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 16px;
+  min-height: 44px;
+  border-top: 1px solid rgba(128, 128, 128, .25);
+}
+.aung-choices label {
+  display: flex;
+  align-items: center;
+  flex: 0 0 35%;
+  min-width: 200px;
+  box-sizing: border-box;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.aung-choices .aung-state { flex: 0 0 80px; }
+.aung-choices .aung-detail {
+  flex: 1 1 200px;
+  overflow-wrap: anywhere;
+  opacity: .75;
+}
+.aung-choices .aung-note {
+  flex: 0 0 100%;
+  box-sizing: border-box;
+  padding: 0 0 8px 46px;
+  font-size: smaller;
+}
+.aung-choices .aung-not > label,
+.aung-choices .aung-not > .aung-state,
+.aung-choices .aung-not > .aung-detail { color: color-mix(in srgb, currentColor 55%, transparent); }
+@media (prefers-reduced-motion: reduce) {
+  .aung input[role=switch],
+  .aung input[role=switch]::before { transition: none; }
+}

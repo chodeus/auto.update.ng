@@ -80,6 +80,10 @@ expect "Docker's own rows" "$(row "$d" 'Stop timeout')|$(row "$d" 'Script before
 expect "the plugins tab has none of Docker's rows" "$(shown "count($p//dt[.='Stop timeout:' or .='Script before the run:' or .='Script after the run:'])")" 0
 expect 'no empty label' "$(shown "count(//form//dt[.=''])")" 0
 expect 'the wait takes what a save takes' "$(shown "$p//input[@name='delay']/@min | $p//input[@name='delay']/@max")" '0|365'
+# From Unraid 7.2 each thing in a row's value starts a line of its own: a value is one element, or text alone
+expect 'no row whose value Unraid would stack' "$(shown "count(//form//dd[count(*) + count(text()[normalize-space()]) > 1])")" 0
+sheet=$(shown "//link[contains(@href, '/auto.update.ng/')]/@href")
+expect "Unraid links the page's stylesheet, and serves it" "${sheet%%\?*} $(curl -s -o /dev/null -w '%{http_code} %{content_type}' "$web$sheet")" '/plugins/auto.update.ng/sheets/AutoUpdateNGDocker.css 200 text/css; charset=UTF-8'
 expect 'a fresh install: nothing to list' "$(listed "$d") $(listed "$p")" 'Containers 0 of 0 selected Plugins 0 of 0 selected'
 
 # What is saved is what each tab shows

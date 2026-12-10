@@ -47,13 +47,16 @@ says 'a container whose template is gone' 'lone: skipped, Unraid has no template
 grep -qxF "auto.update.ng: stack-db: skipped, Unraid's Docker manager did not make it" /var/log/syslog || fail 'the line is not in syslog'
 
 # One selected container on a shared tag is updated; the image it left stays while the other container runs it
-was=$(inspect first Id); old=$(inspect first Image)
+was=$(inspect first Id); old=$(inspect first Image); managed ghost $T/db:latest
 run '{"selected": ["first"]}'; says 'the selected container' 'first: updated'; unsaid 'the one not selected' 'second: '
 [ "$(inspect first Id)" != "$was" ] || fail 'the updated container kept its Id'
 expect 'the updated container' "$(inspect first State Status) $(inspect first Image)" "running $(answer Id GET "/images/$T/web:latest/json")"
 says 'an old image another container runs' "old image ${old:7:12}: kept, container second uses it"; notified 'one update' normal 'Docker: 1 updated'
-# The other one: Unraid reads the tag as up to date, the image tells; then nothing uses the old image
-run '{"mode": "all"}'; says 'the container left on the old image' 'second: updated'; unsaid 'the updated one' 'first: '
+# The other one: Unraid reads the tag as up to date, the image tells; then nothing uses the old image.
+# A container removed since the last run, its template still there, is passed over and not made again
+engine DELETE '/containers/ghost?force=1'
+run '{"mode": "all"}'; unsaid 'a removed container under all' ghost; expect 'a removed container is not made again' "$(inspect ghost Id)" ''
+says 'the container left on the old image' 'second: updated'; unsaid 'the updated one' 'first: '
 unsaid 'a third-party container under all' stack-db; says 'an old image nothing uses' "old image ${old:7:12}: removed"
 expect 'the old image' "$(answer message GET "/images/$old/json")" "No such image: $old"; notified 'the other update' normal 'Docker: 1 updated'
 

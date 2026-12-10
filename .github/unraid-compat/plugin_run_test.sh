@@ -105,6 +105,11 @@ aged -240; run "$S"; says 'a time ahead of the clock' 'other.plg: waiting: versi
 aged 71; run '{"selected": ["other.plg"], "delay": 3, "notify": false}'; says 'notifications off' 'other.plg: updated: from 2026.02.01 to 2026.07.01'; notified 'notifications off'
 echo garbage > $seen; run "$S"; expect 'a record that cannot be read is replaced, with nothing waiting too' "$(cat $seen)" '[]'
 
+# A wrong setting stops the run before Unraid's check, and the run says so
+release other 2026.07.02; run '{"selected": ["other.plg"], "delay": -1}'; expect 'a wrong setting stops the run' "$status $(at other)" '1 2026.07.01'
+says 'a wrong setting' "Plugins: could not check: the run stopped: $flash/settings.json: plugins.delay has a value that is not allowed"
+notified 'a wrong setting' warning 'Plugins: 1 could not check'
+
 # Unraid's check itself fails: nothing is updated, and the run says so
 release other 2026.08.01; chmod -x $unraid; run '{"selected": ["other.plg"], "delay": 0}'; chmod +x $unraid
 says "Unraid's check fails" "Unraid's plugin check: could not check: it ended with an error, so no plugin was updated"
@@ -115,6 +120,9 @@ release other 2026.09.01 '' 'touch /tmp/installing; while [ ! -e /tmp/go ]; do s
 $plugin/scripts/update_plugins > /tmp/first-run 2>&1 & first=$!
 for _ in $(seq 100); do [ -e /tmp/installing ] && break; sleep 0.1; done; [ -e /tmp/installing ] || fail 'the first run did not reach its install'
 out=$($plugin/scripts/update_plugins 2>&1); expect 'a second start' "$out" 'Another plugin update run is still going: this one ends'
+touch -d '2 hours ago' /var/run/auto.update.ng/update_plugins.pid
+run '{"selected": ["other.plg"], "delay": 0}'; notified 'a start while a run has gone on for two hours' warning 'Plugins: 1 could not check'
+says 'a start while a run has gone on for two hours' "Plugins: could not check: an earlier run started 120 minutes ago and is still going: Unraid's plugin script may be stuck"
 touch /tmp/go; wait "$first"; grep -qx 'other.plg: updated: from 2026.07.01 to 2026.09.01' /tmp/first-run || fail "the first run: $(cat /tmp/first-run)"
 notified 'the first run' normal 'Plugins: 1 updated'
 

@@ -4,7 +4,7 @@ namespace AutoUpdateNG;
 /** One run's log lines and outcomes. Unraid's Wrappers.php must be loaded first (my_logger). */
 final class Report
 {
-    private const OUTCOMES = ['updated', 'not updated', 'needs attention', 'could not check'];
+    public const OUTCOMES = ['updated', 'not updated', 'needs attention', 'could not check'];
     private const NOTIFY = '/usr/local/emhttp/webGui/scripts/notify';
     /** @var array<string, list<string>> outcome => its lines */
     private array $lines = [];

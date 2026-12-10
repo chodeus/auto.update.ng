@@ -2,5 +2,5 @@ Menu="Utilities"
 Title="Auto Update NG"
 Icon="refresh"
 Tag="refresh"
----
-<p>Auto Update NG is installed. This build has no settings yet and updates nothing.</p>
+Type="xmenu"
+Tabs="true"

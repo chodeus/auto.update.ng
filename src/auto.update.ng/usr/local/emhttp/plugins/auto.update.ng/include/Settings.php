@@ -14,6 +14,8 @@ final class Settings
     ];
     // The lowest and highest number in each field of a cron line: minute, hour, day, month, weekday (0 is Sunday)
     private const CRON = [[0, 59], [0, 23], [1, 31], [1, 12], [0, 6]];
+    // The last day of the month a schedule takes: every month has it
+    public const LAST_DAY = 28;
 
     /** @throws \RuntimeException with a line for the log */
     public static function load(string $file = self::FILE): array
@@ -68,8 +70,7 @@ final class Settings
             'hour' => in_array($value, range(0, 23), true),
             'minute' => in_array($value, range(0, 59), true),
             'weekday' => in_array($value, range(0, 6), true),
-            // Every month has these days
-            'day' => in_array($value, range(1, 28), true),
+            'day' => in_array($value, range(1, self::LAST_DAY), true),
             'cron' => $value === '' || (is_string($value) && self::cron($value)),
             'mode' => $value === 'all' || $value === 'selected',
             'selected' => is_array($value) && array_is_list($value) && $value === array_filter($value, 'is_string'),

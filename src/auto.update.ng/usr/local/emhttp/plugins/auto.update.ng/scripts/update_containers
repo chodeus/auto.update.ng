@@ -1,0 +1,20 @@
+#!/usr/bin/php -q
+<?php
+// Cron entry point of the Docker run. Unraid's files set globals as they load: they load here, never inside a function.
+namespace AutoUpdateNG;
+
+$docroot ??= ($_SERVER['DOCUMENT_ROOT'] ?: '/usr/local/emhttp');
+require_once "$docroot/plugins/dynamix.docker.manager/include/DockerClient.php";
+foreach (['Settings', 'Report', 'Docker', 'DockerRun'] as $file) require_once dirname(__DIR__) . "/include/$file.php";
+
+$report = new Report('Docker');
+$notify = Settings::DEFAULTS['docker']['notify'];
+try {
+    $settings = Settings::load()['docker'];
+    $notify = $settings['notify'];
+    (new DockerRun(new Docker(new \DockerClient(), new \DockerTemplates()), $report, $settings))->run();
+} catch (\Throwable $e) {
+    $report->add('could not check', 'Docker', 'the run stopped: ' . $e->getMessage() . ($e instanceof \RuntimeException ? '' : " ({$e->getFile()}:{$e->getLine()})"));
+    $report->send($notify);
+    exit(1);
+}

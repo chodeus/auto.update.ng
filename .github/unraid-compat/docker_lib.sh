@@ -13,7 +13,7 @@ fi
 
 # Unraid's /usr/local/emhttp from the webGUI checkout, and the state its Docker manager reads
 [ -f "$1/emhttp/plugins/dynamix.docker.manager/include/DockerClient.php" ] || fail "no Unraid Docker manager under $1"
-mkdir -p $docroot /var/local/emhttp $templates /boot/config/plugins/dynamix /var/lib/docker $fake /var/run \
+mkdir -p $docroot /var/local/emhttp $templates /boot/config/plugins/dynamix /var/lib/docker $fake /var/run /tmp/notifications/unread /tmp/notifications/archive \
 	&& cp -a "$1/emhttp/." $docroot/ && touch /var/run/aung-fake-unraid || fail 'could not lay out the Unraid folders'
 printf 'version="%s"\n' "$version" > /etc/unraid-version
 printf 'version="%s"\nNAME="Tower"\ntimeZone="Etc/UTC"\ncsrf_token="compat-test-token"\n' "$version" > /var/local/emhttp/var.ini
@@ -33,6 +33,9 @@ cat > /usr/sbin/ip <<'STUB'
 echo "ip UNKNOWN $* ($# arguments)" >> /var/log/aung-fakes.log; exit 1
 STUB
 chmod +x /usr/sbin/ip
+# Unraid logs through logger, in one form: the lines go to /var/log/syslog as "tag: line"
+printf '#!/bin/sh\n[ $# = 4 ] && [ "$1" = -t ] && [ "$3" = -- ] && echo "$2: $4" >> /var/log/syslog && exit 0\necho "logger UNKNOWN $*" >> %s; exit 1\n' $fakes \
+	> /usr/local/sbin/logger && chmod +x /usr/local/sbin/logger
 # The registry answers Unraid's update check over HTTPS, on a certificate this container trusts
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 2 -subj /CN=registry.test \
 	-addext subjectAltName=DNS:registry.test -keyout $fake/registry.key -out $fake/registry.crt 2>/dev/null \

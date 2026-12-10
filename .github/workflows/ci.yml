@@ -168,6 +168,12 @@ jobs:
           UNRAID_VERSION: ${{ matrix.unraid }}
         run: docker run --rm --network none -v "$PWD:/repo" -w /repo aung-unraid bash .github/unraid-compat/docker_test.sh .webgui "$UNRAID_VERSION"
 
+      - name: The plugin's Docker run on Unraid's own Docker manager
+        if: ${{ (success() || failure()) && env.RUNS == 'true' }}
+        env:
+          UNRAID_VERSION: ${{ matrix.unraid }}
+        run: docker run --rm --network none -v "$PWD:/repo" -w /repo aung-unraid bash .github/unraid-compat/docker_run_test.sh .webgui "$UNRAID_VERSION"
+
   # One check for branch protection: the version rows rename themselves as Renovate moves them
   unraid-compat:
     name: Unraid compatibility

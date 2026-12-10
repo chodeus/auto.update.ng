@@ -111,6 +111,7 @@ function fake_power(array &$s, string $ref, string $verb): array {
 
 // [status, one JSON value per body line], or null for a request this fake does not know
 function fake_engine(array &$s, string $method, string $target): ?array {
+    if (isset($s['answers']["$method $target"])) return [$s['answers']["$method $target"][0], [['message' => $s['answers']["$method $target"][1]]]];
     $path = (string)parse_url($target, PHP_URL_PATH);
     parse_str((string)parse_url($target, PHP_URL_QUERY), $query);
     if ("$method $target" === 'GET /containers/json?all=1') return [200, [array_map(fn($c) => fake_listed($s, $c), $s['containers'])]];
@@ -140,7 +141,7 @@ function fake_engine(array &$s, string $method, string $target): ?array {
     return null;
 }
 
-// The manifest HEAD of Unraid's update check. A tag set unchecked or to an error has no answer there.
+// The manifest HEAD of Unraid's update check. A tag set unchecked has no answer there.
 function fake_registry(array $s, string $method, string $target): ?array {
     if ($method !== 'HEAD' || !preg_match('#^/v2/(.+)/manifests/([^/?]+)$#', $target, $m)) return null;
     $remote = fake_remote($s, "registry.test/{$m[1]}:{$m[2]}");
@@ -206,9 +207,18 @@ if ($mode === 'cli') {
 if ($mode === 'remote' && count($args) >= 2) {
     [$tag, $what, $third, $text] = array_pad($args, 4, null);
     fake_state(function (array &$s) use ($tag, $what, $third, $text) {
+        // An error fails the pull and leaves what the registry answers Unraid's update check
         $s['remote'][$tag] = $what === 'error'
-            ? ['Error' => (string)$text, 'Code' => (int)$third]
+            ? ['Error' => (string)$text, 'Code' => (int)$third] + ($s['remote'][$tag] ?? [])
             : ['Id' => 'sha256:' . fake_id('image', $what), 'Digest' => 'sha256:' . fake_id('digest', $what), 'Check' => $third !== 'unchecked'];
+    });
+    exit(0);
+}
+// `answer <method> <target> <status> <message>`: Docker answers that request so; `answer <method> <target>` ends it
+if ($mode === 'answer' && in_array(count($args), [2, 4], true)) {
+    fake_state(function (array &$s) use ($args) {
+        if (count($args) === 4) $s['answers']["$args[0] $args[1]"] = [(int)$args[2], $args[3]];
+        else unset($s['answers']["$args[0] $args[1]"]);
     });
     exit(0);
 }
@@ -248,5 +258,6 @@ if ($mode === 'serve') {
         }
     }
 }
-fwrite(STDERR, "usage: docker.php serve | cli <docker arguments> | remote <tag> <label> [unchecked] | remote <tag> error <status> <text>\n");
+fwrite(STDERR, "usage: docker.php serve | cli <docker arguments> | remote <tag> <label> [unchecked] | remote <tag> error <status> <text>"
+    . " | answer <method> <target> [<status> <message>]\n");
 exit(2);

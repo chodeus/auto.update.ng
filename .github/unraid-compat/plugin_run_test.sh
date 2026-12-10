@@ -74,6 +74,8 @@ notified 'a version that is no date, after the wait' normal 'Plugins: 1 updated'
 have auto.update.ng 2026.01.01; have zz 2026.01.01; have unRAIDServer 2026.01.01
 for p in auto.update.ng zz unRAIDServer; do release $p 2026.03.01; done
 $unraid check unRAIDServer.plg > /dev/null || fail "Unraid's own check of the OS"
+# Unraid's language update tests no Unraid version: neither does the run
+sed -i 's|<TemplateURL>|<max>6.0</max><TemplateURL>|' $web/lang-xx_XX.xml
 run '{"mode": "all", "delay": 0}'
 expect 'the order of the updates' "$(grep -o '^[^:]*: updating' <<< "$out" | tr '\n' ' ')" 'other.plg: updating zz.plg: updating lang-xx_XX.xml: updating auto.update.ng.plg: updating '
 expect 'every plugin' "$(at other) $(at zz) $(at auto.update.ng) $(at unRAIDServer) $(packed)" '2026.02.01 2026.03.01 2026.03.01 2026.01.01 2026.02.01'
@@ -181,7 +183,7 @@ for _ in $(seq 100); do [ -e /tmp/installing ] && break; sleep 0.1; done; [ -e /
 out=$($plugin/scripts/update_plugins 2>&1); expect 'a second start' "$out" 'Another plugin update run is still going: this one ends'
 touch -d '2 hours ago' /var/run/auto.update.ng/update_plugins.pid
 run '{"selected": ["other.plg"], "delay": 0}'; notified 'a start while a run has gone on for two hours' warning 'Plugins: 1 could not check'
-says 'a start while a run has gone on for two hours' "Plugins: could not check: an earlier run started 120 minutes ago and is still going: Unraid's plugin script may be stuck"
+says 'a start while a run has gone on for two hours' "Plugins: could not check: an earlier run started 120 minutes ago and is still going: an Unraid script it ran may be stuck"
 touch /tmp/go; wait "$first"; grep -qx 'other.plg: updated: from 2026.07.01 to 2026.09.01' /tmp/first-run || fail "the first run: $(cat /tmp/first-run)"
 notified 'the first run' normal 'Plugins: 1 updated'
 

@@ -18,7 +18,7 @@ try {
             exit(0);
         }
         $notify = Settings::load()['plugins']['notify'];
-        $report->add('could not check', 'Plugins', 'an earlier run started ' . intdiv($age, 60) . " minutes ago and is still going: Unraid's plugin script may be stuck");
+        $report->add('could not check', 'Plugins', 'an earlier run started ' . intdiv($age, 60) . " minutes ago and is still going: an Unraid script it ran may be stuck");
         $report->send($notify);
         exit(0);
     }

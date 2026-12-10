@@ -64,6 +64,7 @@ final class Plugins
     /** Why Unraid's update would refuse this .plg on this server, or null: its own two tests. A pack has no such limits */
     public function refusal(string $file): ?string
     {
+        if (str_ends_with($file, '.xml')) return null;
         $min = $this->attribute('min', $file);
         $max = $this->attribute('max', $file) ?: $this->attribute('Unraid', $file);
         if (!$min && !$max) return null;
@@ -94,7 +95,7 @@ final class Plugins
         clearstatcache(true, "/var/log/plugins/$name");
         // Unraid unlists a pack before it installs the new one. After a failure its boot command lists the old one again
         if ($pack && !is_link("/var/log/plugins/$name")) exec("$script install " . escapeshellarg("/boot/config/plugins/$name") . ' > /dev/null 2>&1 < /dev/null');
-        preg_match_all('/^(?:plugin|language): (.+)$/m', str_replace("\r", "\n", (string)@file_get_contents(self::OUTPUT)), $own);
+        preg_match_all('/^' . self::words($name)[0] . ': (.+)$/m', str_replace("\r", "\n", (string)@file_get_contents(self::OUTPUT)), $own);
         return trim((string)end($own[1]));
     }
 }

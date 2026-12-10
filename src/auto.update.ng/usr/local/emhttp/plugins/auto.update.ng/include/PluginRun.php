@@ -31,7 +31,7 @@ final class PluginRun
         $this->report->send($this->settings['notify']);
     }
 
-    /** Updates what is due. @return array<string, array> name.plg => the record of its update that still waits */
+    /** Updates what is due. @return array<string, array> name.plg or lang-<name>.xml => the record of its update that still waits */
     private function records(int $now): array
     {
         if ($this->seen->unreadable) $this->report->log("{$this->seen->file} could not be read: every wait for a plugin update starts again");
@@ -56,7 +56,7 @@ final class PluginRun
         return $records;
     }
 
-    /** @return array<string, string> name.plg => the .plg it is installed from, for each chosen plugin Unraid can check */
+    /** @return array<string, string> name.plg or lang-<name>.xml => the file it is installed from, for each chosen one Unraid can check */
     private function chosen(): array
     {
         $installed = $this->plugins->installed($this->all);
@@ -122,7 +122,7 @@ final class PluginRun
         }
         $why = "version $to did not install" . ($said === '' ? '' : ": Unraid's installer said: $said");
         if ($file !== null) $this->report->add('not updated', $name, $why);
-        // A language pack whose update failed, and whose old version would not install again either
+        // Unraid no longer lists it: for a pack, its old version did not install again either
         else $this->report->add('needs attention', $name, "$why, and Unraid no longer lists it" . (str_ends_with($name, '.xml') ? ': install it again under Tools > Language' : ''));
         return false;
     }

@@ -161,6 +161,11 @@ expect 'a switch is off for what cannot be updated and is not selected' "$(switc
 expect "a state has the icon Unraid's Docker page draws, and missing none" "$(shown "$d//span[@class='aung-state']/i/@class")" \
 	'fa fa-play started green-text|fa fa-pause paused orange-text|fa fa-square stopped red-text|fa fa-square stopped red-text|fa fa-square stopped red-text|fa fa-square stopped red-text'
 expect 'each switch says what it updates, beside its initial' "$(shown "$d//li//input/@aria-label | $d//li//span[@class='aung-initial']")" 'Update api|a|Update first|f|Update lost|l|Update plain|p|Update rider|r|Update second|s|Update <i>gone</i>|<'
+# A Repository that pins the image to a digest: no update can change the container, and its row says so
+pin=$(engine GET "/images/$T/web:latest/json" | grep -o '@sha256:[0-9a-f]*' | head -1); managed pinned "$T/web:latest$pin"; page
+expect 'a pinned container' "$(shown "$d$list//li/div[starts-with(normalize-space(.), 'pinned ')]") $(switches "$d" disabled)" \
+	"pinned stopped $T/web:${pin#@sha256:} Not updated here: its Repository pins the image to a digest. lost|pinned|plain"
+engine DELETE '/containers/pinned?force=1' >/dev/null; rm $templates/my-pinned.xml
 # Every plugin Unraid lists, by name (natural, no case), the OS and the language packs left out; one with no address to check; each newer version a run saw; a selected plugin that is not installed
 mkdir -p /var/log/plugins && for n in app.plg auto.update.ng.plg 'a<b>c.plg' local9.plg Local10.plg unRAIDServer.plg lang-xx_XX.xml; do ln -s "/boot/config/plugins/$n" "/var/log/plugins/$n" || fail 'no plugin'; done
 for n in app.plg auto.update.ng.plg 'a<b>c.plg' unRAIDServer.plg; do echo '<?xml version="1.0"?><PLUGIN name="x" version="1" pluginURL="http://example.test/x.plg"/>' > "/boot/config/plugins/$n"; done

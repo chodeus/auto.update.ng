@@ -116,9 +116,10 @@ image library/plain:latest plain1; managed plain plain:latest; start plain; old=
 run '{"selected": ["plain"]}'; says 'an official image' 'pulling library/plain:latest'; says 'an official image' 'plain: updated'
 gone "an official image's old image" "$old"; notified 'an official image' normal 'Docker: 1 updated'
 
-# A container pinned to a digest has no newer image: the pull changes nothing and the container is left as it is
-remote $T/pin:latest pin1; managed pin "$T/pin@sha256:$(cat $fake/app/pin/tags/latest)"; start pin; was=$(inspect pin Id); remote $T/pin:latest pin2
-run '{"selected": ["pin"]}'; says 'a pinned digest' 'pin: already runs the newest image'; expect 'a pinned digest' "$(inspect pin Id)" "$was"; notified 'a pinned digest'
+# A Repository that pins its image to a digest, a tag before it or not: no update can change the container, so nothing is pulled for it
+remote $T/pin:latest pin1; pin=$(cat $fake/app/pin/tags/latest); managed pin "$T/pin@sha256:$pin"; start pin; managed both "$T/pin:latest@sha256:$pin"
+remote $T/pin:latest pin2; run '{"selected": ["pin", "both"]}'; unsaid 'a pinned digest' pulling; notified 'a pinned digest'
+for c in pin both; do says 'a pinned digest' "$c: skipped, its Repository pins the image to a digest"; done
 
 # A selected container that Docker no longer has, its template still there, is passed over; a third-party one is named
 managed ghost $T/db:latest; engine DELETE '/containers/ghost?force=1' >/dev/null; remote $T/db:latest db2

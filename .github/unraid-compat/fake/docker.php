@@ -33,11 +33,13 @@ function fake_container(array $s, string $ref): ?int {
 // A reference as Docker reads it: a name with no tag is its :latest
 function fake_ref(string $ref): string { return preg_match('#:[^/]+$#', $ref) ? $ref : "$ref:latest"; }
 
-// An image by tag, by sha256:<id>, or by an id prefix of 12 or more
+// An image by tag, by sha256:<id>, by an id prefix of 12 or more, or by name@sha256:<digest> (a tag before the @ counts for nothing)
 function fake_image(array $s, string $ref): ?int {
     $hex = preg_replace('/^sha256:/', '', $ref);
+    $pinned = preg_replace('#:[^:/@]+@#', '@', $ref);
     foreach ($s['images'] as $i => $img) {
         if (in_array(fake_ref($ref), $img['RepoTags'], true) || (strlen($hex) >= 12 && str_starts_with($img['Id'], "sha256:$hex"))) return $i;
+        if (str_contains($ref, '@') && in_array($pinned, $img['RepoDigests'], true)) return $i;
     }
     return null;
 }

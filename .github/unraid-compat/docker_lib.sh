@@ -5,6 +5,7 @@
 version=$2; here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 docroot=/usr/local/emhttp; dockerman=$docroot/plugins/dynamix.docker.manager
 templates=/boot/config/plugins/dockerMan/templates-user; fake=/var/lib/aung-fake; fakes=/var/log/aung-fakes.log
+hooks=/boot/config/plugins/auto.update.ng/hooks
 fail() { echo "FAILED [Unraid $version]: $*"; exit 1; }
 # It replaces system files and the Docker socket: a fresh Docker container with no network (loopback alone), never a host
 if [ ! -f /.dockerenv ] || [ -e /etc/unraid-version ] || [ -d /boot/config ] || [ "$(ls /sys/class/net 2>/dev/null)" != lo ]; then
@@ -67,6 +68,8 @@ managed() {
 	$dockerman/scripts/rebuild_container "$1" >/dev/null && [ "$(inspect "$1" State Status)" = exited ] || fail "Unraid's rebuild_container did not make $1"
 }
 start() { engine POST "/containers/$1/start" >/dev/null; expect "start of $1" "$(inspect "$1" State Status)" running; }
+# hooked <before|after> <container> <target>/<stop?t=1|start>: that hook of <container> asks Docker to stop or start <target>, and fails when Docker refuses
+hooked() { mkdir -p "$hooks/$1"; echo "curl -sf --unix-socket /var/run/docker.sock -X POST 'http://docker/containers/$3'" > "$hooks/$1/$2"; }
 # The end of every scenario: the fakes knew every request, and no file of this repository or of the plugin raised a PHP message
 clean() {
 	! grep UNKNOWN $fakes || fail 'a fake met a request it does not know'

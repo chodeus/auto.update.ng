@@ -21,7 +21,6 @@ notified() {
 	expect "$1" "$(cat /tmp/notifications/unread/*.notify 2>/dev/null | grep -E '^(importance|subject)=' | sort | tr -d '"' | tr '\n' ' ')" "${2:+importance=$2 subject=$3 }"
 	rm -f /tmp/notifications/*/*.notify
 }
-hooks=/boot/config/plugins/auto.update.ng/hooks
 # after_start <name> <command>: <name>'s before hook leaves a process that runs <command> 3 s after Docker makes its new container
 after_start() {
 	mkdir -p $hooks/before
@@ -245,6 +244,14 @@ again vpn10; php "$here/fake/docker.php" fail app request 'port is already alloc
 run '{"selected": ["vpn"]}'; says 'a rebuilt sharer that does not start' 'app: needs attention: it was rebuilt on the network of vpn, but it did not start (Server error): start it on the Docker page'
 expect 'a rebuilt sharer that does not start' "$(inspect app HostConfig NetworkMode) $(inspect app State Status)" "container:$(inspect vpn Id) exited"
 notified 'a rebuilt sharer that does not start' alert 'Docker: 1 updated, 1 needs attention'
+
+# The owner's hooks stop and start a sharer: it is rebuilt before the after hook. They stop and start the owner: after that hook
+again vpn10a; hooked before vpn 'app/stop?t=1'; hooked after vpn app/start
+run '{"selected": ["vpn"]}'; notified "a sharer its owner's hooks stop and start" normal 'Docker: 1 updated'
+again vpn10b; hooked before vpn 'vpn/stop?t=1'; hooked after vpn vpn/start
+run '{"selected": ["vpn"]}'
+expect 'the sharer of an owner its hooks stop and start' "$(inspect app HostConfig NetworkMode) $(inspect app State Status)" "container:$(inspect vpn Id) running"
+notified 'an owner its hooks stop and start' normal 'Docker: 1 updated'; rm -r $hooks
 
 # Where webgui rebuilds sharers itself (its function is there), the plugin leaves them to it
 again vpn11; was=$(inspect app Id)

@@ -39,6 +39,9 @@ when the other container is updated: the update makes a new container, and Docke
 - When both have an update, the owner of the network is updated first.
 - After the owner's update, each container on its network is rebuilt from its template with Unraid's own rebuild
   script, and ends as it was: running or stopped. The log says "rebuilt: uses the network of ...".
+- The rebuild comes before the owner's `after` [hook](#hooks), so that hook may start a container on the network.
+  When the owner does not run by then (its `before` hook stopped it), the rebuild comes after the `after` hook,
+  which may start the owner but not a container on its network.
 - A rebuild never changes a container's image. A container that cannot be rebuilt as it is gets a "needs attention"
   line that says what to do: it is paused, Unraid has no template for it (Compose or another tool made it), the
   owner does not run, or its template names another image than the one it runs.

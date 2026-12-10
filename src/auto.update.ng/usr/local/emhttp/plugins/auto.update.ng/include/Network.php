@@ -39,9 +39,11 @@ final class Network
         return null;
     }
 
-    /** After the update of $owner, whose Id was $oldId: the containers still on that Id's network are rebuilt, or reported */
-    public function after(string $owner, string $oldId): void
+    /** After the update of $owner, whose Id was $oldId: the containers still on that Id's network are rebuilt, or reported. $hookNext: not yet when $owner does not run */
+    public function after(string $owner, string $oldId, bool $hookNext = false): void
     {
+        // Its after hook may start it, and only a running owner's network can be joined
+        if ($hookNext && ($this->docker->inspect($owner)['State']['Running'] ?? true) === false) return;
         $this->heal($owner, $oldId, 'updated', true);
     }
 

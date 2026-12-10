@@ -125,9 +125,11 @@ final class DockerRun
         }
         $this->report->log("$name: updating");
         $this->docker->update($name);
-        // The report goes out at the end of the run: judge what the after hook left, which may start the container again
+        // Before the after hook, which may start a container on this one's network. Again after it, which may start this one
+        $this->network->after($name, $before['Id'], true);
         if (!$this->hooks->run('after', $name)) $this->report->add('needs attention', "after hook $name", 'it failed');
         $this->network->after($name, $before['Id']);
+        // The report goes out at the end of the run: the result is what the after hook left
         $after = $this->settled($name, $before);
         $this->report->add(...$this->judge($name, $tag, $before, $after));
         return $after !== null && $after['Image'] !== $before['Image'] ? $before['Image'] : null;

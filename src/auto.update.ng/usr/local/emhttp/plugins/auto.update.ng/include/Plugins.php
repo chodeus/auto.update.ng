@@ -7,6 +7,7 @@ final class Plugins
     private const SCRIPT = '/usr/local/emhttp/plugins/dynamix.plugin.manager/scripts/plugin';
     // Unraid's script leaves these two out of its own check: the OS is not a plugin to update
     private const OS = ['unRAIDServer.plg', 'unRAIDServer-.plg'];
+    private const OUTPUT = Lock::DIR . '/plugin.out';
 
     /** Has Unraid download the newest .plg of every installed plugin. False when its script ended with an error. */
     public function check(): bool
@@ -31,7 +32,8 @@ final class Plugins
     {
         $file = "/tmp/plugins/$name";
         clearstatcache(true, $file);
-        return is_file($file) && filemtime($file) >= $since ? $file : null;
+        // Not the mtime: Unraid's wget sets it to the server's Last-Modified
+        return is_file($file) && filectime($file) >= $since ? $file : null;
     }
 
     /** One attribute of a .plg as Unraid's script reads it, or null when the file has none */
@@ -54,8 +56,10 @@ final class Plugins
     /** Unraid's own update to the .plg its check downloaded. @return string the last line its script said itself: its hooks print too */
     public function update(string $name): string
     {
-        exec(escapeshellarg(self::SCRIPT) . ' update ' . escapeshellarg($name) . ' 2>&1', $said);
-        preg_match_all('/^plugin: (.+)$/m', str_replace("\r", "\n", implode("\n", $said)), $own);
+        // A file, not a pipe: a process the install leaves running would keep a pipe open. A new file each time, as in Hooks
+        @unlink(self::OUTPUT);
+        exec(escapeshellarg(self::SCRIPT) . ' update ' . escapeshellarg($name) . ' > ' . escapeshellarg(self::OUTPUT) . ' 2>&1 < /dev/null');
+        preg_match_all('/^plugin: (.+)$/m', str_replace("\r", "\n", (string)@file_get_contents(self::OUTPUT)), $own);
         return trim((string)end($own[1]));
     }
 }

@@ -45,7 +45,7 @@ final class PluginRun
             // Unraid's own test on its Plugins page
             if (strcmp($to, $from) > 0) $records[$name] = $this->decide($name, $from, $to, $this->plugins->refusal($new), $now);
         }
-        if ($unchecked) $this->report->add('could not check', implode(', ', $unchecked), "Unraid's check got no usable .plg");
+        foreach ($unchecked as $name) $this->report->add('could not check', $name, "Unraid's check got no usable .plg");
         $records = array_filter($records);
         ksort($records);
         return $records;

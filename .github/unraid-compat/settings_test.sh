@@ -7,17 +7,7 @@ set -u
 . "$(dirname "$0")/docker_lib.sh" "$1" "$2"
 plugin=$docroot/plugins/auto.update.ng; flash=/boot/config/plugins/auto.update.ng; file=$flash/settings.json; live=/etc/cron.d/root
 url=http://127.0.0.1:8081/plugins/auto.update.ng/include/Save.php
-[ -f "$1/sbin/update_cron" ] || fail "no update_cron under $1"
-mkdir -p $flash /var/log/plugins /etc/cron.d && touch /var/log/plugins/auto.update.ng.plg && install -m 755 "$1/sbin/update_cron" /usr/local/sbin/update_cron \
-	&& cp -a "$here/../../src/auto.update.ng/usr/local/emhttp/plugins/auto.update.ng" $docroot/plugins/ || fail 'the plugin did not install'
-# crontab stands in for cron itself, in the two forms update_cron uses
-cat > /usr/bin/crontab <<'STUB'
-#!/bin/bash
-[ "$#:$1:$2:$3" = '3:-c:/etc/cron.d:-' ] && { cat > /etc/cron.d/root; exit; }
-[ "$#:$1:$2:$3" = '3:-c:/etc/cron.d:-d' ] && { rm -f /etc/cron.d/root; exit; }
-echo "crontab UNKNOWN $*" >> /var/log/aung-fakes.log; exit 1
-STUB
-chmod +x /usr/bin/crontab
+mkdir -p $flash && cron "$1" && touch /var/log/plugins/auto.update.ng.plg && cp -a "$here/../../src/auto.update.ng/usr/local/emhttp/plugins/auto.update.ng" $docroot/plugins/ || fail 'the plugin did not install'
 # Unraid's web server: PHP with Unraid's prepend file, which checks the token of a POST
 php -S 127.0.0.1:8081 -t $docroot > /var/log/web.log 2>&1 &
 for _ in $(seq 100); do curl -s -o /dev/null http://127.0.0.1:8081/robots.txt && break; sleep 0.1; done

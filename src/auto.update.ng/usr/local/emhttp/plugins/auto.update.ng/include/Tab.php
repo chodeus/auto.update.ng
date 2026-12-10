@@ -1,6 +1,6 @@
 <?php
 // One tab of the settings page, loaded through Unraid's parse_file(): Markdown rows with PHP between them. From 7.2 a row's value is a column: put several things in ONE span.
-// $aung is the tab's AutoUpdateNG\Page and $aungList its AutoUpdateNG\Choices; the Docker tab has loaded Unraid's DockerClient.php ($dockercfg).
+// $aung is the tab's AutoUpdateNG\Page, $aungList its Choices, $dockercfg from Unraid's DockerClient.php (Docker tab). Apply is a button: Unraid switches off every input valued Apply.
 ?>
 <form markdown="1" class="aung" data-area="<?=$aung->area?>" onsubmit="return false">
 <?=$aung->problem()?>
@@ -71,5 +71,5 @@ Update:
 <?=$aungList->html()?>
 
 &nbsp;
-: <span class="buttons-spaced"><input type="button" value="Apply" class="lock" disabled><input type="button" value="Done" onclick="done()"></span>
+: <span class="buttons-spaced"><button type="button" name="apply" disabled>Apply</button><input type="button" value="Done" onclick="done()"><span class="aung-status" role="status"></span></span>
 </form>

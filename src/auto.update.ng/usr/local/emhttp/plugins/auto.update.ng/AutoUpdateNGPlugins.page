@@ -9,3 +9,4 @@ $aung = new AutoUpdateNG\Page('plugins');
 $aungList = AutoUpdateNG\Choices::plugins(new AutoUpdateNG\Plugins(), new AutoUpdateNG\State(AutoUpdateNG\PluginRun::SEEN), $aung->settings);
 eval('?>' . parse_file("$docroot/plugins/auto.update.ng/include/Tab.php"));
 ?>
+<script src="<?autov('/plugins/auto.update.ng/javascript/settings.js')?>"></script>

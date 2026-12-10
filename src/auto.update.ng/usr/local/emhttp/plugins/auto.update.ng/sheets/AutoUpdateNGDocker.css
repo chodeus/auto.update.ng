@@ -36,6 +36,8 @@
 .aung input[role=switch]:disabled { opacity: .45; cursor: default; }
 .aung input[role=switch]:focus-visible { outline: 2px solid #ff8c2f; outline-offset: 2px; }
 .aung input[name=delay] { width: 60px; min-width: 0; }
+/* Unraid gives a row's parts a display of their own, and shows help by a style on it: both beat the hidden attribute */
+.aung [hidden] { display: none !important; }
 .aung-choices {
   margin: 16px 0;
   padding: 4px 16px;
@@ -48,6 +50,9 @@
   gap: 12px;
   margin: 10px 0;
 }
+.aung-choices .aung-count { white-space: nowrap; }
+.aung-choices .aung-filter { flex: 0 1 240px; width: 240px; min-width: 0; margin: 0 0 0 auto; }
+.aung-choices .aung-none { padding: 12px 0; border-top: 1px solid rgba(128, 128, 128, .25); }
 .aung-choices ul {
   margin: 0;
   padding: 0;

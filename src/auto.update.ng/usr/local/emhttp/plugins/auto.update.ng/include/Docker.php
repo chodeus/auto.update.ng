@@ -115,6 +115,13 @@ final class Docker
         return $code === true ? null : (string)$code;
     }
 
+    /** True when a template's Extra Parameters hold --pull=always: Docker then runs the registry's newest image */
+    public function templatePulls(string $template): bool
+    {
+        $xml = @simplexml_load_file($template);
+        return $xml !== false && preg_match('/--pull(=|\s+)["\']?always\b/', (string)$xml->ExtraParams) === 1;
+    }
+
     /** The full Id of the image a template's Repository names on this server, or null */
     public function templateImage(string $template): ?string
     {

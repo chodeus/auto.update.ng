@@ -41,12 +41,15 @@ when the other container is updated: the update makes a new container, and Docke
   script, and ends as it was: running or stopped. The log says "rebuilt: uses the network of ...".
 - The rebuild comes before the owner's `after` [hook](#hooks), so that hook may start a container on the network.
   When the owner does not run by then (its `before` hook stopped it), the rebuild comes after the `after` hook,
-  which may start the owner but not a container on its network.
+  which may start the owner but not a container on its network. A container on the network that has an update of
+  its own in the same run is not rebuilt: it is updated in its own turn, after the owner's `after` hook.
 - A rebuild never changes a container's image. A container that cannot be rebuilt as it is gets a "needs attention"
   line that says what to do: it is paused, Unraid has no template for it (Compose or another tool made it), the
-  owner does not run, or its template names another image than the one it runs.
-- A container that its rebuild puts on another network than the owner's is stopped, so it does not run outside that
-  network (a VPN, for example).
-- When the owner is gone after its update (Docker could not make it again, for example), a container on its
-  network is not updated: Unraid's update would remove it and could not make it again either.
+  owner does not run, its template names another image than the one it runs, or its Extra Parameters hold
+  `--pull=always`. What the owner's `after` hook does counts: when it resumes such a container, or starts or makes
+  the owner again, the rebuild goes ahead after the hook.
+- A container that its rebuild puts on another network than the owner's is stopped again (Unraid's rebuild starts a
+  container on its autostart list), and the report says so, or that Docker refused the stop.
+- When the owner is gone after its update and its `after` hook (Docker could not make it again, for example), a
+  container on its network is not updated: Unraid's update would remove it and could not make it again either.
 - On an Unraid version that rebuilds these containers itself after an update, the plugin leaves them to Unraid.

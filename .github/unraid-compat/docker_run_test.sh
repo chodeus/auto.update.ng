@@ -233,6 +233,13 @@ remote $T/web:latest web-gone; was=$(inspect app Id)
 run '{"selected": ["vpn", "app"]}'; says 'a sharer of a gone owner' "app: needs attention: it uses the network of vpn, which is gone: get vpn back first, then $page app. A restart is not enough"
 says 'a sharer of a gone owner' 'app: skipped, it uses the network of vpn, which is gone'; expect 'a sharer of a gone owner' "$(inspect app Id)" "$was"
 notified 'a gone owner' alert 'Docker: 2 needs attention'
+# The owner's after hook makes it again: the sharer's own update goes ahead
+printf 'idle\n' > /var/lib/docker/unraid-autostart; managed vpn $T/vpn:latest; start vpn; managed app $T/web:latest container:vpn; start app
+remote $T/vpn:latest vpn7b; remote $T/web:latest web-back; php "$here/fake/docker.php" fail vpn create 'no space left on device'; mkdir -p $hooks/after
+echo "$dockerman/scripts/rebuild_container vpn && curl -sf --unix-socket /var/run/docker.sock -X POST http://docker/containers/vpn/start" > $hooks/after/vpn
+run '{"selected": ["vpn", "app"]}'; says 'an owner its after hook makes again' 'app: updated'; unsaid 'an owner its after hook makes again' 'app: skipped'
+expect 'an owner its after hook makes again' "$(inspect app HostConfig NetworkMode) $(inspect app State Status)" "container:$(inspect vpn Id) running"
+notified 'an owner its after hook makes again' normal 'Docker: 2 updated'; rm -r $hooks
 
 # A rebuild that goes wrong: the sharer cannot be made again, lands on another network (it stays stopped), or does not start
 rm /var/lib/docker/unraid-autostart; again() { managed app $T/web:latest container:vpn; start app; remote $T/vpn:latest "$1"; }
@@ -249,6 +256,10 @@ php "$here/fake/docker.php" answer POST '/containers/app/stop?t=10' 500 'fake: b
 run '{"selected": ["vpn"]}'; php "$here/fake/docker.php" answer POST '/containers/app/stop?t=10'
 says 'a rebuild onto another network that does not stop' 'app: needs attention: its rebuild did not put it on the network of vpn, and it did not stop (Server error): stop it on the Docker page and check the Network in its template'
 notified 'a rebuild onto another network that does not stop' alert 'Docker: 1 updated, 1 needs attention'; rm /var/lib/docker/unraid-autostart
+# A template whose Extra Parameters pull on every run: a rebuild could move it to a newer image
+again vpn9c; sed -i 's#</Network>#</Network><ExtraParams>--pull=always</ExtraParams>#' $templates/my-app.xml; was=$(inspect app Id)
+run '{"selected": ["vpn"]}'; says 'a sharer whose template pulls' "app: needs attention: it uses the network of vpn, which this run updated, but a rebuild could change its image (its Extra Parameters ask Docker to pull the image on every run), so it is left as it is. To rebuild it: $page app"
+expect 'a sharer whose template pulls' "$(inspect app Id)" "$was"; notified 'a sharer whose template pulls' alert 'Docker: 1 updated, 1 needs attention'
 again vpn10; php "$here/fake/docker.php" fail app request 'port is already allocated'
 run '{"selected": ["vpn"]}'; says 'a rebuilt sharer that does not start' 'app: needs attention: it was rebuilt on the network of vpn, but it did not start (Server error): start it on the Docker page'
 expect 'a rebuilt sharer that does not start' "$(inspect app HostConfig NetworkMode) $(inspect app State Status)" "container:$(inspect vpn Id) exited"
@@ -268,6 +279,16 @@ again vpn10c; mkdir -p $hooks/before; echo "php $here/fake/docker.php crash app"
 run '{"selected": ["vpn"]}'; says 'a restarting sharer' 'app: rebuilt: uses the network of vpn, which this run updated'
 expect 'a restarting sharer' "$(inspect app HostConfig NetworkMode) $(inspect app State Status)" "container:$(inspect vpn Id) running"
 notified 'a restarting sharer' normal 'Docker: 1 updated'; rm -r $hooks
+
+# The owner's hooks pause and resume a sharer: the pass after the after hook rebuilds it
+again vpn10d; hooked before vpn app/pause; hooked after vpn app/unpause
+run '{"selected": ["vpn"]}'; says 'a sharer its owner pauses and resumes' 'app: rebuilt: uses the network of vpn, which this run updated'
+expect 'a sharer its owner pauses and resumes' "$(inspect app HostConfig NetworkMode) $(inspect app State Status)" "container:$(inspect vpn Id) running"
+notified 'a sharer its owner pauses and resumes' normal 'Docker: 1 updated'; rm -r $hooks
+# Down a chain: a paused container on a rebuilt sharer's network is told, after the owner's after hook
+managed nap $T/db:latest container:app; start nap; engine POST /containers/nap/pause >/dev/null; remote $T/vpn:latest vpn10e
+run '{"selected": ["vpn"]}'; says 'a paused sharer down a chain' "nap: needs attention: it uses the network of app, which this run rebuilt: it is paused, and a rebuild would remove it. Resume it, then $page nap"
+notified 'a paused sharer down a chain' alert 'Docker: 1 updated, 1 needs attention'; engine DELETE '/containers/nap?force=1' >/dev/null
 
 # Where webgui rebuilds sharers itself (its function is there), the plugin leaves them to it
 again vpn11; was=$(inspect app Id)

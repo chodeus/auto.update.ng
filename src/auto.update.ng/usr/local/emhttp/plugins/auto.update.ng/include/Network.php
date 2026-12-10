@@ -12,6 +12,8 @@ final class Network
     private array $done = [];
     /** @var array<string, string> a container still to be updated => its owner, which this run updated and which is gone */
     private array $ownerGone = [];
+    /** @var array<string, array{string, string}> an old Id => [its owner, how], where the pass before the after hook left one blocked */
+    private array $blockedBefore = [];
 
     public function __construct(private Docker $docker, private Report $report) {}
 
@@ -49,7 +51,11 @@ final class Network
     {
         // Its after hook may start it, and only a running owner's network can be joined
         if ($hookNext && ($this->docker->inspect($owner)['State']['Running'] ?? true) === false) return;
-        $this->heal($owner, $oldId, 'updated', true);
+        $this->heal($owner, $oldId, 'updated', true, !$hookNext);
+        if ($hookNext) return;
+        // Down a chain too: what the pass before the hook left blocked is decided now
+        foreach ($this->blockedBefore as $id => [$on, $how]) $this->heal($on, (string)$id, $how, true, true);
+        $this->blockedBefore = [];
     }
 
     /** The owner of $name's network when this run updated that owner and it is gone, else null */
@@ -61,10 +67,11 @@ final class Network
     /** After the last update: the containers that were to be updated after their owner and are on its old Id yet */
     public function finish(): void
     {
-        foreach ($this->later as $oldId => $owner) $this->heal($owner, (string)$oldId, 'updated', false);
+        foreach ($this->later as $oldId => $owner) $this->heal($owner, (string)$oldId, 'updated', false, true);
     }
 
-    private function heal(string $owner, string $oldId, string $how, bool $skipQueued): void
+    /** $final: the pass after the owner's after hook, or the last one; only it reports what is blocked */
+    private function heal(string $owner, string $oldId, string $how, bool $skipQueued, bool $final): void
     {
         // Where webgui has this function, Unraid's own update script rebuilds them (webgui PR #2824)
         if (\function_exists('rebuildNetworkDependents')) return;
@@ -80,20 +87,26 @@ final class Network
             if (isset($this->done[$s['Name']])) continue;
             if ($skipQueued && isset($this->queued[$s['Name']])) {
                 $this->later[$oldId] = $owner;
+                // The owner's after hook may bring it back
                 if ($now === null) $this->ownerGone[$s['Name']] = $owner;
+                else unset($this->ownerGone[$s['Name']]);
+                continue;
+            }
+            $blocked = $this->blocked($s, $owner, $now);
+            // The owner's after hook may still resume, start or bring back what blocks it
+            if ($blocked !== null && !$final) {
+                $this->blockedBefore[$oldId] = [$owner, $how];
                 continue;
             }
             $this->done[$s['Name']] = true;
-            $why = "it uses the network of $owner, which " . ($now === null ? 'is gone' : "this run $how");
-            $blocked = $this->blocked($s, $owner, $now);
             if ($blocked !== null) {
-                $this->report->add('needs attention', $s['Name'], "$why$blocked");
+                $this->report->add('needs attention', $s['Name'], "it uses the network of $owner, which " . ($now === null ? 'is gone' : "this run $how") . $blocked);
                 continue;
             }
             if (!$waited) $this->wait($owner);
             $waited = true;
             $this->rebuild($s, $owner, $now['Id'], $how);
-            $this->heal($s['Name'], $s['Id'], 'rebuilt', $skipQueued);
+            $this->heal($s['Name'], $s['Id'], 'rebuilt', $skipQueued, $final);
         }
     }
 
@@ -105,10 +118,13 @@ final class Network
         if ($s['Template'] === null) return ', and Unraid has no template to rebuild it from: make it again with the tool that made it';
         if ($s['State'] === 'paused') return ": it is paused, and a rebuild would remove it. Resume it, then $page";
         if (empty($now['State']['Running'])) return " and which does not run: start $owner, then $page";
-        // Unraid's rebuild runs the template's Repository: a container is rebuilt, never moved to another image
-        if ($this->docker->templateImage($s['Template']) === $s['Image']) return null;
-        $moved = 'the Repository in its template does not name the image it runs on this server';
-        return ", but a rebuild could change its image ($moved), so it is left as it is. To rebuild it: $page";
+        // Unraid's rebuild runs the template's Repository with its Extra Parameters: a container is rebuilt, never moved to another image
+        $moved = match (true) {
+            $this->docker->templateImage($s['Template']) !== $s['Image'] => 'the Repository in its template does not name the image it runs on this server',
+            $this->docker->templatePulls($s['Template']) => 'its Extra Parameters ask Docker to pull the image on every run',
+            default => null,
+        };
+        return $moved === null ? null : ", but a rebuild could change its image ($moved), so it is left as it is. To rebuild it: $page";
     }
 
     /** Unraid's own wait after it autostarts the owner, so what starts next finds the owner ready */

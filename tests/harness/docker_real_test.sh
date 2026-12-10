@@ -54,5 +54,64 @@ run '{"mode": "all"}'; says 'a running container' 'first: updated'; says 'a stop
 expect 'a stopped container stays stopped' "$(inspect second State Status)" created
 says 'an old image another tag names' "old image ${old:7:12}: kept, the tag $T/web:keep names it"
 expect 'the other old image' "$(grep -c '^old image .*: removed$' <<< "$out")" 1; notified 'two updates' normal 'Docker: 2 updated'
+
+# An owner of a network gets a new Id, which Docker stores in full: what shares its network is rebuilt on it, running or stopped as it was
+image $T/vpn:latest vpn1; managed vpn $T/vpn:latest; start vpn
+managed app $T/web:latest container:vpn; start app; managed idle $T/web:latest container:vpn
+docker run -d --name=stack-app --net=container:vpn $T/db:latest >/dev/null || fail 'a third-party container on the network'
+printf 'vpn 1\nidle\n' > /var/lib/docker/unraid-autostart; remote $T/vpn:latest vpn2
+expect 'a sharer names its owner by the full Id' "$(inspect app HostConfig NetworkMode)" "container:$(inspect vpn Id)"
+run '{"selected": ["vpn"]}'; says 'the owner' 'vpn: updated'; says "the owner's wait" 'waiting 1 seconds for vpn, its autostart wait on the Docker page'
+says 'a running sharer' 'app: rebuilt: uses the network of vpn, which this run updated'
+says 'a stopped sharer' 'idle: rebuilt: uses the network of vpn, which this run updated'; on="container:$(inspect vpn Id)"
+expect 'the sharers' "$(inspect app State Status) $(inspect app HostConfig NetworkMode) $(inspect idle State Status) $(inspect idle HostConfig NetworkMode)" "running $on exited $on"
+none='and Unraid has no template to rebuild it from: make it again with the tool that made it'
+says 'a third-party sharer' "stack-app: needs attention: it uses the network of vpn, which this run updated, $none"
+notified 'an updated owner' alert 'Docker: 1 updated, 1 needs attention'
+
+# Owner and sharer both have an update: the owner goes first, and its sharer is updated, not rebuilt. A chain is followed.
+# A sharer whose tag has moved on is left as it is, and so is a paused one
+managed tail $T/db:latest container:app; start tail; remote $T/vpn:latest vpn3; remote $T/web:latest web7; was=$(inspect idle Id)
+managed nap $T/db:latest container:vpn; start nap; engine POST /containers/nap/pause >/dev/null; nap=$(inspect nap Id)
+run '{"selected": ["app", "vpn"]}'; expect 'the owner goes first' "$(grep ': updating$' <<< "$out" | tr '\n' ' ')" 'vpn: updating app: updating '
+unsaid 'a sharer that is updated' 'app: rebuilt'; says 'a sharer of an updated sharer' 'tail: rebuilt: uses the network of app, which this run updated'
+expect 'the chain' "$(inspect app HostConfig NetworkMode) $(inspect tail HostConfig NetworkMode) $(inspect tail State Status)" "container:$(inspect vpn Id) container:$(inspect app Id) running"
+page='open the Docker page, where Unraid rebuilds'
+moved="but a rebuild could change its image (the Repository in its template does not name the image it runs on this server), so it is left as it is. To rebuild it: $page"
+says 'a sharer on a tag with another image' "idle: needs attention: it uses the network of vpn, which this run updated, $moved idle"
+says 'a paused sharer' "nap: needs attention: it uses the network of vpn, which this run updated: it is paused, and a rebuild would remove it. Resume it, then $page nap"
+expect 'the sharers that are left' "$(inspect idle Id) $(inspect nap Id) $(inspect nap State Status)" "$was $nap paused"
+notified 'owner and sharer' alert 'Docker: 2 updated, 2 needs attention'
+
+# Unraid's script removes the container first: then Docker cannot start the one, and refuses to make the other
+extra() { sed -i "s#</Container>#  <ExtraParams>$2</ExtraParams>\n</Container>#" "$templates/my-$1.xml"; } # extra <name> <Extra Parameters>
+managed second $T/web:latest; start second; remote $T/web:latest web8; extra first --entrypoint=/missing; extra second --memory=1k
+run '{"selected": ["first", "second"]}'
+says 'a container Docker cannot start' 'first: needs attention: it ran before the update and does not run now: start it on the Docker page'
+expect 'a container Docker cannot start' "$(inspect first State Status)" created
+gone='it is gone: Unraid removed it for the update and could not make it again. To get it back: Docker page, Add Container, pick its template'
+says 'a container Docker refuses to make' "second: needs attention: $gone"
+expect 'a container Docker refuses to make' "$(answer message GET /containers/second/json)" 'No such container: second'
+notified 'two containers that did not come back' alert 'Docker: 2 needs attention'
+
+# An official image has no slash: Unraid names it library/..., and Docker takes that name from Docker Hub, here from its mirror
+image library/plain:latest plain1; managed plain plain:latest; start plain; old=$(inspect plain Image); remote library/plain:latest plain2
+run '{"selected": ["plain"]}'; says 'an official image' 'pulling library/plain:latest'; says 'an official image' 'plain: updated'
+says "an official image's old image" "old image ${old:7:12}: removed"; notified 'an official image' normal 'Docker: 1 updated'
+
+# A container pinned to a digest has no newer image: the pull changes nothing and the container is left as it is
+remote $T/pin:latest pin1; managed pin "$T/pin@sha256:$(cat $fake/app/pin/tags/latest)"; start pin; was=$(inspect pin Id); remote $T/pin:latest pin2
+run '{"selected": ["pin"]}'; says 'a pinned digest' 'pin: already runs the newest image'; expect 'a pinned digest' "$(inspect pin Id)" "$was"; notified 'a pinned digest'
+
+# A selected container that Docker no longer has, its template still there, is passed over; a third-party one is named
+managed ghost $T/db:latest; engine DELETE '/containers/ghost?force=1' >/dev/null; remote $T/db:latest db2
+run '{"selected": ["ghost", "stack-db"]}'; unsaid 'a removed container' ghost; unsaid 'a removed container' pulling
+says 'a selected third-party container' "stack-db: skipped, Unraid's Docker manager did not make it"; notified 'nothing to update'
+
+# The registry is down: Unraid's check and Docker's pull both fail, for a container with an update there as for one without
+remote $T/vpn:latest vpn4; down; run '{"selected": ["plain", "vpn", "app"]}'
+for c in vpn app; do grep -qE "^$c: could not check: pull failed: .*registry\.test.*connection refused\$" <<< "$out" || fail "$c, the registry down: $out"; done
+grep -q '^plain: could not check: pull failed: .*registry-1\.docker\.io' <<< "$out" || fail "an official image, its mirror down: $out"
+notified 'the registry down' warning 'Docker: 3 could not check'
 clean
 echo "Docker run on a real Docker passed [Unraid $version]"

@@ -9,9 +9,13 @@ final class Page
     /** This area's saved settings, or its defaults when the settings file cannot be read */
     public readonly array $settings;
     private ?string $unread = null;
+    /** Why the one-time import saved nothing on this visit */
+    private ?string $uncopied;
 
     public function __construct(public readonly string $area)
     {
+        // Before the first read of the settings: the import makes them
+        $this->uncopied = Import::once();
         try {
             $all = Settings::load();
         } catch (\RuntimeException $e) {
@@ -32,6 +36,17 @@ final class Page
         if (!Guard::paused()) return '';
         return '<div class="aung-banner"><strong>Auto Update NG is paused.</strong> ' . Guard::OTHER . ' is still installed, and only one of the two may run updates. '
             . 'Remove it on the <a href="/Plugins">Plugins page</a> to switch over. Your settings here are kept.</div>';
+    }
+
+    /** The one-time import: why it saved nothing, or that it copied and what it could not copy, until the settings are next saved */
+    public function imported(): string
+    {
+        if ($this->uncopied !== null) return '<div class="aung-banner">' . self::esc($this->uncopied) . '</div>';
+        $notes = Import::notes();
+        if ($notes === null) return '';
+        $out = '<div class="aung-notice">Schedules, choices and scripts were copied once from ' . Guard::OTHER . '. Its own folder was not changed.';
+        if ($notes) $out .= '<ul><li>' . implode('</li><li>', array_map(self::esc(...), array_filter($notes, 'is_string'))) . '</li></ul>';
+        return "$out</div>";
     }
 
     /** Why the page shows the defaults, when the settings file cannot be read */

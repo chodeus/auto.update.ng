@@ -65,7 +65,8 @@ final class Settings
         return $values['schedule'] === 'custom' && $values['cron'] === '' ? "$area: a custom schedule needs a cron line" : null;
     }
 
-    private static function valid(string $key, mixed $value): bool
+    /** Whether $value is allowed for the setting $key */
+    public static function valid(string $key, mixed $value): bool
     {
         return match ($key) {
             'schedule' => in_array($value, ['off', 'daily', 'weekly', 'monthly', 'custom'], true),

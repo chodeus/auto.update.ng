@@ -6,11 +6,13 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
     http_response_code(405);
     exit;
 }
-foreach (['State', 'Settings', 'Cron'] as $file) require_once __DIR__ . "/$file.php";
+foreach (['State', 'Settings', 'Cron', 'Guard', 'Import'] as $file) require_once __DIR__ . "/$file.php";
 
 $sent = $_POST['settings'] ?? null;
 try {
     $settings = Settings::save(is_string($sent) ? json_decode($sent, true) : null);
+    // A save ends the notice of the one-time import
+    Import::forget();
     $error = Cron::apply($settings);
     if ($error !== null) $error = "The settings are saved, but the schedule could not be set: $error";
 } catch (\RuntimeException $e) {

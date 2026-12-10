@@ -4,7 +4,7 @@ Tag="icon-plugins"
 Markdown="false"
 ---
 <?PHP
-foreach (['State', 'Settings', 'Report', 'Lock', 'Hooks', 'Plugins', 'PluginRun', 'Guard', 'Page', 'Choices'] as $aungFile) require_once "$docroot/plugins/auto.update.ng/include/$aungFile.php";
+foreach (['State', 'Settings', 'Report', 'Lock', 'Hooks', 'Plugins', 'PluginRun', 'Guard', 'Cron', 'Import', 'Page', 'Choices'] as $aungFile) require_once "$docroot/plugins/auto.update.ng/include/$aungFile.php";
 $aung = new AutoUpdateNG\Page('plugins');
 $aungList = AutoUpdateNG\Choices::plugins(new AutoUpdateNG\Plugins(), new AutoUpdateNG\State(AutoUpdateNG\PluginRun::SEEN), $aung->settings);
 eval('?>' . parse_file("$docroot/plugins/auto.update.ng/include/Tab.php"));

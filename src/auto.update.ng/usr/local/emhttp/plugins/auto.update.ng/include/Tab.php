@@ -5,6 +5,8 @@
 <form markdown="1" class="aung" data-area="<?=$aung->area?>" autocomplete="off" onsubmit="return false">
 <?=$aung->paused()?>
 
+<?=$aung->imported()?>
+
 <?=$aung->problem()?>
 
 <?=$aung->schedule()?>

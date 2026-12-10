@@ -20,4 +20,11 @@ final class Lock
         if (!$kept) throw new \RuntimeException("$dir/$script.pid cannot be written");
         return !$held;
     }
+
+    /** Seconds since the holder took the lock, or null when that cannot be read */
+    public static function age(string $script, string $dir = self::DIR): ?int
+    {
+        $taken = @filemtime("$dir/$script.pid");
+        return $taken === false ? null : time() - $taken;
+    }
 }

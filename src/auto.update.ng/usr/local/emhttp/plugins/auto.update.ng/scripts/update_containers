@@ -10,9 +10,16 @@ foreach (['Settings', 'Report', 'Lock', 'Hooks', 'Docker', 'DockerRun'] as $file
 $report = new Report('Docker');
 $notify = Settings::DEFAULTS['docker']['notify'];
 try {
-    // dcron can start a job twice
     if (!Lock::take(basename(__FILE__))) {
-        $report->log('Another Docker update run is still going: this one ends');
+        $age = Lock::age(basename(__FILE__));
+        // dcron can start a job twice in one minute: only a run still going an hour later is reported
+        if ($age === null || $age < 3600) {
+            $report->log('Another Docker update run is still going: this one ends');
+            exit(0);
+        }
+        $notify = Settings::load()['docker']['notify'];
+        $report->add('could not check', 'Docker', 'an earlier run started ' . intdiv($age, 60) . ' minutes ago and is still going: a hook or Docker may be stuck');
+        $report->send($notify);
         exit(0);
     }
     $settings = Settings::load()['docker'];

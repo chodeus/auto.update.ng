@@ -17,7 +17,10 @@ final class Hooks
         $label = trim("$kind hook $name");
         if (!is_dir(Lock::DIR)) @mkdir(Lock::DIR, 0755, true);
         // bash: the flash carries no execute bit. A file, not a pipe: a process the script leaves running would keep a pipe open.
-        exec('/bin/bash ' . escapeshellarg($file) . ' ' . escapeshellarg($name) . ' > ' . escapeshellarg(self::OUTPUT) . ' 2>&1 < /dev/null', $none, $status);
+        // A new file each time: a process an earlier hook left behind still writes to the old one
+        @unlink(self::OUTPUT);
+        $argument = $name === '' ? '' : ' ' . escapeshellarg($name);
+        exec('/bin/bash ' . escapeshellarg($file) . "$argument > " . escapeshellarg(self::OUTPUT) . ' 2>&1 < /dev/null', $none, $status);
         if ($status === 0) {
             $this->report->log("$label: done");
             return true;

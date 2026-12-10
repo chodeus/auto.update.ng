@@ -26,4 +26,5 @@ A hook is a script of yours that a Docker update run starts at a fixed point. Pu
 - A `before` hook that ends with a status other than 0 stops that update: the container is left as it is and
   reported as "not updated". A failed `before-all` does the same for every container; `after-all` still runs.
 - A failed `after` or `after-all` hook is reported as "needs attention".
-- `before-all` and `after-all` run only when at least one container is about to be updated.
+- `before-all` and `after-all` run only when, after the pulls, at least one container does not run the newest image
+  of its tag.

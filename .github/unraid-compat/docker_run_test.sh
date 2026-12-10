@@ -21,6 +21,15 @@ notified() {
 	expect "$1" "$(cat /tmp/notifications/unread/*.notify 2>/dev/null | grep -E '^(importance|subject)=' | sort | tr -d '"' | tr '\n' ' ')" "${2:+importance=$2 subject=$3 }"
 	rm -f /tmp/notifications/*/*.notify
 }
+hooks=/boot/config/plugins/auto.update.ng/hooks
+# after_start <name> <command>: <name>'s before hook leaves a process that runs <command> 3 s after Docker makes its new container
+after_start() {
+	mkdir -p $hooks/before
+	cat > "$hooks/before/$1" <<-EOF
+	id() { curl -s --unix-socket /var/run/docker.sock http://docker/containers/$1/json | php -r 'echo json_decode(stream_get_contents(STDIN), true)["Id"] ?? "";'; }
+	( for _ in \$(seq 100); do now=\$(id); [ -n "\$now" ] && [ "\$now" != "$(inspect "$1" Id)" ] && break; sleep 0.1; done; sleep 3; $2 ) > /dev/null 2>&1 &
+	EOF
+}
 
 image $T/web:latest web1; image $T/db:latest db1
 managed first $T/web:latest; start first; managed second $T/web:latest; start second
@@ -89,17 +98,19 @@ run 'null'; says 'a docker group that is null' "Docker: could not check: the run
 notified 'a docker group that is null' warning 'Docker: 1 could not check'
 
 # Hooks in order; a stopped container is updated and stays stopped; of the two old images, the one another tag names is kept
-hooks=/boot/config/plugins/auto.update.ng/hooks; mkdir -p $hooks/before $hooks/after
-for h in before-all after-all before/first after/first; do echo "echo \"$h \$1\" >> /tmp/hooks" > "$hooks/$h"; done
+mkdir -p $hooks/before $hooks/after
+for h in before-all after-all before/first after/first; do echo "echo \"$h \$# \$*\" >> /tmp/hooks" > "$hooks/$h"; done
 remote $T/web:latest web6; engine POST '/containers/second/stop?t=1' >/dev/null; old=$(inspect first Image); image $T/web:keep web5
 run '{"mode": "all"}'; says 'a running container' 'first: updated'; says 'a stopped container' 'second: updated'
 expect 'a stopped container stays stopped' "$(inspect second State Status)" created
-expect 'the hooks, in order' "$(tr '\n' ';' < /tmp/hooks)" 'before-all ;before/first first;after/first first;after-all ;'
+expect 'the hooks, in order' "$(tr '\n' ';' < /tmp/hooks)" 'before-all 0 ;before/first 1 first;after/first 1 first;after-all 0 ;'
 says 'an old image another tag names' "old image ${old:7:12}: kept, the tag $T/web:keep names it"
 expect 'the other old image' "$(grep -c '^old image .*: removed$' <<< "$out")" 1; notified 'two updates' normal 'Docker: 2 updated'
 
-# A before hook that fails keeps its container as it is; a failing after-all hook needs attention
-echo 'echo no backup; exit 3' > $hooks/before/first; echo 'exit 1' > $hooks/after-all; remote $T/web:latest web7; was=$(inspect first Id)
+# A before hook that fails keeps its container as it is, quoted by its own last line while a process before-all left writes;
+# a failing after-all hook needs attention
+echo '(sleep 1; echo a line of what before-all left running) &' >> $hooks/before-all; echo 'echo no backup; sleep 2; exit 3' > $hooks/before/first
+echo 'exit 1' > $hooks/after-all; remote $T/web:latest web7; was=$(inspect first Id)
 run '{"mode": "all"}'; says 'a failing before hook' 'before hook first: ended with status 3: no backup'
 says 'a failing before hook' 'first: not updated: its before hook failed'; expect 'a container whose before hook failed' "$(inspect first Id)" "$was"
 says 'the other container' 'second: updated'; says 'a failing after-all hook' 'after-all hook: needs attention: it failed'
@@ -115,7 +126,8 @@ managed first $T/web:latest; start first
 remote $T/web:latest web8; engine POST /containers/first/pause >/dev/null; was=$(inspect first Id)
 run '{"selected": ["first"]}'; says 'a paused container' 'first: not updated: it is paused: resume it and the next run updates it'
 expect 'a paused container' "$(inspect first Id) $(inspect first State Status)" "$was paused"; notified 'a paused container' warning 'Docker: 1 not updated'
-engine POST /containers/first/unpause >/dev/null; mkdir -p $hooks/before
+# A restart in its past, by a restart policy, is no failure of the container left as it was
+engine POST /containers/first/unpause >/dev/null; php "$here/fake/docker.php" crash first; start first; mkdir -p $hooks/before
 echo "php $here/fake/docker.php remote $T/web:latest error 200 'unexpected EOF'" > $hooks/before/first
 run '{"selected": ["first"]}'; says "a pull of Unraid's own that failed" "first: not updated: Unraid's update script left it as it was"
 expect "a pull of Unraid's own that failed" "$(inspect first Id) $(inspect first State Status)" "$was running"
@@ -134,6 +146,20 @@ remote $T/web:latest web9; php "$here/fake/docker.php" fail second create 'no sp
 run '{"selected": ["second"]}'; notified 'a container that cannot be made again' alert 'Docker: 1 needs attention'
 gone='it is gone: Unraid removed it for the update and could not make it again. To get it back: Docker page, Add Container, pick its template'
 says 'a container that cannot be made again' "second: needs attention: $gone"
+ran='it ran before the update and does not run now: start it on the Docker page'
+# Its removal fails after the stop: Unraid's script leaves it stopped on its old Id
+start first; was=$(inspect first Id); php "$here/fake/docker.php" answer DELETE '/containers/first?force=1' 500 'fake: device or resource busy'
+run '{"selected": ["first"]}'; says 'a container whose removal failed' "first: needs attention: $ran"
+expect 'a container whose removal failed' "$(inspect first Id) $(inspect first State Status)" "$was exited"
+notified 'a container whose removal failed' alert 'Docker: 1 needs attention'; php "$here/fake/docker.php" answer DELETE '/containers/first?force=1'
+# A new container that stops seconds after its start, and one a restart policy keeps bringing back, are no update
+start first; remote $T/web:latest web-stops; after_start first "curl -s --unix-socket /var/run/docker.sock -X POST 'http://docker/containers/first/stop?t=1'"
+run '{"selected": ["first"]}'; says 'a container that stops after its start' "first: needs attention: $ran"
+notified 'a container that stops after its start' alert 'Docker: 1 needs attention'
+start first; remote $T/web:latest web-loops; after_start first "php $here/fake/docker.php crash first"
+run '{"selected": ["first"]}'; says 'a container its restart policy brings back' "first: needs attention: $ran"
+expect 'a container its restart policy brings back' "$(inspect first State Status)" restarting
+notified 'a container its restart policy brings back' alert 'Docker: 1 needs attention'; rm -r $hooks
 
 # A second start while a run is going ends with one line; a process a hook leaves behind holds neither that run nor the next
 managed second $T/web:latest; remote $T/web:latest web10; mkdir -p $hooks
@@ -141,6 +167,9 @@ echo 'touch /tmp/waiting; while [ ! -e /tmp/go ]; do sleep 0.1; done' > $hooks/b
 echo '{"docker": {"selected": ["second"]}}' > $settings; $plugin/scripts/update_containers > /tmp/first-run 2>&1 & first=$!
 for _ in $(seq 100); do [ -e /tmp/waiting ] && break; sleep 0.1; done; [ -e /tmp/waiting ] || fail 'the first run did not reach its hook'
 run '{"selected": ["second"]}'; expect 'a second start' "$status $out" '0 Another Docker update run is still going: this one ends'
+touch -d '2 hours ago' /var/run/auto.update.ng/update_containers.pid
+run '{"selected": ["second"]}'; notified 'a start while a run has gone on for two hours' warning 'Docker: 1 could not check'
+says 'a start while a run has gone on for two hours' 'Docker: could not check: an earlier run started 120 minutes ago and is still going: a hook or Docker may be stuck'
 SECONDS=0; touch /tmp/go; wait "$first"; [ "$SECONDS" -lt 20 ] || fail 'the run waited for a process its hook left behind'
 grep -qx 'second: updated' /tmp/first-run || fail "the first run: $(cat /tmp/first-run)"; notified 'the first run' normal 'Docker: 1 updated'
 run '{"selected": ["second"]}'; expect 'a run after one whose hook left a process' "$out" 'Docker: nothing to report'

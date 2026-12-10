@@ -4,6 +4,9 @@ namespace AutoUpdateNG;
 /** One Docker update run: candidates from Docker's live list, one pull per tag, then one update at a time, judged by Docker's Ids. */
 final class DockerRun
 {
+    /** Seconds a new container must keep running to count as updated */
+    private const SETTLE = 10;
+
     /** @param array{mode: string, selected: list<string>, notify: bool} $settings */
     public function __construct(private Docker $docker, private Report $report, private Hooks $hooks, private array $settings) {}
 
@@ -121,10 +124,25 @@ final class DockerRun
         }
         $this->report->log("$name: updating");
         $this->docker->update($name);
-        $after = $this->docker->inspect($name);
+        $after = $this->settled($name, $before);
         $this->report->add(...$this->judge($name, $tag, $before, $after));
         if (!$this->hooks->run('after', $name)) $this->report->add('needs attention', "after hook $name", 'it failed');
         return $after !== null && $after['Image'] !== $before['Image'] ? $before['Image'] : null;
+    }
+
+    /** Docker's view after the update; a new container that runs is read again once it had time to fail: Unraid's script returns as Docker starts it */
+    private function settled(string $name, array $before): ?array
+    {
+        $after = $this->docker->inspect($name);
+        if ($after === null || $after['Id'] === $before['Id'] || !self::runs($after, $before)) return $after;
+        sleep(self::SETTLE);
+        return $this->docker->inspect($name);
+    }
+
+    /** Docker reads a container its restart policy keeps bringing back as running: a new container that was restarted does not run */
+    private static function runs(array $after, array $before): bool
+    {
+        return !empty($after['State']['Running']) && ($after['Id'] === $before['Id'] || empty($after['RestartCount']));
     }
 
     /** @return array{string, string, string} outcome, name and reason of one update. Unraid's script tells nothing: Docker's state does. */
@@ -134,10 +152,11 @@ final class DockerRun
         if ($after === null) {
             return ['needs attention', $name, 'it is gone: Unraid removed it for the update and could not make it again. To get it back: Docker page, Add Container, pick its template'];
         }
-        if ($after['Id'] === $before['Id']) return ['not updated', $name, "Unraid's update script left it as it was"];
-        if (!empty($before['State']['Running']) && empty($after['State']['Running'])) {
+        // Before the Id check: a removal that fails after the stop leaves the old container stopped
+        if (!empty($before['State']['Running']) && !self::runs($after, $before)) {
             return ['needs attention', $name, 'it ran before the update and does not run now: start it on the Docker page'];
         }
+        if ($after['Id'] === $before['Id']) return ['not updated', $name, "Unraid's update script left it as it was"];
         $newest = $this->docker->imageOf($tag);
         if ($newest === null) return ['could not check', $name, "Docker did not show the image of $tag after its update"];
         if ($after['Image'] !== $newest) return ['not updated', $name, "Unraid made it again, but not on the image of $tag: check the Repository in its template"];

@@ -57,7 +57,7 @@ function fake_networks(array $c): array {
 
 function fake_listed(array $s, array $c): array {
     $tagged = fake_image($s, $c['Ref']);
-    $status = ['running' => 'Up 2 hours', 'paused' => 'Up 2 hours (Paused)', 'exited' => 'Exited (0) 2 hours ago', 'created' => 'Created'][$c['Status']];
+    $status = ['running' => 'Up 2 hours', 'paused' => 'Up 2 hours (Paused)', 'exited' => 'Exited (0) 2 hours ago', 'created' => 'Created', 'restarting' => 'Restarting (1) 1 second ago'][$c['Status']];
     return [
         'Id' => $c['Id'], 'Names' => ["/{$c['Name']}"], 'ImageID' => $c['ImageID'], 'Command' => 'sleep infinity', 'Created' => $c['Created'],
         // Docker names the image by Id once its tag has moved to another image
@@ -68,10 +68,10 @@ function fake_listed(array $s, array $c): array {
 }
 
 function fake_inspected(array $c): array {
-    $up = in_array($c['Status'], ['running', 'paused'], true);
+    $up = in_array($c['Status'], ['running', 'paused', 'restarting'], true);
     return [
-        'Id' => $c['Id'], 'Name' => "/{$c['Name']}", 'Image' => $c['ImageID'],
-        'State' => ['Status' => $c['Status'], 'Running' => $up, 'Paused' => $c['Status'] === 'paused', 'Pid' => $up ? 4242 : 0],
+        'Id' => $c['Id'], 'Name' => "/{$c['Name']}", 'Image' => $c['ImageID'], 'RestartCount' => $c['Restarts'] ?? 0,
+        'State' => ['Status' => $c['Status'], 'Running' => $up, 'Paused' => $c['Status'] === 'paused', 'Restarting' => $c['Status'] === 'restarting', 'Pid' => $up ? 4242 : 0],
         'Config' => ['Image' => $c['Ref'], 'Labels' => (object)$c['Labels'], 'ExposedPorts' => null],
         'HostConfig' => ['NetworkMode' => $c['Net'], 'Binds' => null, 'CpusetCpus' => '', 'PortBindings' => (object)[]],
         'NetworkSettings' => ['Networks' => (object)fake_networks($c)],
@@ -291,6 +291,17 @@ if ($mode === 'fail' && count($args) === 3 && in_array($args[1], ['create', 'sta
     fake_state(function (array &$s) use ($args) { $s['fail'][$args[0]] = [$args[1], $args[2]]; });
     exit(0);
 }
+// `crash <name>`: its process exits and a restart policy brings it back; Docker 29.5.2 reads that as running and restarting
+if ($mode === 'crash' && count($args) === 1) {
+    $found = fake_state(function (array &$s) use ($args) {
+        $i = fake_container($s, $args[0]);
+        if ($i === null) return false;
+        $s['containers'][$i]['Status'] = 'restarting';
+        $s['containers'][$i]['Restarts'] = ($s['containers'][$i]['Restarts'] ?? 0) + 1;
+        return true;
+    });
+    exit($found ? 0 : 1);
+}
 if ($mode === 'serve') {
     // It replaces the host's Docker socket: only inside docker_lib.sh's container
     if (!is_file('/.dockerenv') || !is_file('/var/run/aung-fake-unraid')) { fwrite(STDERR, "docker.php serve runs only under docker_lib.sh\n"); exit(2); }
@@ -328,5 +339,5 @@ if ($mode === 'serve') {
     }
 }
 fwrite(STDERR, "usage: docker.php serve | cli <docker arguments> | remote <tag> <label> [unchecked] | remote <tag> error <status> <text>"
-    . " | answer <method> <target> [<status> <message>] | fail <name> create|start <text>\n");
+    . " | answer <method> <target> [<status> <message>] | fail <name> create|start <text> | crash <name>\n");
 exit(2);

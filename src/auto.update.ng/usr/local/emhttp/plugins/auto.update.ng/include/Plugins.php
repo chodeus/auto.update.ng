@@ -1,49 +1,70 @@
 <?php
 namespace AutoUpdateNG;
 
-/** The only file that runs Unraid's plugin script or reads the folders it keeps. */
+/** The only file that runs Unraid's plugin and language scripts or reads the folders they keep. A language pack is lang-<name>.xml. */
 final class Plugins
 {
-    private const SCRIPT = '/usr/local/emhttp/plugins/dynamix.plugin.manager/scripts/plugin';
+    private const SCRIPTS = '/usr/local/emhttp/plugins/dynamix.plugin.manager/scripts/';
     // Unraid's script leaves these two out of its own check: the OS is not a plugin to update
     private const OS = ['unRAIDServer.plg', 'unRAIDServer-.plg'];
     private const OUTPUT = Lock::DIR . '/plugin.out';
 
-    /** Has Unraid download the newest .plg of every installed plugin. False when its script ended with an error. */
-    public function check(): bool
+    /** Has Unraid download the newest file of every installed plugin, and of every pack when asked. False when a script ended with an error. */
+    public function check(bool $packs): bool
     {
-        exec(escapeshellarg(self::SCRIPT) . ' checkall 2>&1', $said, $status);
-        return $status === 0;
+        foreach ($packs ? ['plugin', 'language'] : ['plugin'] as $script) {
+            exec(escapeshellarg(self::SCRIPTS . $script) . ' checkall 2>&1', $said, $status);
+            if ($status !== 0) return false;
+        }
+        return true;
     }
 
-    /** @return array<string, string> each installed plugin's name.plg => the .plg it is installed from, the OS left out */
-    public function installed(): array
+    /** @return array<string, string> each installed plugin's name.plg, and each pack's when asked => the file it is installed from, the OS left out */
+    public function installed(bool $packs): array
     {
         $out = [];
-        foreach (glob('/var/log/plugins/*.plg') ?: [] as $link) {
+        foreach (glob('/var/log/plugins/' . ($packs ? '{*.plg,lang-*.xml}' : '*.plg'), GLOB_BRACE) ?: [] as $link) {
             $file = @readlink($link);
             if ($file !== false && !in_array(basename($link), self::OS, true)) $out[basename($link)] = $file;
         }
         return $out;
     }
 
-    /** The .plg Unraid's check downloaded for $name, or null: its check removes the file when the download fails */
+    /** The file Unraid's check downloaded for $name, or null: both its checks remove the file when the download fails */
     public function checked(string $name): ?string
     {
         $file = "/tmp/plugins/$name";
         return is_file($file) ? $file : null;
     }
 
-    /** One attribute of a .plg as Unraid's script reads it, or null when the file has none */
-    public function attribute(string $attribute, string $file): ?string
+    /** @return array{string, string, string} Unraid's script for this file, and its words for the version and for the address it checks */
+    private static function words(string $file): array
     {
-        exec(escapeshellarg(self::SCRIPT) . ' ' . escapeshellarg($attribute) . ' ' . escapeshellarg($file) . ' 2>/dev/null', $said, $status);
+        return str_ends_with($file, '.xml') ? ['language', 'Version', 'LanguageURL'] : ['plugin', 'version', 'pluginURL'];
+    }
+
+    /** One value of a file as Unraid's script reads it, or null when the file has none */
+    private function attribute(string $attribute, string $file): ?string
+    {
+        exec(escapeshellarg(self::SCRIPTS . self::words($file)[0]) . ' ' . escapeshellarg($attribute) . ' ' . escapeshellarg($file) . ' 2>/dev/null', $said, $status);
         return $status === 0 ? trim(implode("\n", $said)) : null;
     }
 
-    /** Why Unraid's update would refuse this .plg on this server, or null: its own two tests */
+    public function version(string $file): ?string
+    {
+        return $this->attribute(self::words($file)[1], $file);
+    }
+
+    /** Whether Unraid's check asks anyone about it */
+    public function checkable(string $file): bool
+    {
+        return (bool)$this->attribute(self::words($file)[2], $file);
+    }
+
+    /** Why Unraid's update would refuse this .plg on this server, or null: its own two tests. A pack has no such limits */
     public function refusal(string $file): ?string
     {
+        if (str_ends_with($file, '.xml')) return null;
         $min = $this->attribute('min', $file);
         $max = $this->attribute('max', $file) ?: $this->attribute('Unraid', $file);
         if (!$min && !$max) return null;
@@ -63,13 +84,18 @@ final class Plugins
         return is_string($version) && is_string($summary) ? "Unraid's check refused version $version: $summary" : "Unraid's check refused its newest version";
     }
 
-    /** Unraid's own update of $name to the newest .plg: its hook checks again first. @return string the last line its script said itself: its hooks print too */
+    /** Unraid's own update of $name to its newest file (a plugin's hook checks again first). @return string the last line its script said itself: its hooks print too */
     public function update(string $name): string
     {
+        $script = escapeshellarg(self::SCRIPTS . self::words($name)[0]);
+        $pack = str_ends_with($name, '.xml');
         // A file, not a pipe: a process the install leaves running would keep a pipe open. A new file each time, as in Hooks
         @unlink(self::OUTPUT);
-        exec(escapeshellarg(self::SCRIPT) . ' update ' . escapeshellarg($name) . ' > ' . escapeshellarg(self::OUTPUT) . ' 2>&1 < /dev/null');
-        preg_match_all('/^plugin: (.+)$/m', str_replace("\r", "\n", (string)@file_get_contents(self::OUTPUT)), $own);
+        exec("$script update " . escapeshellarg($pack ? substr($name, 5, -4) : $name) . ' > ' . escapeshellarg(self::OUTPUT) . ' 2>&1 < /dev/null');
+        clearstatcache(true, "/var/log/plugins/$name");
+        // Unraid unlists a pack before it installs the new one. After a failure its boot command lists the old one again
+        if ($pack && !is_link("/var/log/plugins/$name")) exec("$script install " . escapeshellarg("/boot/config/plugins/$name") . ' > /dev/null 2>&1 < /dev/null');
+        preg_match_all('/^' . self::words($name)[0] . ': (.+)$/m', str_replace("\r", "\n", (string)@file_get_contents(self::OUTPUT)), $own);
         return trim((string)end($own[1]));
     }
 }

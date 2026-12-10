@@ -254,14 +254,16 @@ managed vpn $T/vpn:latest; start vpn; again vpn8; php "$here/fake/docker.php" fa
 back='To get it back: Docker page, Add Container, pick its template'
 run '{"selected": ["vpn"]}'; says 'a rebuild that cannot make the sharer' "app: needs attention: it is gone: Unraid removed it to rebuild it on the network of vpn and could not make it again. $back"
 notified 'a rebuild that cannot make the sharer' alert 'Docker: 1 updated, 1 needs attention'
-# Unraid's rebuild starts a container on its autostart list: one on another network is stopped again
-again vpn9; sed -i 's#container:vpn#bridge#' $templates/my-app.xml; echo app > /var/lib/docker/unraid-autostart
-run '{"selected": ["vpn"]}'; says 'a rebuild onto another network' 'app: needs attention: its rebuild did not put it on the network of vpn, so it was stopped: check the Network in its template'
+# Unraid's rebuild starts a container on its autostart list: one it puts on another network is stopped again
+offnet() { sed -i 's/xmlToCommand($tmpl);/&\n$cmd = str_replace("container:vpn", "bridge", $cmd);/' $dockerman/scripts/rebuild_container; }
+onnet() { sed -i '/str_replace("container:vpn"/d' $dockerman/scripts/rebuild_container; }; check='check Network Type and Extra Parameters in its template'
+again vpn9; offnet; echo app > /var/lib/docker/unraid-autostart
+run '{"selected": ["vpn"]}'; onnet; says 'a rebuild onto another network' "app: needs attention: its rebuild did not put it on the network of vpn, so it was stopped: $check"
 expect 'a rebuild onto another network' "$(inspect app State Status)" exited; notified 'a rebuild onto another network' alert 'Docker: 1 updated, 1 needs attention'
-rm /var/lib/docker/unraid-autostart; again vpn9b; sed -i 's#container:vpn#bridge#' $templates/my-app.xml; echo app > /var/lib/docker/unraid-autostart
+rm /var/lib/docker/unraid-autostart; again vpn9b; offnet; echo app > /var/lib/docker/unraid-autostart
 php "$here/fake/docker.php" answer POST '/containers/app/stop?t=10' 500 'fake: busy'
-run '{"selected": ["vpn"]}'; php "$here/fake/docker.php" answer POST '/containers/app/stop?t=10'
-says 'a rebuild onto another network that does not stop' 'app: needs attention: its rebuild did not put it on the network of vpn, and it did not stop (Server error): stop it on the Docker page and check the Network in its template'
+run '{"selected": ["vpn"]}'; php "$here/fake/docker.php" answer POST '/containers/app/stop?t=10'; onnet
+says 'a rebuild onto another network that does not stop' "app: needs attention: its rebuild did not put it on the network of vpn, and it did not stop (Server error): stop it on the Docker page and $check"
 notified 'a rebuild onto another network that does not stop' alert 'Docker: 1 updated, 1 needs attention'; rm /var/lib/docker/unraid-autostart
 # A template whose Extra Parameters pull on every run: a rebuild could move it to a newer image
 again vpn9c; sed -i 's#</Network>#</Network><ExtraParams>--pull=always</ExtraParams>#' $templates/my-app.xml; was=$(inspect app Id)
@@ -296,9 +298,55 @@ notified 'a sharer its owner pauses and resumes' normal 'Docker: 1 updated'; rm 
 managed nap $T/db:latest container:app; start nap; engine POST /containers/nap/pause >/dev/null; remote $T/vpn:latest vpn10e
 run '{"selected": ["vpn"]}'; says 'a paused sharer down a chain' "nap: needs attention: it uses the network of app, which this run rebuilt: it is paused, and a rebuild would remove it. Resume it, then $page nap"
 notified 'a paused sharer down a chain' alert 'Docker: 1 updated, 1 needs attention'; engine DELETE '/containers/nap?force=1' >/dev/null
+# The template is read before a rebuild: Unraid's rebuild puts the container on the network the template names
+tmpl() { sed -i "s#<Network>.*</Network>#$2#" "$templates/my-$1.xml"; } # tmpl <name> <what replaces its Network element>
+for n in moved flag older unsure; do managed $n $T/db:latest container:vpn; start $n; done; was="$(inspect moved Id) $(inspect unsure Id)"
+tmpl moved '<Network>bridge</Network>'; tmpl flag '<Network>bridge</Network><ExtraParams>--net=container:vpn</ExtraParams>'
+tmpl older '<Network></Network><Networking><Mode>container:vpn</Mode></Networking>'
+tmpl unsure '<Network>container:vpn</Network><ExtraParams>--env --net=container:vpn</ExtraParams>'
+again vpn11; run '{"selected": ["vpn"]}'; on="container:$(inspect vpn Id)"
+edit='it is left as it is. To make it again: Docker page, Edit, check Network Type and Extra Parameters, Apply'; why='it uses the network of vpn, which this run updated, but'
+says 'a template on another network' "moved: needs attention: $why its template names the network bridge, not container:vpn, so a rebuild would move it: $edit"
+says 'a network option that is not sure' "unsure: needs attention: $why the network option in its template's Extra Parameters cannot be read for sure, so a rebuild could move it: $edit"
+expect 'the containers that are left' "$(inspect moved Id) $(inspect unsure Id)" "$was"
+expect 'a network option in Extra Parameters, and the older Networking Mode' "$(inspect flag HostConfig NetworkMode) $(inspect older HostConfig NetworkMode)" "$on $on"
+says 'a network option in Extra Parameters' 'flag: rebuilt: uses the network of vpn, which this run updated'
+says 'the older Networking Mode' 'older: rebuilt: uses the network of vpn, which this run updated'
+expect 'the rebuilt containers run' "$(inspect flag State Status) $(inspect older State Status)" 'running running'
+notified 'templates and networks' alert 'Docker: 1 updated, 2 needs attention'
+# net <what stands in the template>: the network the plugin reads from it
+net() {
+	printf '<?xml version="1.0"?>\n<Container version="2">\n  <Name>t</Name>\n  %s\n</Container>\n' "$1" > /tmp/t.xml
+	php -r 'require $argv[1]; echo AutoUpdateNG\TemplateNetwork::of("/tmp/t.xml") ?? "unsure";' "$plugin/include/TemplateNetwork.php"
+}
+while IFS='|' read -r want network extra; do
+	expect "the network of a template with Network [$network] and Extra Parameters [$extra]" "$(net "<Network>$network</Network><ExtraParams>$extra</ExtraParams>")" "$want"
+done <<'TABLE'
+container:vpn|container:vpn|
+bridge|bridge|--network-alias=web --hostname=x
+container:vpn|bridge|--net=container:vpn
+container:vpn|bridge|--init --network=container:vpn
+container:vpn|bridge|-it --restart always --net=container:vpn
+container:vpn|bridge|-t --net=container:vpn
+container:vpn|bridge|-uroot --net=container:vpn
+container:vpn|bridge|--restart=unless-stopped --net=container:vpn
+unsure|container:vpn|-e --net=container:vpn
+unsure|bridge|-tu --net=container:vpn
+unsure|bridge|'-e' --net=container:vpn
+unsure|container:vpn|--label 'note= --net=container:vpn'
+unsure|container:vpn|--net=container:vpn &amp;amp;&amp;amp; true
+host|container:vpn|--net&amp;#61;host
+unsure|container:vpn|--label 'a --net=container:vpn
+unsure|container:vpn|"--net=container:vpn"
+unsure|container:vpn|--net container:vpn
+unsure|container:vpn|--net=container:vpn --net=host
+unsure|container:vpn|--net=$NET
+unsure|container:vpn|-e X=--net=y
+unsure|container:vpn|--rm --network
+TABLE
 
 # Where webgui rebuilds sharers itself (its function is there), the plugin leaves them to it
-again vpn11; was=$(inspect app Id)
+again vpn12; was=$(inspect app Id)
 echo '<?php function rebuildNetworkDependents() {}' >> $dockerman/include/Helpers.php
 run '{"selected": ["vpn"]}'; says "webgui's own rebuild" 'vpn: updated'; unsaid "webgui's own rebuild" 'app: '
 expect "webgui's own rebuild" "$(inspect app Id)" "$was"; notified "webgui's own rebuild" normal 'Docker: 1 updated'; sed -i '$d' $dockerman/include/Helpers.php

@@ -123,6 +123,11 @@ final class Network
         if ($s['Template'] === null) return ', and Unraid has no template to rebuild it from: make it again with the tool that made it';
         if ($s['State'] === 'paused') return ": it is paused, and a rebuild would remove it. Resume it, then $page";
         if (empty($now['State']['Running'])) return " and which does not run: start $owner, then $page";
+        // Unraid's rebuild puts the container on the network its template names: checked first, an inspect afterwards is too late
+        $net = TemplateNetwork::of($s['Template']);
+        $edit = 'it is left as it is. To make it again: Docker page, Edit, check Network Type and Extra Parameters, Apply';
+        if ($net === null) return ", but the network option in its template's Extra Parameters cannot be read for sure, so a rebuild could move it: $edit";
+        if ($net !== "container:$owner") return ', but its template names the network ' . ($net ?: 'none') . ", not container:$owner, so a rebuild would move it: $edit";
         // Unraid's rebuild runs the template's Repository with its Extra Parameters: a container is rebuilt, never moved to another image
         $moved = match (true) {
             $this->docker->templateImage($s['Template']) !== $s['Image'] => 'the Repository in its template does not name the image it runs on this server',
@@ -158,8 +163,9 @@ final class Network
             // Off the owner's network it would run outside what that network is for, a VPN for example
             $refused = $this->docker->setRunning($name, false, !empty($after['State']['Running']));
             $off = "its rebuild did not put it on the network of $owner";
-            $this->report->add('needs attention', $name, $refused === null ? "$off, so it was stopped: check the Network in its template"
-                : "$off, and it did not stop ($refused): stop it on the Docker page and check the Network in its template");
+            $check = 'check Network Type and Extra Parameters in its template';
+            $this->report->add('needs attention', $name, $refused === null ? "$off, so it was stopped: $check"
+                : "$off, and it did not stop ($refused): stop it on the Docker page and $check");
         } elseif (($refused = $this->docker->setRunning($name, $verb === 'start', !empty($after['State']['Running']))) !== null) {
             $this->report->add('needs attention', $name, "it was rebuilt on the network of $owner, but it did not $verb ($refused): $verb it on the Docker page");
         } else {

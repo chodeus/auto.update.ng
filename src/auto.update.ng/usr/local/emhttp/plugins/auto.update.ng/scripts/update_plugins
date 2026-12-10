@@ -8,6 +8,6 @@ require_once "$docroot/webGui/include/Wrappers.php";
 foreach (['Settings', 'Report', 'Lock', 'Entry', 'State', 'Kept', 'Plugins', 'PluginRun'] as $file) require_once dirname(__DIR__) . "/include/$file.php";
 
 $report = new Report('Plugins');
-Entry::run(basename(__FILE__), $report, 'plugins', 'an Unraid script it ran may be stuck', function (array $settings) use ($report): void {
+exit(Entry::run(basename(__FILE__), $report, 'plugins', 'an Unraid script it ran may be stuck', function (array $settings) use ($report): void {
     (new PluginRun(new Plugins(), $report, new State(State::DIR . '/plugins-seen.json'), $settings))->run();
-});
+}));

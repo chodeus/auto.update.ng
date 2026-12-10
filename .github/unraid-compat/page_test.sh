@@ -45,20 +45,19 @@ page() {
 	grep -qE "/webGui/styles/(themes/|default-)${1:-black}\.css" <<< "$html" || fail "the page is not in the theme ${1:-black}"
 	! grep -q 'Error evaluating content' <<< "$html" || fail 'Unraid caught an error in the page'
 }
-# shown <xpath>: what the page shows there, as each node's text or value with | between them
+# shown <xpath>...: what the page shows at each, as each node's text or value with | between them
 shown() {
-	php -n -r '$d = new DOMDocument(); @$d->loadHTML("<?xml encoding=\"UTF-8\">" . stream_get_contents(STDIN));
-		$found = (new DOMXPath($d))->evaluate($argv[1]); $out = [];
-		foreach ($found instanceof DOMNodeList ? $found : [$found] as $n) $out[] = trim(preg_replace("/\s+/", " ", $n->textContent ?? $n));
-		echo implode("|", $out);' -- "$1" <<< "$html"
+	php -n -r '$d = new DOMDocument(); @$d->loadHTML("<?xml encoding=\"UTF-8\">" . stream_get_contents(STDIN)); $x = new DOMXPath($d); $out = [];
+		foreach (array_slice($argv, 1) as $path) foreach (($found = $x->evaluate($path)) instanceof DOMNodeList ? $found : [$found] as $n) $out[] = trim(preg_replace("/\s+/", " ", $n->textContent ?? $n));
+		echo implode("|", $out);' -- "$@" <<< "$html"
 }
 # chosen <form>: that tab's schedule, day, day of month, hour and minute, its cron line, its wait if it has one, its notifications when on, and what it updates
-chosen() { shown "$1//select/option[@selected]/@value | $1//input[@name='cron' or @name='delay']/@value | $1//dd//input[@checked]/@name"; }
+chosen() { shown "$1//select/option[@selected]/@value | $1//input[@name='cron' or @name='delay']/@value" "$1//input[@name='notify'][@checked]/@name" "$1//input[@name='mode'][@checked]/@value"; }
 # listed <form>: that tab's count and each row of its list; switches <form> <attribute>: the rows whose switch has it
 listed() { shown "$1//div[@class='aung-choices']/p | $1//div[@class='aung-choices']/ul/li"; }
 switches() { shown "$1//li//input[@role='switch'][@name='selected'][@$2]/@value"; }
 # row <form> <label>: what that tab shows beside the label
-row() { shown "$1//dt[.='$2:']/following-sibling::dd[1]"; }
+row() { shown "$1//div[@class='aung-row'][*[1][.='$2']]/*[2]"; }
 d="//form[@data-area='docker']"; p="//form[@data-area='plugins']"; file=$flash/settings.json
 # saved <Docker's settings> <the plugins' settings>: the settings file holds the defaults with these changes, and the page is read again
 saved() {
@@ -81,12 +80,13 @@ expect 'a fresh install: no schedule, no run, and no alert' "$(shown "$d/p | $p/
 for f in "$d" "$p"; do expect "Apply is off and Done is there: $f" "$(shown "count($f//button[.='Apply'][@disabled]) + count($f//input[@value='Done'])")" 2; done
 # jsdom keeps no history: a browser's Back and Firefox's reload refill a form's controls unless autocomplete is off (Chrome, seen)
 expect 'no browser puts unsaved values back' "$(shown "count(//form[@class='aung'][@autocomplete='off'])")" 2
-expect "Docker's own rows" "$(row "$d" 'Stop timeout')|$(row "$d" 'Script before the run')|$(row "$d" 'Script after the run')" "10 seconds (Unraid's Docker setting)|No script|No script"
-expect "the plugins tab has none of Docker's rows" "$(shown "count($p//dt[.='Stop timeout:' or .='Script before the run:' or .='Script after the run:'])")" 0
-expect 'no empty label' "$(shown "count(//form//dt[.=''])")" 0
+expect "Docker's own rows" "$(row "$d" 'Stop timeout')|$(row "$d" 'Before the run')|$(row "$d" 'After the run')" "10 seconds (Unraid's Docker setting)|No script|No script"
+side="//div[@class='aung-side']//h3"
+expect "each tab's sections: the plugins tab has no scripts" "$(shown "$d$side | $p$side")" 'Schedule|Options|Scripts|Schedule|Options'
+expect "the plugins tab has none of Docker's rows" "$(shown "count($p//div[@class='aung-row'][*[1][.='Stop timeout' or .='Before the run' or .='After the run']])")" 0
 expect 'the wait takes what a save takes' "$(shown "$p//input[@name='delay']/@min | $p//input[@name='delay']/@max")" '0|365'
-# From Unraid 7.2 each thing in a row's value starts a line of its own: a value is one element, or text alone
-expect 'no row whose value Unraid would stack' "$(shown "count(//form//dd[count(*) + count(text()[normalize-space()]) > 1])")" 0
+# The sheet lays a row out as two things side by side: a third would start a line of its own
+expect 'every row is a label with text and one value' "$(shown "count(//form//div[@class='aung-row'][count(*[not(self::blockquote)]) != 2 or normalize-space(*[1]) = ''])")" 0
 sheet=$(shown "//link[contains(@href, '/auto.update.ng/')]/@href")
 expect "Unraid links the page's stylesheet, and serves it" "${sheet%%\?*} $(curl -s -o /dev/null -w '%{http_code} %{content_type}' "$web$sheet")" '/plugins/auto.update.ng/sheets/AutoUpdateNGDocker.css 200 text/css; charset=UTF-8'
 expect 'a fresh install: nothing to list' "$(listed "$d") $(listed "$p")" 'Containers 0 of 0 selected Plugins 0 of 0 selected'
@@ -130,7 +130,7 @@ for t in '30:30 seconds' '1:1 second' ':not set'; do
 	printf 'DOCKER_ENABLED="yes"\nDOCKER_TIMEOUT="%s"\n' "${t%%:*}" > /boot/config/docker.cfg; page
 	expect "a stop timeout of '${t%%:*}'" "$(row "$d" 'Stop timeout')" "${t#*:} (Unraid's Docker setting)"
 done
-expect 'the scripts' "$(row "$d" 'Script before the run')|$(row "$d" 'Script after the run')" "No script|$flash/hooks/after-all"
+expect 'the scripts' "$(row "$d" 'Before the run')|$(row "$d" 'After the run')" "No script|$flash/hooks/after-all"
 
 # Docker's containers by name: what the run cannot update says why, and a selected name Docker lacks has a row. What a label or the settings file names is shown as text
 T=registry.test/app; image $T/web:latest web1; managed first $T/web:latest; start first; engine POST /containers/first/pause >/dev/null
@@ -157,11 +157,17 @@ expect 'all plugins' "$(shown "$p//div[@class='aung-choices']/p") $(switches "$p
 
 # In a browser: a tab shows the rows of its schedule alone. A change in one tab lets both apply, and taking it back lets neither
 saved '{"selected": ["second", "api", "<i>gone</i>"]}' '{"selected": ["app.plg", "old.plg"]}'
-own='Notifications|Stop timeout|Script before the run|Script after the run|Update'; all='api|lost|plain|rider|second|<i>gone</i>'
-expect 'no schedule, and nothing to apply' "$(browse 'return [rows(d), rows(p), apply()].join(" / ")')" "Run|$own -Day -Five / Run|Wait before installing|Notifications|Update -Day -Five / off | off"
+own='Update|Notifications|Stop timeout|Before the run|After the run'; all='api|lost|plain|rider|second|<i>gone</i>'; none='off "No changes" | off "No changes"'
+expect 'no schedule, and nothing to apply' "$(browse 'return [rows(d), rows(p), apply()].join(" / ")')" "Run|$own / Run|Update|Wait before installing|Notifications / $none"
 expect 'the rows of each schedule' "$(browse 'const out = []; for (const s of ["daily", "weekly", "monthly", "custom"]) { set(d, "schedule", s); out.push(rows(d)); } return out.join(" / ")')" \
-	"Run|Time|$own -Day -Five / Run|Day|Time|$own -Day -Five / Run|Day of month|Time|$own -Five / Run|Cron line|$own -Day"
-expect 'a change, and the change taken back' "$(browse 'set(p, "hour", "5"); const out = [apply()]; set(p, "hour", "0"); return out.concat(apply()).join(" / ")')" 'on "Unsaved changes" | on "Unsaved changes" / off | off'
+	"Run|Time|$own / Run|Day|Time|$own / Run|Day of month|Time|$own / Run|Cron line|$own"
+expect 'a change, and the change taken back' "$(browse 'set(p, "hour", "5"); const out = [apply()]; set(p, "hour", "0"); return out.concat(apply()).join(" / ")')" "on \"Unsaved changes\" | on \"Unsaved changes\" / $none"
+# Help is closed until asked for: a click on its label opens it and the next closes it, and Unraid's Help button opens all of it
+expect "a label's help, and Unraid's Help button" "$(browse 'const out = [helps()]; for (const form of [d, d, p]) out.push(await help(form, "Update")); window.HelpButton(); await settled(); return out.concat(helps()).join(" / ")')" \
+	'0 / All updates every container in the list that can be updated, and each one added later /  / All updates every plugin in the list that can be updated, each one added later, and the language packs / 7'
+# browser.js gives its browser the rule that closes help: from 7.2 jsdom reads Unraid's sheet only in part
+sheets=$(shown "//link[@rel='stylesheet'][contains(@href, '/webGui/styles/')]/@href")
+expect "Unraid's own sheets close help" "$(for css in ${sheets//|/ }; do curl -s "$web$css"; done | tr -d '\n' | grep -cE '(^|[},/])\s*\.inline_help\s*\{[^}]*display:\s*none')" 1
 # All locks every switch, on for what can be updated, and Selected brings the choice back. A switch that is off for what cannot be updated is locked
 was="1 of 2 selected / on api|second|<i>gone</i> / locked lost|plain"
 expect 'All, then Selected again' "$(browse 'const out = [list(d)]; set(d, "mode", "all"); out.push(list(d)); set(d, "mode", "selected"); return out.concat(list(d)).join(" // ")')" "$was // All 2 that can be updated / on rider|second / locked $all // $was"
@@ -198,7 +204,7 @@ expect 'settings that cannot be used: the defaults are saved' "$(held)" "$(php -
 ln -s /boot/config/plugins/ca.update.applications.plg /var/log/plugins/ca.update.applications.plg || fail 'no link for the other plugin'
 paused='Auto Update NG is paused. ca.update.applications is still installed, and only one of the two may run updates. Remove it on the Plugins page to switch over. Your settings here are kept.'
 page; expect 'the other plugin is installed' "$(shown "//form/div[@class='aung-banner'] | //form/div[@class='aung-banner']/a/@href")" "$paused|/Plugins|$paused|/Plugins"
-expect 'the other plugin is installed: nothing to apply' "$(browse 'return apply()')" 'off | off'
+expect 'the other plugin is installed: nothing to apply' "$(browse 'return apply()')" "$none"
 rm /var/log/plugins/ca.update.applications.plg; page; expect 'the other plugin is gone' "$(shown "count(//div[@class='aung-banner'])")" 0
 
 # The one-time import: with no settings of its own, a visit copies what ca.update.applications left on the flash. Its folder is only read
@@ -220,7 +226,7 @@ retry="The settings of ca.update.applications could not be copied: $file could n
 expect 'settings that cannot be written: each tab says so, and nothing is saved or copied' "$(shown "//form/div[@class='aung-banner']")|$(ls $file $flash/imported.json $flash/hooks/before-all $flash/hooks/after/api 2>/dev/null)" "$retry|$retry|"
 rmdir $file.tmp; page
 expect 'the next visit copies: the settings' "$(held)" '{"docker":{"schedule":"weekly","hour":4,"minute":5,"weekday":3,"day":1,"cron":"","mode":"selected","selected":["second","123"],"notify":false},"plugins":{"schedule":"custom","hour":0,"minute":30,"weekday":0,"day":1,"cron":"15 2 31 * *","mode":"selected","selected":["app.plg"],"delay":5,"notify":true}}'
-expect 'the page shows them, says that it copied, and has nothing to apply' "$(chosen "$d") $(chosen "$p") $(shown "$notice") $(browse 'return apply()')" "weekly|3|1|4|5||selected custom|0|1|0|30|15 2 31 * *|5|notify|selected $copied|$copied off | off"
+expect 'the page shows them, says that it copied, and has nothing to apply' "$(chosen "$d") $(chosen "$p") $(shown "$notice") $(browse 'return apply()')" "weekly|3|1|4|5||selected custom|0|1|0|30|15 2 31 * *|5|notify|selected $copied|$copied $none"
 expect 'the schedules are in force' "$(sed -n 's|^\(.*\) /usr.*/scripts/\(update_[a-z]*\) .*|\1 \2|p' /etc/cron.d/root | tr '\n' ';')" '5 4 * * 3 update_containers;15 2 31 * * update_plugins;'
 expect 'the scripts are hooks, and a hook that was there is kept' "$(cd $flash/hooks && cat before-all after-all before/second after/api)" "$(printf 'echo stopping/stop_all\ntrue\ntrue\necho starting/api')"
 # Once: a later visit copies nothing, and a save ends the notice
@@ -256,7 +262,7 @@ expect 'Docker is stopped: a save' "$(browse 'd.elements.notify.click(); press(d
 kill "$dockerd"; wait "$dockerd" 2>/dev/null; echo $$ > /var/run/dockerd.pid; page; rm /var/run/dockerd.pid
 expect 'Docker does not answer' "$(listed "$d")" "Containers Docker's container list could not be read."
 
-# Unraid runs the .page files and Tab.php through eval: PHP's message for them names no file of ours below 7.2
+# Unraid runs the .page files through eval: PHP's message for them names no file of ours below 7.2
 ! grep -F "eval()'d code" /var/log/phplog || fail 'PHP reported on code a page ran'
 clean
 echo "Settings page passed [Unraid $version]"

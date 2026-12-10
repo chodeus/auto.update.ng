@@ -9,5 +9,5 @@ require_once "$docroot/plugins/dynamix.docker.manager/include/DockerClient.php";
 foreach (['State', 'Settings', 'Report', 'Lock', 'Hooks', 'Docker', 'Plugins', 'Guard', 'Cron', 'Import', 'Page', 'Choices'] as $aungFile) require_once "$docroot/plugins/auto.update.ng/include/$aungFile.php";
 $aung = new AutoUpdateNG\Page('docker');
 $aungList = AutoUpdateNG\Choices::containers(new AutoUpdateNG\Docker(new DockerClient(), new DockerTemplates()), $aung->settings);
-eval('?>' . parse_file("$docroot/plugins/auto.update.ng/include/Tab.php"));
+require "$docroot/plugins/auto.update.ng/include/Tab.php";
 ?>

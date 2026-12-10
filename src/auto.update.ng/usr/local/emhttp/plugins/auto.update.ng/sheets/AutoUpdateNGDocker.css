@@ -1,5 +1,139 @@
 /* Both tabs of the settings page: Unraid links a sheet by page name, and the Docker tab is in every view of the page. */
-/* Neutral greys over the theme's own background, so no rule here names a theme. */
+/* Colours are the theme's own where Unraid names them (from 7.1), else greys over the theme's background. Sizes in rem follow Unraid's font size setting. */
+.aung {
+  --aung-panel: var(--title-header-background-color, rgba(128, 128, 128, .14));
+  --aung-line: var(--table-border-color, rgba(128, 128, 128, .25));
+  --aung-edge: color-mix(in srgb, currentColor 50%, transparent);
+  --aung-muted: color-mix(in srgb, currentColor 80%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.aung-columns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 20px;
+}
+.aung-side {
+  display: flex;
+  flex: 1 1 400px;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+.aung h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--aung-line);
+  background: var(--aung-panel);
+  font-size: 1.4rem;
+  font-weight: normal;
+  line-height: 1.4;
+  letter-spacing: 1.8px;
+  text-transform: none;
+}
+.aung-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.aung-row {
+  display: grid;
+  grid-template-columns: 35% 1fr;
+  align-items: center;
+  gap: 0 20px;
+  min-height: 44px;
+  margin: 12px 10px 0;
+}
+.aung-row > :first-child {
+  font-weight: 600;
+  text-align: right;
+}
+/* A label with help: Unraid's button look is taken off it */
+.aung-row > button:first-child {
+  all: unset;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 44px;
+  font-weight: 600;
+  text-align: right;
+  cursor: help;
+}
+.aung-row > blockquote {
+  grid-column: 1 / -1;
+  box-sizing: border-box;
+  width: auto;
+  margin: 12px 0 0;
+}
+.aung-row select,
+.aung-row input[type=text],
+.aung-row input[type=number] {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+}
+.aung-row > select,
+.aung-row > input[type=text] { width: min(100%, 400px); }
+.aung-row > select[name=day] { width: min(100%, 150px); }
+.aung-pair {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.aung-pair select,
+.aung-pair input { width: 64px; }
+.aung-side p {
+  margin: 12px 10px 0;
+  color: var(--aung-muted);
+}
+.aung-mode {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.aung-mode label {
+  position: relative;
+  flex: 1 1 80px;
+  margin: 0;
+}
+.aung-mode input {
+  appearance: none;
+  -webkit-appearance: none;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.aung-mode span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid var(--aung-edge);
+  border-radius: 4px;
+  color: var(--aung-muted);
+}
+.aung-mode input:checked + span {
+  border-color: var(--brand-orange, #ff8c2f);
+  background: var(--aung-panel);
+  color: inherit;
+}
 .aung input[role=switch] {
   appearance: none;
   -webkit-appearance: none;
@@ -8,8 +142,8 @@
   box-sizing: border-box;
   width: 40px;
   height: 20px;
-  margin: 0 10px 0 0;
-  border: 1px solid color-mix(in srgb, currentColor 50%, transparent);
+  margin: 12px 10px 12px 0;
+  border: 1px solid var(--aung-edge);
   border-radius: 4px;
   color: inherit;
   background: color-mix(in srgb, currentColor 22%, transparent);
@@ -34,13 +168,24 @@
 }
 .aung input[role=switch]:checked::before { transform: translateX(20px); }
 .aung input[role=switch]:disabled { opacity: .45; cursor: default; }
-.aung input[role=switch]:focus-visible { outline: 2px solid #ff8c2f; outline-offset: 2px; }
-.aung input[name=delay] { width: 60px; min-width: 0; }
+.aung input[role=switch]:focus-visible,
+.aung-mode input:focus-visible + span,
+.aung-row > button:focus-visible { outline: 2px solid #ff8c2f; outline-offset: 2px; }
+.aung-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--aung-line);
+}
+.aung-foot button,
+.aung-foot input { margin: 0; }
+.aung-status { color: var(--aung-muted); }
 /* Unraid gives a row's parts a display of their own, and shows help by a style on it: both beat the hidden attribute */
 .aung [hidden] { display: none !important; }
 .aung-banner,
 .aung-notice {
-  margin: 0 0 16px;
   padding: 10px 14px;
   border: 1px solid rgba(128, 128, 128, .5);
   border-radius: 4px;
@@ -53,7 +198,9 @@
 }
 .aung-notice ul { margin: 6px 0 0; }
 .aung-choices {
-  margin: 16px 0;
+  flex: 999 1 560px;
+  box-sizing: border-box;
+  min-width: 0;
   padding: 4px 16px;
   border-radius: 6px;
   background: rgba(128, 128, 128, .12);

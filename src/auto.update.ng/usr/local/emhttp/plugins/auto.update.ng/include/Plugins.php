@@ -44,11 +44,23 @@ final class Plugins
     /** Why Unraid's update would refuse this .plg on this server, or null: its own two tests */
     public function refusal(string $file): ?string
     {
-        $unraid = (string)(@parse_ini_file('/etc/unraid-version')['version'] ?? '');
         $min = $this->attribute('min', $file);
-        if ($min && version_compare($unraid, $min, '<')) return "needs Unraid $min or newer";
         $max = $this->attribute('max', $file) ?: $this->attribute('Unraid', $file);
+        if (!$min && !$max) return null;
+        $unraid = (string)(@parse_ini_file('/etc/unraid-version')['version'] ?? '');
+        if ($unraid === '') return 'has Unraid version limits, and /etc/unraid-version cannot be read';
+        if ($min && version_compare($unraid, $min, '<')) return "needs Unraid $min or newer";
         return $max && version_compare($unraid, $max, '>') ? "is for Unraid $max or older" : null;
+    }
+
+    /** Why Unraid's check refused the newest .plg of $name, or null. Only 7.4.1 and later say it: before, the check shows the plugin up to date */
+    public function invalid(string $name): ?string
+    {
+        $marker = json_decode((string)@file_get_contents("/tmp/plugins/$name.invalid"), true);
+        if (!is_array($marker)) return null;
+        $version = $marker['version'] ?? null;
+        $summary = $marker['summary'] ?? null;
+        return is_string($version) && is_string($summary) ? "Unraid's check refused version $version: $summary" : "Unraid's check refused its newest version";
     }
 
     /** Unraid's own update of $name to the newest .plg: its hook checks again first. @return string the last line its script said itself: its hooks print too */

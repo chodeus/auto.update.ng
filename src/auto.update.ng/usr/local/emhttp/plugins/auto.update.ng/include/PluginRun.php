@@ -36,8 +36,9 @@ final class PluginRun
             $new = $this->plugins->checked($name);
             // A download that is not a .plg has no version
             $to = $new === null ? null : $this->plugins->attribute('version', $new);
-            if ($to === null) {
-                $unchecked[] = $name;
+            $why = $to === null ? "Unraid's check got no usable .plg" : $this->plugins->invalid($name);
+            if ($why !== null) {
+                $unchecked[$name] = $why;
                 $records[$name] = $this->seen->data[$name] ?? null;
                 continue;
             }
@@ -45,7 +46,7 @@ final class PluginRun
             // Unraid's own test on its Plugins page
             if (strcmp($to, $from) > 0) $records[$name] = $this->decide($name, $from, $to, $this->plugins->refusal($new), $now);
         }
-        foreach ($unchecked as $name) $this->report->add('could not check', $name, "Unraid's check got no usable .plg");
+        foreach ($unchecked as $name => $why) $this->report->add('could not check', $name, $why);
         $records = array_filter($records);
         ksort($records);
         return $records;

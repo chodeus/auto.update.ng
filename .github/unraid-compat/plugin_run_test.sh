@@ -19,6 +19,11 @@ release() {
 	printf '<?xml version="1.0"?>\n<PLUGIN name="%s" version="%s" pluginURL="http://127.0.0.1:8080/%s.plg" %s>\n<FILE Run="/bin/bash"><INLINE>%s</INLINE></FILE>\n</PLUGIN>\n' \
 		"$1" "$2" "$1" "${3:-}" "${4:-true}" > "$web/$1.plg"
 }
+# broken <name> <version>: its author publishes this version with a file whose hash is wrong
+broken() {
+	release "$1" "$2"; echo package > "$web/$1.txz"
+	sed -i "s|<FILE Run|<FILE Name=\"/boot/config/plugins/$1/$1.txz\"><URL>http://127.0.0.1:8080/$1.txz</URL><MD5>00000000000000000000000000000000</MD5></FILE>\n<FILE Run|" "$web/$1.plg"
+}
 # have <name> <version>: Unraid's own installer has installed it
 have() { release "$1" "$2"; $unraid install "$web/$1.plg" > /dev/null 2>&1 || fail "Unraid's installer refused $1"; }
 at() { $unraid version "/var/log/plugins/$1.plg"; } # at <name>: its installed version, as Unraid reads it
@@ -84,6 +89,10 @@ for limit in 'min="99.0":needs Unraid 99.0 or newer' 'max="6.0":is for Unraid 6.
 	release app 2026.05.01 "${limit%%:*}"; run '{"selected": ["app.plg"], "delay": 0}'
 	says "${limit%%:*}" "app.plg: skipped: version 2026.05.01 ${limit#*:}"; notified "${limit%%:*}"
 done
+mv /etc/unraid-version /etc/unraid-version.kept; release app 2026.05.01 'max="99.0"'; run '{"selected": ["app.plg"], "delay": 0}'
+mv /etc/unraid-version.kept /etc/unraid-version; notified 'no Unraid version to compare with'
+says 'no Unraid version to compare with' 'app.plg: skipped: version 2026.05.01 has Unraid version limits, and /etc/unraid-version cannot be read'
+release app 2026.05.01 'Unraid="6.0"'
 aged 30; run '{"selected": ["app.plg"], "delay": 0}'; notified 'a day without a version that fits' warning 'Plugins: 1 not updated'
 says 'a day without a version that fits' 'app.plg: not updated: its updates have waited 1 day: version 2026.05.01 is for Unraid 6.0 or older'
 run '{"selected": ["app.plg"], "delay": 0}'; notified 'a version that does not fit is reported once'
@@ -105,6 +114,17 @@ mv $web/app.plg /tmp/app.plg; cp $web/other.plg /tmp/other.plg; echo '<html>' > 
 run "$S"; says 'no download' "app.plg: could not check: Unraid's check got no usable .plg"; notified 'no download' warning 'Plugins: 2 could not check'
 says 'a page that is no .plg' "other.plg: could not check: Unraid's check got no usable .plg"
 mv /tmp/app.plg /tmp/other.plg $web/; aged 24; run "$S"; says 'the wait went on' 'app.plg: updated: from 2026.05.02 to 2026.06.03'; notified 'the wait went on' normal 'Plugins: 1 updated'
+
+# A newer version whose file fails Unraid's validation: from 7.4.1 the run says why and keeps the wait; before, Unraid's check shows it up to date
+have val 2026.01.01; release val 2026.02.01; V='{"selected": ["val.plg"], "delay": 3}'
+run "$V"; says 'a newer version' 'val.plg: waiting: version 2026.02.01 has waited 0 days of 3 days'; broken val 2026.02.01; aged 24; run "$V"
+if grep -q '\.invalid' $docroot/plugins/dynamix.plugin.manager/pre-hooks/pre_plugin_checks; then
+	grep -q "^val.plg: could not check: Unraid's check refused version 2026.02.01: ." <<< "$out" || fail "a version that fails validation: $out"
+	notified 'a version that fails validation' warning 'Plugins: 1 could not check'
+	release val 2026.02.01; run "$V"; says 'the wait was kept' 'val.plg: waiting: version 2026.02.01 has waited 1 day of 3 days'
+else
+	unsaid 'Unraid shows it up to date' val.plg; notified 'Unraid shows it up to date'
+fi
 
 # The record cannot be written, cannot be read, or was written while the clock ran ahead
 release other 2026.07.01; mkdir $seen.tmp; run "$S"; rmdir $seen.tmp

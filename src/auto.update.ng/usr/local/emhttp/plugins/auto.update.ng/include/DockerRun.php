@@ -108,6 +108,11 @@ final class DockerRun
     /** @return ?string the image the container ran before, when it now runs another */
     private function updateOne(string $name, string $tag): ?string
     {
+        // Unraid's update would remove it and could not make it again on that network: finish() reports it
+        if (($owner = $this->network->goneOwner($name)) !== null) {
+            $this->report->log("$name: skipped, it uses the network of $owner, which is gone");
+            return null;
+        }
         $before = $this->docker->inspect($name);
         if ($before === null) {
             if ($this->docker->gone($name)) $this->report->log("$name: skipped, it no longer exists");

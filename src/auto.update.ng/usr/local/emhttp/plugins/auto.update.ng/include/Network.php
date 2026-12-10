@@ -10,6 +10,8 @@ final class Network
     private array $later = [];
     /** @var array<string, true> the containers this run rebuilt or reported */
     private array $done = [];
+    /** @var array<string, string> a container still to be updated => its owner, which this run updated and which is gone */
+    private array $ownerGone = [];
 
     public function __construct(private Docker $docker, private Report $report) {}
 
@@ -47,6 +49,12 @@ final class Network
         $this->heal($owner, $oldId, 'updated', true);
     }
 
+    /** The owner of $name's network when this run updated that owner and it is gone, else null */
+    public function goneOwner(string $name): ?string
+    {
+        return $this->ownerGone[$name] ?? null;
+    }
+
     /** After the last update: the containers that were to be updated after their owner and are on its old Id yet */
     public function finish(): void
     {
@@ -69,6 +77,7 @@ final class Network
             if (isset($this->done[$s['Name']])) continue;
             if ($skipQueued && isset($this->queued[$s['Name']])) {
                 $this->later[$oldId] = $owner;
+                if ($now === null) $this->ownerGone[$s['Name']] = $owner;
                 continue;
             }
             $this->done[$s['Name']] = true;
@@ -112,7 +121,8 @@ final class Network
     private function rebuild(array $s, string $owner, string $ownerId, string $how): void
     {
         $name = $s['Name'];
-        $verb = $s['State'] === 'running' ? 'start' : 'stop';
+        // Docker keeps restarting one its restart policy wants running, here one whose network went away
+        $verb = in_array($s['State'], ['running', 'restarting'], true) ? 'start' : 'stop';
         $this->docker->rebuild($name);
         $after = $this->docker->inspect($name);
         if ($after === null && !$this->docker->gone($name)) {
@@ -121,7 +131,11 @@ final class Network
             $back = 'To get it back: Docker page, Add Container, pick its template';
             $this->report->add('needs attention', $name, "it is gone: Unraid removed it to rebuild it on the network of $owner and could not make it again. $back");
         } elseif (!Docker::onNetworkOf((string)($after['HostConfig']['NetworkMode'] ?? ''), $ownerId)) {
-            $this->report->add('needs attention', $name, "its rebuild did not put it on the network of $owner: check the Network in its template");
+            // Off the owner's network it would run outside what that network is for, a VPN for example
+            $refused = $this->docker->setRunning($name, false, !empty($after['State']['Running']));
+            $off = "its rebuild did not put it on the network of $owner";
+            $this->report->add('needs attention', $name, $refused === null ? "$off, so it was stopped: check the Network in its template"
+                : "$off, and it did not stop ($refused): stop it on the Docker page and check the Network in its template");
         } elseif (($refused = $this->docker->setRunning($name, $verb === 'start', !empty($after['State']['Running']))) !== null) {
             $this->report->add('needs attention', $name, "it was rebuilt on the network of $owner, but it did not $verb ($refused): $verb it on the Docker page");
         } else {

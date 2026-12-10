@@ -45,4 +45,8 @@ when the other container is updated: the update makes a new container, and Docke
 - A rebuild never changes a container's image. A container that cannot be rebuilt as it is gets a "needs attention"
   line that says what to do: it is paused, Unraid has no template for it (Compose or another tool made it), the
   owner does not run, or its template names another image than the one it runs.
+- A container that its rebuild puts on another network than the owner's is stopped, so it does not run outside that
+  network (a VPN, for example).
+- When the owner is gone after its update (Docker could not make it again, for example), a container on its
+  network is not updated: Unraid's update would remove it and could not make it again either.
 - On an Unraid version that rebuilds these containers itself after an update, the plugin leaves them to Unraid.

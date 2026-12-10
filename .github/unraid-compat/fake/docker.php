@@ -208,7 +208,8 @@ function fake_create(array &$s, array $args, bool $run): ?array {
     }
     $net ??= 'bridge';
     $at = fake_image($s, (string)$image);
-    // A real Docker would pull a missing image; this one is asked only for images it has, on networks it has
+    // A real Docker would pull a missing image; this one is asked only for images it has, on networks it has or container:
+    // ones, which Docker takes with a missing owner too and refuses only at the start
     if (!preg_match('/^[a-zA-Z0-9][a-zA-Z0-9_.-]+$/', (string)$name) || $at === null || !(str_starts_with($net, 'container:') || isset($s['networks'][$net]))) return null;
     // The CLI's words for a refusal: `run` exits 125 and adds a hint, `create` exits 1
     $refused = fn(string $why, string $out = '') => $run

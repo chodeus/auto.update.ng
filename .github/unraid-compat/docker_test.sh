@@ -24,8 +24,8 @@ check() { $dockerman/scripts/dockerupdate check nonotify || fail "Unraid's updat
 pulled() {
 	unraid '$client->pullImage($argv[1], function ($line) { $l = json_decode($line, true); if (is_array($l)) echo $l["error"] ?? $l["message"] ?? $l["status"], "\n"; });' "$1" | tail -1
 }
-# update <name>: Unraid's own update script, as the plugin runs it
-update() { $dockerman/scripts/update_container "$1" >/dev/null; }
+# update <name>: Unraid's own update script, as the plugin runs it; PHP exits 255 on a fatal error
+update() { $dockerman/scripts/update_container "$1" >/dev/null; [ $? -ne 255 ] || fail "Unraid's update script crashed on $1"; }
 # answer <key> <method> <path>: one value of Docker's JSON answer, or nothing
 answer() { engine "$2" "$3" | php -r 'echo json_decode(stream_get_contents(STDIN), true)[$argv[1]] ?? "";' "$1"; }
 # on_its_tag <name> <tag>: whether the container runs the image its tag points to
@@ -78,7 +78,7 @@ expect 'an updated container' "$(inspect app State Status) $(on_its_tag app $T/w
 old=$(inspect app Image); remote $T/web:latest web3
 expect 'a pull before the script' "$(pulled $T/web:latest)" "Status: Downloaded newer image for $T/web:latest"
 update app
-expect 'the old image when the pull came before the script' "$(answer Id GET "/images/$old/json")" "$old"
+expect 'the old image when the pull came before the script' "$(on_its_tag app $T/web:latest) $(answer Id GET "/images/$old/json")" "yes $old"
 # Its own pull moves the tag: it removes the old image itself, by force, even when a stopped container still uses it
 managed twin $T/web:latest; old=$(inspect app Image); remote $T/web:latest web4
 update app
@@ -87,9 +87,9 @@ expect 'a stopped container left by the script on a removed image' "$(inspect tw
 engine POST '/containers/app/stop?t=1' >/dev/null; remote $T/web:latest web5
 update app
 expect 'a stopped container after its update' "$(inspect app State Status) $(on_its_tag app $T/web:latest)" 'created yes'
-start app; was=$(inspect app Id); remote $T/web:latest error 200 'unexpected EOF'
+start app; was=$(inspect app Id); remote $T/web:latest error 200 'unexpected EOF'; logged=$(wc -l < $fakes)
 update app
-expect 'a container whose pull failed' "$(inspect app Id) $(inspect app State Status)" "$was running"
+expect 'a container whose pull failed' "$(tail -n "+$((logged + 1))" $fakes | grep -c 'POST /images/create') $(inspect app Id) $(inspect app State Status)" "1 $was running"
 # The script removes the container first: a start that fails leaves it created, a create that fails leaves nothing
 remote $T/web:latest web6; php "$here/fake/docker.php" fail app start 'failed to set up container networking'
 update app

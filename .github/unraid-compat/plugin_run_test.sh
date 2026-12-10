@@ -112,13 +112,18 @@ says 'a record that cannot be written' "Auto Update NG: needs attention: $seen c
 notified 'a record that cannot be written' alert 'Plugins: 1 needs attention'
 echo garbage > $seen; run "$S"; says 'a record that cannot be read' "$seen could not be read: every wait for a plugin update starts again"
 aged -240; run "$S"; says 'a time ahead of the clock' 'other.plg: waiting: version 2026.07.01 has waited 0 days of 3 days'
+expect 'the stretch start ahead of the clock' "$(php -n -r 'echo max(array_column(json_decode(file_get_contents($argv[1]), true), "since")) <= time() ? "pulled back" : "ahead";' $seen)" 'pulled back'
 aged 71; run '{"selected": ["other.plg"], "delay": 3, "notify": false}'; says 'notifications off' 'other.plg: updated: from 2026.02.01 to 2026.07.01'; notified 'notifications off'
 echo garbage > $seen; run "$S"; expect 'a record that cannot be read is replaced, with nothing waiting too' "$(cat $seen)" '[]'
 
-# A wrong setting stops the run before Unraid's check, and the run says so
-release other 2026.07.02; run '{"selected": ["other.plg"], "delay": -1}'; expect 'a wrong setting stops the run' "$status $(at other)" '1 2026.07.01'
-says 'a wrong setting' "Plugins: could not check: the run stopped: $flash/settings.json: plugins.delay has a value that is not allowed"
-notified 'a wrong setting' warning 'Plugins: 1 could not check'
+# A wrong setting stops the run before Unraid's check, and the run says so. A wait is a year at most
+release other 2026.07.02
+for d in -1 366; do
+	run "{\"selected\": [\"other.plg\"], \"delay\": $d}"; expect "a wait of $d days stops the run" "$status $(at other)" '1 2026.07.01'
+	says "a wait of $d days" "Plugins: could not check: the run stopped: $flash/settings.json: plugins.delay has a value that is not allowed"
+	notified "a wait of $d days" warning 'Plugins: 1 could not check'
+done
+run '{"selected": ["other.plg"], "delay": 365}'; says 'a wait of a year' 'other.plg: waiting: version 2026.07.02 has waited 0 days of 365 days'; notified 'a wait of a year'
 
 # Unraid's check itself fails: nothing is updated, and the run says so
 release other 2026.08.01; chmod -x $unraid; run '{"selected": ["other.plg"], "delay": 0}'; chmod +x $unraid

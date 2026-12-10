@@ -36,7 +36,7 @@ final class Settings
             'mode' => $value === 'all' || $value === 'selected',
             'selected' => is_array($value) && array_is_list($value) && $value === array_filter($value, 'is_string'),
             'notify' => is_bool($value),
-            'delay' => is_int($value) && $value >= 0,
+            'delay' => is_int($value) && $value >= 0 && $value <= 365,
         };
     }
 }

@@ -33,12 +33,29 @@ final class Page
         return '<p class="red-text" role="alert">' . self::esc($this->unread) . '. This page shows the defaults: Apply saves what it shows over that file.</p>';
     }
 
+    /** When the saved schedule starts this area's run. Nothing when the settings file cannot be read: it holds no schedule to tell */
+    public function schedule(): string
+    {
+        if ($this->unread !== null) return '';
+        $s = $this->settings;
+        $at = sprintf('at %02d:%02d', $s['hour'], $s['minute']);
+        $when = match ($s['schedule']) {
+            'off' => 'off',
+            'daily' => "every day $at",
+            'weekly' => 'every ' . self::WEEKDAYS[$s['weekday']] . " $at",
+            'monthly' => "day {$s['day']} of every month $at",
+            'custom' => 'the cron line ' . self::esc($s['cron']),
+        };
+        return "<p>Saved schedule: <strong>$when</strong>.</p>";
+    }
+
     /** The <option> elements of the select for $key, the saved value selected */
     public function options(string $key): string
     {
         $choices = match ($key) {
             'schedule' => self::SCHEDULES,
             'weekday' => self::WEEKDAYS,
+            'mode' => ['all' => 'All', 'selected' => 'Selected'],
             'day' => self::numbers(1, Settings::LAST_DAY),
             'hour' => self::numbers(0, 23),
             'minute' => self::numbers(0, 59),

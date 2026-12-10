@@ -14,6 +14,8 @@ settings page shows each run's schedule, but the page cannot save yet, so nothin
   after its update.
 - **Plugin updates**: the plugins you choose, with Unraid's own plugin command; each new version waits the days you
   set. Set to all plugins, it updates language packs too. This plugin goes last; the Unraid OS is never updated.
+- **All or Selected**: each tab updates everything it can, and what is added later, or only what you switch on in
+  its list.
 - **Hooks**: your own scripts run before and after container updates. See [Hooks](docs/hooks.md).
 - **Report**: one Unraid notification per run, a summary such as "Docker: 2 updated, 1 needs attention". Its details
   give each container's result and reason, and the system log has every line.

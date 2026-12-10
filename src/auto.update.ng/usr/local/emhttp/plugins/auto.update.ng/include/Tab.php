@@ -1,9 +1,11 @@
 <?php
 // One tab of the settings page, loaded through Unraid's parse_file(): Markdown rows with PHP between them.
-// $aung is the tab's AutoUpdateNG\Page; the Docker tab has loaded Unraid's DockerClient.php ($dockercfg).
+// $aung is the tab's AutoUpdateNG\Page and $aungList its AutoUpdateNG\Choices; the Docker tab has loaded Unraid's DockerClient.php ($dockercfg).
 ?>
 <form markdown="1" class="aung" data-area="<?=$aung->area?>" onsubmit="return false">
 <?=$aung->problem()?>
+
+<?=$aung->schedule()?>
 
 <?=$aung->lastRun()?>
 
@@ -52,6 +54,21 @@ Script after the run:
 > Optional. Your own scripts can run before and after a run, and before and after one container's update. They are files on the flash drive and are not edited here: [Hooks shows how](https://github.com/chodeus/auto.update.ng/blob/main/docs/hooks.md).
 
 <?endif;?>
+
+Update:
+: <select name="mode" aria-label="Update"><?=$aung->options('mode')?></select>
+
+<?if ($aung->area === 'docker'):?>
+
+> All updates every container in the list that can be updated, and each one added later. Selected updates only the containers switched on.
+
+<?else:?>
+
+> All updates every plugin, each one added later, and the language packs. Selected updates only the plugins switched on. The Unraid OS is never updated here.
+
+<?endif;?>
+
+<?=$aungList->html()?>
 
 &nbsp;
 : <input type="button" value="Apply" class="lock" disabled><input type="button" value="Done" onclick="done()">

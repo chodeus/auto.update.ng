@@ -4,7 +4,8 @@ namespace AutoUpdateNG;
 /** One plugin update run: Unraid's own check, a wait per version, Unraid's own update, judged by the installed version. Language packs too under "all": only a pack's newest version waits. */
 final class PluginRun
 {
-    private const OURS = 'auto.update.ng.plg';
+    public const OURS = 'auto.update.ng.plg';
+    public const SEEN = State::DIR . '/plugins-seen.json';
     private const DAY = 86400;
     // A daily run starts some seconds off the one before, and one day a year has 23 hours
     private const SLACK = 7200;

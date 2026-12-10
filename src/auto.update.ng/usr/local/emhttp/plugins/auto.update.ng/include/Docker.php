@@ -36,6 +36,13 @@ final class Docker
         );
     }
 
+    /** Why Unraid's own update cannot be run for an entry of containers(), or null when it can */
+    public static function notUpdatable(array $c): ?string
+    {
+        if ($c['Manager'] !== 'dockerman') return "Unraid's Docker manager did not make it";
+        return $c['Template'] ? null : 'Unraid has no template for it';
+    }
+
     /** Docker's own inspect of a container, or null when Docker has none by that name or cannot be asked */
     public function inspect(string $name): ?array
     {

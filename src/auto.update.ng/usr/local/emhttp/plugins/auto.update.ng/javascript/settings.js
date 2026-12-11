@@ -1,4 +1,4 @@
-// The settings page's script. Both tabs are one page and one save: it loads after the last tab (AutoUpdateNGPlugins.page).
+// The settings page's script. Both tabs are one page and one save: it loads after the last tab (AutoUpdateNGDocker.page).
 (() => {
   const UNCONFIRMED = 'The save was not confirmed. Reload the page to see what is saved.';
   // The schedules that use each row, by the name of a control in the row
@@ -22,15 +22,10 @@
   }
   const all = () => JSON.stringify(Object.fromEntries(forms.map(form => [form.dataset.area, settings(form)])));
 
-  /** The rows of the tab's schedule, with their help */
+  /** The rows of the tab's schedule */
   function showRows(form) {
     const f = form.elements;
-    for (const [name, schedules] of Object.entries(ROWS)) {
-      const value = f[name].closest('dd');
-      for (const part of [value.previousElementSibling, value]) part.hidden = !schedules.includes(f.schedule.value);
-    }
-    // A row's help is the blockquote after the dl that row ends
-    for (const help of form.querySelectorAll('dl + blockquote')) help.hidden = help.previousElementSibling.lastElementChild.hidden;
+    for (const [name, schedules] of Object.entries(ROWS)) f[name].closest('.aung-row').hidden = !schedules.includes(f.schedule.value);
   }
 
   /** The switches by the rule of Choices::html(), and the count: none when the list could not be read */
@@ -67,7 +62,7 @@
     for (const form of forms) {
       form.elements.apply.disabled = !unsaved;
       const status = form.querySelector('.aung-status');
-      status.textContent = problem || (unsaved ? 'Unsaved changes' : '');
+      status.textContent = problem || (unsaved ? 'Unsaved changes' : 'No changes');
       status.classList.toggle('red-text', problem !== '');
     }
   }
@@ -102,6 +97,11 @@
       });
     }
     form.elements.apply.addEventListener('click', save);
+    // A label with help shows and hides it, as Unraid's own labels do
+    form.addEventListener('click', event => {
+      const label = event.target.closest('.aung-row > button');
+      if (label) $(label.parentElement.querySelector('blockquote')).toggle('slow');
+    });
     show(form);
   }
   state();

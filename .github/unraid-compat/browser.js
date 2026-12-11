@@ -12,16 +12,33 @@ JSDOM.fromURL(url, { runScripts: 'dangerously', resources: 'usable', virtualCons
   if (document.readyState !== 'complete') await new Promise(done => window.addEventListener('load', done));
   const [d, p] = ['docker', 'plugins'].map(area => document.querySelector(`form[data-area=${area}]`));
   const values = inputs => inputs.map(input => input.value).join('|');
+  const open = help => window.getComputedStyle(help).display !== 'none';
+  // Unraid opens and closes help over 0.6 seconds: at once here. The rule is Unraid's own: page_test.sh says why it is given here
+  window.$.fx.off = true;
+  document.head.insertAdjacentHTML('beforeend', '<style>.inline_help { display: none }</style>');
   const names = {
     window, d, p,
-    set: (form, name, value) => names.type(form.elements[name], value),
+    set: (form, name, value) => {
+      const control = form.elements[name];
+      // Several controls of one name are buttons to choose from: the user clicks the one with the value
+      if (control instanceof window.RadioNodeList) [...control].find(button => button.value === value).click();
+      else names.type(control, value);
+    },
     type: (input, value) => { input.value = value; for (const type of ['input', 'change']) input.dispatchEvent(new window.Event(type, { bubbles: true })); },
     find: (form, text) => names.type(form.querySelector('.aung-filter'), text),
     flip: (form, value) => [...form.querySelectorAll('[role=switch][name=selected]')].find(input => input.value === value).click(),
     press: form => form.elements.apply.click(),
-    // The labels of the rows a tab shows, then the first word of each help text it holds back
-    rows: form => [...form.querySelectorAll('dt')].filter(label => !label.hidden && label.textContent.trim()).map(label => label.textContent.replace(':', '')).join('|')
-      + [...form.querySelectorAll('blockquote[hidden]')].map(help => ' -' + help.textContent.trim().split(' ')[0]).join(''),
+    // The labels of the rows a tab shows
+    rows: form => [...form.querySelectorAll('.aung-row')].filter(row => !row.hidden).map(row => row.firstElementChild.textContent).join('|'),
+    // How many help texts the page shows, in rows it shows; the user clicks a row's label: the first sentence of the help the row then shows
+    helps: () => [...document.querySelectorAll('form.aung blockquote')].filter(help => open(help) && !help.closest('[hidden]')).length,
+    help: async (form, label) => {
+      const button = [...form.querySelectorAll('.aung-row > button')].find(button => button.textContent === label);
+      button.click();
+      await names.settled();
+      const text = button.parentElement.querySelector('blockquote');
+      return open(text) ? text.textContent.split('.')[0] : '';
+    },
     list: form => {
       const switches = [...form.querySelectorAll('[role=switch][name=selected]')];
       return [form.querySelector('.aung-count').textContent, 'on ' + values(switches.filter(input => input.checked)), 'locked ' + values(switches.filter(input => input.disabled))].join(' / ');
@@ -37,6 +54,7 @@ JSDOM.fromURL(url, { runScripts: 'dangerously', resources: 'usable', virtualCons
       return (form.elements.apply.disabled ? 'off' : 'on') + (status.textContent ? ` "${status.textContent}"` : '') + (status.classList.contains('red-text') ? '!' : '');
     }).join(' | '),
     reloads: () => reloads,
+    settled: () => new Promise(done => setTimeout(done, 100)),
     // Waits for the page to reload or to say something in red: the two ends of a save
     answered: async () => {
       for (let tries = 0; tries < 250 && !reloads && !document.querySelector('.aung-status.red-text'); tries++) await new Promise(done => setTimeout(done, 20));

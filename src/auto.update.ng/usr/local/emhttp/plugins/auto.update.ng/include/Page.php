@@ -6,6 +6,12 @@ final class Page
 {
     private const SCHEDULES = ['daily' => 'Every day', 'weekly' => 'Every week', 'monthly' => 'Every month', 'custom' => 'Custom (cron)', 'off' => 'Off'];
     private const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    // Line drawings on a 24 by 24 grid: the sheet gives them their stroke
+    private const ICONS = [
+        'clock' => '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+        'options' => '<path d="M4 6h8M16 6h4M4 12h2M10 12h10M4 18h10M18 18h2"/><circle cx="14" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="16" cy="18" r="2"/>',
+        'scripts' => '<path d="M4 17l6-5-6-5M12 19h8"/>',
+    ];
     /** This area's saved settings, or its defaults when the settings file cannot be read */
     public readonly array $settings;
     private ?string $unread = null;
@@ -28,6 +34,11 @@ final class Page
     public static function esc(string $text): string
     {
         return htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    }
+
+    public static function icon(string $name): string
+    {
+        return '<svg class="aung-icon" viewBox="0 0 24 24" aria-hidden="true">' . self::ICONS[$name] . '</svg>';
     }
 
     /** The never-both banner */
@@ -78,7 +89,6 @@ final class Page
         $choices = match ($key) {
             'schedule' => self::SCHEDULES,
             'weekday' => self::WEEKDAYS,
-            'mode' => ['all' => 'All', 'selected' => 'Selected'],
             'day' => self::numbers(1, Settings::LAST_DAY),
             'hour' => self::numbers(0, 23),
             'minute' => self::numbers(0, 59),

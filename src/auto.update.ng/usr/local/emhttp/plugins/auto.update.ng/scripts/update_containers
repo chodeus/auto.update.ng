@@ -5,7 +5,7 @@ namespace AutoUpdateNG;
 
 $docroot ??= ($_SERVER['DOCUMENT_ROOT'] ?: '/usr/local/emhttp');
 require_once "$docroot/plugins/dynamix.docker.manager/include/DockerClient.php";
-foreach (['Settings', 'Report', 'Lock', 'Entry', 'Hooks', 'Docker', 'TemplateNetwork', 'Network', 'DockerRun'] as $file) require_once dirname(__DIR__) . "/include/$file.php";
+foreach (['Settings', 'Report', 'Lock', 'State', 'Entry', 'Hooks', 'Docker', 'TemplateNetwork', 'Network', 'DockerRun'] as $file) require_once dirname(__DIR__) . "/include/$file.php";
 
 $report = new Report('Docker');
 exit(Entry::run(basename(__FILE__), $report, 'docker', 'a hook or Docker may be stuck', function (array $settings) use ($report): void {

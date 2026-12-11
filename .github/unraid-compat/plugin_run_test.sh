@@ -55,6 +55,7 @@ release local 2026.01.01; sed -i 's/ pluginURL="[^"]*"//' $web/local.plg; $unrai
 pack 2026.01.01; php -r '$z = new ZipArchive(); $z->open($argv[1], ZipArchive::CREATE); $z->addFromString("helptext.txt", "text"); $z->close();' $web/lang-xx_XX.zip
 $lang install $web/lang-xx_XX.xml > /dev/null 2>&1 || fail "Unraid's installer refused the language pack"
 run; expect 'a fresh install checks nothing' "$status $out $(find /tmp/plugins -type f | wc -l)" '0 No plugin is selected: nothing was checked 0'; notified 'a fresh install'
+expect 'a fresh install leaves its run for the page' "$(kept plugins)" '{"counts":{"updated":0,"not updated":0,"needs attention":0,"could not check":0},"lines":[],"ended":"No plugin is selected: nothing was checked"}'
 
 # A new version waits the days the user set, counted from the run that first saw it. A plugin that is not selected is left alone
 release app 2026.02.01; release other 2026.02.01; pack 2026.02.01; S='{"selected": ["app.plg", "local.plg", "removed.plg", "lang-xx_XX.xml"], "delay": 3}'
@@ -68,6 +69,7 @@ expect 'the record is written only when it changes' "$(stat -c %i $seen)" "$file
 # A daily run can start a little early, and a day can have 23 hours
 aged 1; run "$S"; says 'after the wait' 'app.plg: updated: from 2026.01.01 to 2026.02.01'; notified 'after the wait' normal 'Plugins: 1 updated'
 expect 'after the wait' "$status $(at app) $(at other) $(cat $seen)" '0 2026.02.01 2026.01.01 []'
+expect 'the run left for the page' "$(kept plugins)" '{"counts":{"updated":1,"not updated":0,"needs attention":0,"could not check":0},"lines":["app.plg: updated: from 2026.01.01 to 2026.02.01"],"ended":"Plugins: 1 updated"}'
 
 # A version that is no date waits the same days
 have numbered 1.3.3; release numbered 1.3.4; S='{"selected": ["numbered.plg"], "delay": 3}'
@@ -161,7 +163,8 @@ expect 'files that are gone' "$(at app) $([ -e /tmp/ran-four ] || echo 'its inst
 aged 66; run "$S"; notified 'six days of waiting' warning 'Plugins: 1 not updated'
 advice='Shorten the wait in the Auto Update NG settings, or update it on the Plugins page'
 says 'six days of waiting' "app.plg: not updated: its updates have waited 6 days: version 2026.06.05 did not pass Unraid's download test: five.txz $fault. $advice"
-run "$S"; notified 'the warning comes once'
+mkdir $flash/last-run-plugins.json.tmp; run "$S"; rmdir $flash/last-run-plugins.json.tmp; notified 'the warning comes once'
+says 'a last run that cannot be kept' "$flash/last-run-plugins.json could not be written: the settings page does not show this run"
 aged 5; run "$S"; says 'the next version that has waited' 'app.plg: updated: from 2026.06.03 to 2026.06.06'; notified 'the next version that has waited' normal 'Plugins: 1 updated'
 
 # A version its author took back during its wait is not installed
@@ -228,12 +231,16 @@ release other 2026.08.01; checkfails "$lang" '{"mode": "all", "delay": 0}'; chec
 
 # A second start while a run is going ends at once
 release other 2026.09.01 '' 'touch /tmp/installing; while [ ! -e /tmp/go ]; do sleep 0.1; done'
-$plugin/scripts/update_plugins > /tmp/first-run 2>&1 & first=$!
+was=$(kept plugins); $plugin/scripts/update_plugins > /tmp/first-run 2>&1 & first=$!
 for _ in $(seq 100); do [ -e /tmp/installing ] && break; sleep 0.1; done; [ -e /tmp/installing ] || fail 'the first run did not reach its install'
 out=$($plugin/scripts/update_plugins 2>&1); expect 'a second start' "$out" 'Plugins: another run is still going: this one ends'
+expect 'a second start leaves the last run as it was' "$(kept plugins)" "$was"
 touch -d '2 hours ago' /var/run/auto.update.ng/update_plugins.pid
 run '{"selected": ["other.plg"], "delay": 0}'; notified 'a start while a run has gone on for two hours' warning 'Plugins: 1 could not check'
 says 'a start while a run has gone on for two hours' "Plugins: could not check: an earlier run started 120 minutes ago and is still going: an Unraid script it ran may be stuck"
+expect 'a stuck report leaves the last run as it was' "$(kept plugins)" "$was"
+run '{"delay": -1}'; notified 'a stuck run and settings that cannot be read' warning 'Plugins: 1 could not check'
+expect 'a stuck run and settings that cannot be read leave the last run as it was' "$status $(kept plugins)" "1 $was"
 touch /tmp/go; wait "$first"; grep -qx 'other.plg: updated: from 2026.07.03 to 2026.09.01' /tmp/first-run || fail "the first run: $(cat /tmp/first-run)"
 notified 'the first run' normal 'Plugins: 1 updated'
 

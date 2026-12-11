@@ -57,6 +57,12 @@ notified() {
 	expect "$1" "$(cat /tmp/notifications/unread/*.notify 2>/dev/null | grep -E '^(importance|subject)=' | sort | tr -d '"' | tr '\n' ' ')" "${2:+importance=$2 subject=$3 }"
 	rm -f /tmp/notifications/*/*.notify
 }
+# kept <docker|plugins>: what that area's last run left for the settings page; its time is checked here and left out
+kept() {
+	php -n -r '$r = json_decode((string)file_get_contents($argv[1]), true);
+		echo abs(time() - ($r["time"] ?? 0)) < 900 ? "" : "NO TIME OF THIS RUN ", json_encode(array_diff_key($r, ["time" => 0]), JSON_UNESCAPED_SLASHES);' \
+		"/boot/config/plugins/auto.update.ng/last-run-$1.json"
+}
 remote() { php "$here/fake/docker.php" remote "$@" || fail "remote $*"; }
 engine() { curl -s --unix-socket /var/run/docker.sock -X "$1" "http://docker$2"; } # engine <method> <path>
 # answer <key> <method> <path>: one value of Docker's JSON answer, or nothing

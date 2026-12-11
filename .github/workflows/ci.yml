@@ -132,7 +132,9 @@ jobs:
           repository: unraid/webgui
           ref: ${{ matrix.unraid }}
           path: .webgui
-          sparse-checkout: emhttp
+          sparse-checkout: |
+            emhttp
+            sbin
 
       - name: Checkout main, the build an upgrade starts from
         if: env.RUNS == 'true'
@@ -179,6 +181,12 @@ jobs:
         env:
           UNRAID_VERSION: ${{ matrix.unraid }}
         run: docker run --rm --network none -v "$PWD:/repo" -w /repo aung-unraid bash .github/unraid-compat/plugin_run_test.sh .webgui "$UNRAID_VERSION"
+
+      - name: The plugin's settings behind Unraid's own token check, and its schedules through Unraid's update_cron
+        if: ${{ (success() || failure()) && env.RUNS == 'true' }}
+        env:
+          UNRAID_VERSION: ${{ matrix.unraid }}
+        run: docker run --rm --network none -v "$PWD:/repo" -w /repo aung-unraid bash .github/unraid-compat/settings_test.sh .webgui "$UNRAID_VERSION"
 
   # One check for branch protection: the version rows rename themselves as Renovate moves them
   unraid-compat:

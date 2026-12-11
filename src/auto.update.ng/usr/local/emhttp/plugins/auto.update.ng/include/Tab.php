@@ -7,8 +7,7 @@ use AutoUpdateNG\Page;
 <?=$aung->paused()?>
 <?=$aung->imported()?>
 <?=$aung->problem()?>
-<?=$aung->schedule()?>
-<?=$aung->lastRun()?>
+<?=$aung->summary($aungList)?>
 <div class="aung-columns">
 <section>
 <h3><?=Page::icon('clock')?>Schedule</h3>

@@ -4,11 +4,40 @@ namespace AutoUpdateNG;
 /** The containers or plugins a tab of the settings page lists, each with its switch. Every name and note is escaped here. */
 final class Choices
 {
-    // For each list: what its filter looks in, and what it calls one row
-    private const FILTER = ['Containers' => ['name or image', 'container'], 'Plugins' => ['name', 'plugin']];
+    // For each list: its icon, what its filter looks in, and what it calls one row
+    private const WORDS = ['Containers' => ['box', 'name or image', 'container'], 'Plugins' => ['plug', 'name', 'plugin']];
+    // A container's state as Unraid's Docker page draws it (DockerContainers.php)
+    private const STATES = [
+        'started' => '<i class="fa fa-play started green-text" aria-hidden="true"></i> ',
+        'paused' => '<i class="fa fa-pause paused orange-text" aria-hidden="true"></i> ',
+        'stopped' => '<i class="fa fa-square stopped red-text" aria-hidden="true"></i> ',
+    ];
+    /** How many rows a run can update, how many it updates as saved, and how many this server has */
+    private int $can = 0;
+    private int $on = 0;
+    private int $here = 0;
 
     /** @param ?list<array{name: string, state: string, detail: string, can: bool, notes: list<string>}> $rows null with $problem: there is no list */
-    private function __construct(private string $title, private array $settings, private ?array $rows, private string $problem = '') {}
+    private function __construct(private string $title, private array $settings, private ?array $rows, private string $problem = '')
+    {
+        if ($rows === null) return;
+        $all = $settings['mode'] === 'all';
+        foreach ($rows as $row) {
+            $this->here++;
+            $this->can += (int)$row['can'];
+            $this->on += (int)($row['can'] && ($all || in_array($row['name'], $settings['selected'], true)));
+        }
+        // A selected name the server does not have gets a row too
+        foreach (array_diff($settings['selected'], array_column($rows, 'name')) as $name) {
+            $this->rows[] = ['name' => $name, 'state' => 'missing', 'detail' => '', 'can' => false, 'notes' => ['Not on this server now: your choice is kept']];
+        }
+    }
+
+    /** "N of M": how many of this server's containers or plugins a run updates. Null when there is no list */
+    public function count(): ?string
+    {
+        return $this->rows === null ? null : "$this->on of $this->here";
+    }
 
     /** Docker's containers by name (natural, no case), as getDockerContainers() returns them, with what the Docker run does not update */
     public static function containers(Docker $docker, array $settings): self
@@ -27,7 +56,7 @@ final class Choices
             foreach (['before', 'after'] as $kind) {
                 if (is_file(Hooks::DIR . "/$kind/$name")) $notes[] = "Own script $kind its update";
             }
-            $state = $c['Paused'] ? 'Paused' : ($c['Running'] ? 'Running' : 'Stopped');
+            $state = $c['Running'] ? ($c['Paused'] ? 'paused' : 'started') : 'stopped';
             $rows[] = ['name' => $name, 'state' => $state, 'detail' => (string)$c['Image'], 'can' => $why === null, 'notes' => $notes];
         }
         return new self('Containers', $settings, $rows);
@@ -51,44 +80,41 @@ final class Choices
         return new self('Plugins', $settings, $rows);
     }
 
-    /** The list under its title and count, or why there is no list. A selected name the server does not have gets a row too */
+    /** The list under its title and count, or why there is no list */
     public function html(): string
     {
-        $title = "<div class=\"aung-choices\"><p><strong>$this->title</strong> ";
+        [$icon, $in, $one] = self::WORDS[$this->title];
+        $title = '<section class="aung-choices"><h3><span>' . Page::icon($icon) . "$this->title</span>";
         if ($this->rows === null) {
             // With no list to switch, a save sends each saved name back as it is
             $kept = '';
             foreach ($this->settings['selected'] as $name) $kept .= '<input type="hidden" name="selected" value="' . Page::esc($name) . '">';
-            return "$title<span class=\"orange-text\">$this->problem</span></p>$kept</div>";
+            return "$title</h3> <p class=\"aung-problem\">$this->problem</p>$kept</section>";
         }
         $all = $this->settings['mode'] === 'all';
-        $rows = $this->rows;
-        foreach (array_diff($this->settings['selected'], array_column($rows, 'name')) as $name) {
-            $rows[] = ['name' => $name, 'state' => 'Missing', 'detail' => '', 'can' => false, 'notes' => ['Not on this server now: your choice is kept']];
-        }
-        $can = $on = 0;
-        $items = '';
-        foreach ($rows as $row) {
-            $chosen = in_array($row['name'], $this->settings['selected'], true);
-            $can += (int)$row['can'];
-            $on += (int)($row['can'] && $chosen);
-            $name = Page::esc($row['name']);
-            // A row that cannot be updated keeps a live switch only while it is selected: to take it out
-            $switch = ($all ? $row['can'] : $chosen) ? ' checked' : '';
-            if ($all || !($row['can'] || $chosen)) $switch .= ' disabled';
-            if ($chosen) $switch .= ' data-chosen';
-            $items .= '<li' . ($row['can'] ? '' : ' class="aung-not"') . "><label><input type=\"checkbox\" role=\"switch\" name=\"selected\" value=\"$name\"$switch> $name</label>";
-            foreach (['state', 'detail'] as $part) {
-                if ($row[$part] !== '') $items .= " <span class=\"aung-$part\">" . Page::esc($row[$part]) . '</span>';
-            }
-            foreach ($row['notes'] as $note) $items .= ' <span class="aung-note">' . Page::esc($note) . '.</span>';
-            $items .= '</li>';
-        }
-        [$every, $of] = ["All $can that can be updated", " of $can selected"];
-        [$in, $one] = self::FILTER[$this->title];
+        $items = implode('', array_map(fn(array $row): string => $this->row($row, $all), $this->rows));
+        [$every, $of] = ["All $this->can that can be updated", " of $this->here selected"];
         // settings.js keeps the count in step from the two texts. The class lock keeps Unraid's own script off the filter
-        $title .= "<span class=\"aung-count\" data-all=\"$every\" data-of=\"$of\">" . ($all ? $every : $on . $of) . '</span>';
-        if ($rows) $title .= " <input type=\"text\" class=\"aung-filter lock\" placeholder=\"Filter by $in\" aria-label=\"Filter by $in\">";
-        return "$title</p><ul>$items</ul><div class=\"aung-none\" hidden>No $one matches that filter.</div></div>";
+        $title .= " <span class=\"aung-count\" role=\"status\" data-all=\"$every\" data-of=\"$of\">" . ($all ? $every : $this->on . $of) . '</span></h3>';
+        if ($this->rows) $title .= '<div class="aung-find">' . Page::icon('search') . "<input type=\"text\" class=\"aung-filter lock\" placeholder=\"Filter by $in\" aria-label=\"Filter by $in\"></div>";
+        return "$title<ul>$items</ul><p class=\"aung-none\" hidden>No $one matches that filter.</p></section>";
+    }
+
+    /** One row: its switch and initial, then its name, state, detail and notes */
+    private function row(array $row, bool $all): string
+    {
+        $chosen = in_array($row['name'], $this->settings['selected'], true);
+        $name = Page::esc($row['name']);
+        // A row that cannot be updated keeps a live switch only while it is selected: to take it out
+        $switch = ($all ? $row['can'] : $chosen) ? ' checked' : '';
+        if ($all || !($row['can'] || $chosen)) $switch .= ' disabled';
+        if ($chosen) $switch .= ' data-chosen';
+        $out = '<li' . ($row['can'] ? '' : ' class="aung-not"') . "><label><input type=\"checkbox\" role=\"switch\" name=\"selected\" value=\"$name\" aria-label=\"Update $name\"$switch>"
+            . '<span class="aung-initial" aria-hidden="true">' . Page::esc(mb_substr($row['name'], 0, 1)) . "</span></label> <div><div><strong>$name</strong>";
+        if ($row['state'] !== '') $out .= ' <span class="aung-state">' . (self::STATES[$row['state']] ?? '') . "{$row['state']}</span>";
+        $out .= '</div>';
+        if ($row['detail'] !== '') $out .= ' <span class="aung-detail">' . Page::esc($row['detail']) . '</span>';
+        foreach ($row['notes'] as $note) $out .= ' <span class="aung-note">' . Page::esc($note) . '.</span>';
+        return "$out</div></li>";
     }
 }

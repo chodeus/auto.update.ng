@@ -46,7 +46,7 @@
     if (!filter) return;
     const rows = [...form.querySelectorAll('.aung-choices li')];
     for (const row of rows) {
-      const text = row.querySelector('label').textContent + ' ' + (row.querySelector('.aung-detail')?.textContent ?? '');
+      const text = row.querySelector('strong').textContent + ' ' + (row.querySelector('.aung-detail')?.textContent ?? '');
       row.hidden = !text.toLowerCase().includes(filter.value.trim().toLowerCase());
     }
     form.querySelector('.aung-none').hidden = rows.some(row => !row.hidden);

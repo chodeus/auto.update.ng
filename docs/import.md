@@ -5,10 +5,12 @@ update nothing, and its settings page says so.
 
 1. Install Auto Update NG.
 2. Open its settings page (Settings, User Utilities, Auto Update NG). The first visit copies what
-   `ca.update.applications` saved on the flash drive.
-3. Remove `ca.update.applications` on Unraid's Plugins page. Auto Update NG never removes it and never changes its files.
+   `ca.update.applications` saved on the flash drive, and says what it copied.
+3. Once the page says the settings were copied, remove `ca.update.applications` on Unraid's Plugins page. Auto Update
+   NG never removes it and never changes its files.
 
-Open the page before you remove the other plugin, in case its removal deletes what it saved.
+Keep this order: removing the other plugin may delete what it saved. If the page says the copy could not be saved, leave
+the other plugin installed and open the page again later.
 
 ## What is copied
 

@@ -1,7 +1,6 @@
 <?php
-// One tab of the settings page, loaded through Unraid's parse_file(): Markdown rows with PHP between them.
+// One tab of the settings page, loaded through Unraid's parse_file(): Markdown rows with PHP between them. From 7.2 a row's value is a column: put several things in ONE span.
 // $aung is the tab's AutoUpdateNG\Page and $aungList its AutoUpdateNG\Choices; the Docker tab has loaded Unraid's DockerClient.php ($dockercfg).
-// From Unraid 7.2 a row's value is a column: more than one thing in it goes in ONE span with Unraid's own classes.
 ?>
 <form markdown="1" class="aung" data-area="<?=$aung->area?>" onsubmit="return false">
 <?=$aung->problem()?>

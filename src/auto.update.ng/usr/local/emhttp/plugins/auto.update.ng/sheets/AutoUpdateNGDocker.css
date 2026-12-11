@@ -81,6 +81,17 @@
 .aung-choices .aung-not > label,
 .aung-choices .aung-not > .aung-state,
 .aung-choices .aung-not > .aung-detail { color: color-mix(in srgb, currentColor 55%, transparent); }
+/* Forced colours paint every background the same: the switch draws itself in system colours */
+@media (forced-colors: active) {
+  .aung input[role=switch],
+  .aung input[role=switch]::before { forced-color-adjust: none; }
+  .aung input[role=switch] { background: Canvas; box-shadow: inset 0 0 0 1px CanvasText; }
+  .aung input[role=switch]::before { background: CanvasText; }
+  .aung input[role=switch]:checked { background: Highlight; box-shadow: none; }
+  .aung input[role=switch]:checked::before { background: HighlightText; }
+  .aung input[role=switch]:disabled { opacity: 1; box-shadow: inset 0 0 0 1px GrayText; }
+  .aung input[role=switch]:disabled::before { background: GrayText; }
+}
 @media (prefers-reduced-motion: reduce) {
   .aung input[role=switch],
   .aung input[role=switch]::before { transition: none; }

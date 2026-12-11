@@ -1,8 +1,6 @@
 <?php
-// The registry of registry.test for the harness's real Docker. `serve <folder>` answers 127.0.0.1:443 with what `hold`
-// put in the folder; `hold <folder> <repository> <tag> <label>` makes the tag name a new image: the one under
-// <folder>/base (as `docker save` writes it) with that label, running `sleep infinity`. A file <folder>/<repository>/refused
-// holding "<GET|HEAD|ANY> <status> <CODE> <message>" makes the registry refuse that request for the repository's manifests.
+// registry.test for the harness: `serve <folder>` answers 127.0.0.1:443; `hold <folder> <repository> <tag> <label>` makes the tag a new image of <folder>/base.
+// A file <folder>/<repository>/refused holding "<GET|HEAD|ANY> <status> <CODE> <message>" refuses that request for the repository's manifests.
 const MANIFEST = 'application/vnd.oci.image.manifest.v1+json';
 
 function registry_hold(string $root, string $name, string $tag, string $label): void {

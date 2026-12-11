@@ -100,5 +100,5 @@ hooked() { mkdir -p "$hooks/$1"; echo "curl -sf --unix-socket /var/run/docker.so
 # The end of every scenario: the fakes knew every request, and no file of this repository or of the plugin raised a PHP message
 clean() {
 	! grep UNKNOWN $fakes || fail 'a fake met a request it does not know'
-	! grep -F -e "$here" -e /plugins/auto.update.ng/ /var/log/phplog || fail 'PHP reported on a file of this repository'
+	! grep -F -e "$here" -e "${here%/.github/unraid-compat}/tests/" -e /plugins/auto.update.ng/ /var/log/phplog || fail 'PHP reported on a file of this repository'
 }

@@ -16,7 +16,7 @@ gone() {
 	expect "$1" "$(answer message GET "/images/$2/json")" "No such image: $2"
 }
 # webgui PR #2824: Unraid's own update script rebuilds what shares the network of the container it updated, and the plugin leaves that to it
-unraid_rebuilds=$(grep -c 'function rebuildNetworkDependents' $dockerman/include/Helpers.php)
+unraid_rebuilds=$(grep -q 'function rebuildNetworkDependents' $dockerman/include/Helpers.php && echo 1 || echo 0)
 
 image $T/web:latest web1; image $T/db:latest db1
 managed first $T/web:latest; start first; managed second $T/web:latest; start second
@@ -85,6 +85,7 @@ expect 'the sharers' "$(inspect app State Status) $(inspect app HostConfig Netwo
 if [ "$unraid_rebuilds" = 0 ]; then
 	hooked before vpn 'app/stop?t=1'; hooked after vpn app/start; remote $T/vpn:latest vpn2a
 	run '{"selected": ["vpn"]}'; notified "a sharer its owner's hooks stop and start" normal 'Docker: 1 updated'
+	expect "a sharer its owner's hooks stop and start" "$(inspect app HostConfig NetworkMode) $(inspect app State Status)" "container:$(inspect vpn Id) running"
 	hooked before vpn 'vpn/stop?t=1'; hooked after vpn vpn/start; remote $T/vpn:latest vpn2b
 	run '{"selected": ["vpn"]}'
 	expect 'the sharer of an owner its hooks stop and start' "$(inspect app HostConfig NetworkMode) $(inspect app State Status)" "container:$(inspect vpn Id) running"

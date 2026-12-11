@@ -13,7 +13,7 @@ for _ in $(seq 50); do curl -s -o /dev/null https://registry.test/v2/ && break; 
 curl -s -o /dev/null https://registry.test/v2/ || fail "the registry did not start: $(cat /var/log/registry.log)"
 # remote <tag> <label>: the registry holds a new image for the tag, and Docker's own tag stays where it is
 remote() { local name=${1#registry.test/}; php "$harness/registry.php" hold "$fake" "${name%:*}" "${name##*:}" "$2" || fail "remote $*"; }
-# refuse <tag> [<GET|HEAD|ANY> <status> <CODE> <message>]: the registry refuses that request for the tag's manifest, or answers it again
-refuse() { local name=${1#registry.test/}; echo "${*:2}" > "$fake/${name%:*}/refused"; }
+# refuse <tag> [<GET|HEAD|ANY> <status> <CODE> <message>]: the registry refuses that request for the manifests of the tag's repository (every tag), or answers it again
+refuse() { local name=${1#registry.test/}; echo "${*:2}" > "$fake/${name%:*}/refused" || fail "refuse $*"; }
 # down: the registry stops answering. A process of its name stays, for Unraid's update check
 down() { kill "$registry"; wait "$registry" 2>/dev/null; docker-registry -r 'sleep(3600);' & }

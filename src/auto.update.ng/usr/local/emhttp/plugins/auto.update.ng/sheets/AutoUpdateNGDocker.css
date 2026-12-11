@@ -1,4 +1,4 @@
-/* Both tabs of the settings page: Unraid links a sheet by page name, and the Docker tab is in every view of the page. */
+/* Every tab of the settings page: Unraid links a sheet by page name, and the Docker tab is in every view of the page. */
 /* Colours are the theme's own where Unraid names them (from 7.1), else greys over the theme's background. Sizes in rem follow Unraid's font size setting. */
 .aung {
   --aung-panel: var(--title-header-background-color, rgba(128, 128, 128, .14));
@@ -390,6 +390,19 @@
 }
 .aung-detail,
 .aung-note { overflow-wrap: anywhere; }
+/* The Log tab: each area's lines in a box that scrolls, long lines wrapped */
+.aung-log p { margin: 10px; }
+.aung-log pre {
+  max-height: 60vh;
+  overflow: auto;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--aung-line);
+  border-radius: 4px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.aung-log pre:empty { display: none; }
 /* Forced colours paint every background the same: the switch draws itself in system colours */
 @media (forced-colors: active) {
   .aung input[role=switch],

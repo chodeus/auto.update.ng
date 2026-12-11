@@ -6,10 +6,15 @@ final class Report
 {
     public const OUTCOMES = ['updated', 'not updated', 'needs attention', 'could not check'];
     private const NOTIFY = '/usr/local/emhttp/webGui/scripts/notify';
+    /** The most lines of a run that its record keeps for the Log tab: the last ones */
+    public const LOG_LINES = 1000;
     /** @var array<string, list<string>> outcome => its lines */
     private array $lines = [];
     private int $started;
-    private string $last = '';
+    /** @var list<string> every line the run logged */
+    private array $logged = [];
+    /** Where each line also goes while the run holds its lock, or null */
+    private ?string $live = null;
 
     public function __construct(public readonly string $area)
     {
@@ -22,9 +27,23 @@ final class Report
     public function log(string $line): void
     {
         $line = trim((string)preg_replace('/\s+/', ' ', $line));
-        $this->last = $line;
+        $this->logged[] = $line;
         echo "$line\n";
         \my_logger($line, 'auto.update.ng');
+        if ($this->live !== null) @file_put_contents($this->live, "$line\n", FILE_APPEND);
+    }
+
+    /** The file the run of $group ('docker' or 'plugins') writes its lines to as it goes, for the Log tab: in RAM */
+    public static function live(string $group): string
+    {
+        return Lock::DIR . "/$group.log";
+    }
+
+    /** Empties $file, then writes each line there too. Only a run that holds its lock calls it: a second start leaves the file alone */
+    public function tee(string $file): void
+    {
+        if (@file_put_contents($file, '') !== false) $this->live = $file;
+        else $this->log("$file could not be written: the Log tab shows this run once it ends");
     }
 
     /** Records one of OUTCOMES for a container or plugin, and logs it */
@@ -41,12 +60,13 @@ final class Report
         return new State(State::DIR . "/last-run-$group.json");
     }
 
-    /** Leaves the run for the settings page: when it started, each outcome's count, the outcome lines and its last log line */
+    /** Leaves the run for the settings page: when it started, each outcome's count, the outcome lines, its last log line and its log */
     public function keep(State $file): void
     {
         $counts = [];
         foreach (self::OUTCOMES as $outcome) $counts[$outcome] = count($this->lines[$outcome] ?? []);
-        $run = ['time' => $this->started, 'counts' => $counts, 'lines' => array_merge(...array_values($this->lines)), 'ended' => $this->last];
+        $run = ['time' => $this->started, 'counts' => $counts, 'lines' => array_merge(...array_values($this->lines)),
+            'ended' => (string)end($this->logged), 'log' => array_slice($this->logged, -self::LOG_LINES)];
         if (!$file->save($run)) $this->log("$file->file could not be written: the settings page does not show this run");
     }
 

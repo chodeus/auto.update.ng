@@ -20,6 +20,7 @@ Inspired by Squid's CA Auto Update Applications. Written from scratch: it shares
 - **Hooks**: your own scripts run before and after container updates. See [Hooks](docs/hooks.md).
 - **Report**: one Unraid notification per run, a summary such as "Docker: 2 updated, 1 needs attention". Its details
   give each container's result and reason, and the system log has every line.
+- **Log tab**: for plugins and for Docker, a run's lines while it goes, else the last run's log (its last 1,000 lines).
 - **Never both**: while CA Auto Update Applications (`ca.update.applications`) is installed, this plugin is paused:
   its runs update nothing, and its settings page says so. Remove that plugin on Unraid's Plugins page to switch over.
 - **Import**: the first time you open the settings page, it copies what CA Auto Update Applications saved:

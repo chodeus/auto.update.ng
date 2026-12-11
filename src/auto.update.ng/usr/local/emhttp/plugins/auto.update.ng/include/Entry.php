@@ -29,6 +29,7 @@ final class Entry
                 $report->send($notify);
                 return 0;
             }
+            $report->tee(Report::live($group));
             $settings = Settings::load()[$group];
             $notify = $settings['notify'];
             $run($settings);

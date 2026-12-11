@@ -127,7 +127,7 @@ for t in '30:30 seconds' '1:1 second' ':not set'; do
 done
 expect 'the scripts' "$(row "$d" 'Script before the run')|$(row "$d" 'Script after the run')" "No script|$flash/hooks/after-all"
 
-# Docker's containers in Unraid's order: what the run cannot update says why, and a selected name Docker lacks has a row. What a label or the settings file names is shown as text
+# Docker's containers by name: what the run cannot update says why, and a selected name Docker lacks has a row. What a label or the settings file names is shown as text
 T=registry.test/app; image $T/web:latest web1; managed first $T/web:latest; start first; engine POST /containers/first/pause >/dev/null
 managed second $T/web:latest; managed rider $T/web:latest container:first; managed lost $T/web:latest; rm $templates/my-lost.xml
 docker run -d --name=api -l net.unraid.docker.managed=composeman -l 'com.docker.compose.project=<b>stack</b>' $T/web:latest >/dev/null && docker create --name=plain $T/web:latest >/dev/null || fail 'no container of another tool'
@@ -137,18 +137,18 @@ saved '{"selected": ["second", "api", "<i>gone</i>"]}' '{"selected": ["app.plg",
 expect 'the containers' "$(listed "$d")" "Containers 1 of 3 selected|api Running $T/web:latest $not (Compose project <b>stack</b>).|first Paused $T/web:latest|lost Stopped $T/web:latest Not updated here: Unraid has no template for it.|plain Stopped $T/web:latest $not.|rider Stopped $T/web:latest Uses the network of first.|second Stopped $T/web:latest Own script before its update. Own script after its update.|<i>gone</i> Missing Not on this server now: your choice is kept."
 expect 'the selected containers are on' "$(switches "$d" checked) $(switches "$d" data-chosen)" 'api|second|<i>gone</i> api|second|<i>gone</i>'
 expect 'a switch is off for what cannot be updated and is not selected' "$(switches "$d" disabled) $(shown "$d//li[@class='aung-not']//input/@value")" 'lost|plain api|lost|plain|<i>gone</i>'
-# Every plugin Unraid lists, the OS and the language packs left out; one with no address to check; each newer version a run saw; a selected plugin that is not installed
-mkdir -p /var/log/plugins && for n in app.plg auto.update.ng.plg 'a<b>c.plg' local.plg unRAIDServer.plg lang-xx_XX.xml; do ln -s "/boot/config/plugins/$n" "/var/log/plugins/$n" || fail 'no plugin'; done
+# Every plugin Unraid lists, by name (natural, no case), the OS and the language packs left out; one with no address to check; each newer version a run saw; a selected plugin that is not installed
+mkdir -p /var/log/plugins && for n in app.plg auto.update.ng.plg 'a<b>c.plg' local9.plg Local10.plg unRAIDServer.plg lang-xx_XX.xml; do ln -s "/boot/config/plugins/$n" "/var/log/plugins/$n" || fail 'no plugin'; done
 for n in app.plg auto.update.ng.plg 'a<b>c.plg' unRAIDServer.plg; do echo '<?xml version="1.0"?><PLUGIN name="x" version="1" pluginURL="http://example.test/x.plg"/>' > "/boot/config/plugins/$n"; done
-echo '<?xml version="1.0"?><PLUGIN name="local" version="1"/>' > /boot/config/plugins/local.plg
+for n in local9.plg Local10.plg; do echo '<?xml version="1.0"?><PLUGIN name="local" version="1"/>' > /boot/config/plugins/$n; done
 echo '{"app.plg": {"waiting": [{"version": "2026.02.02", "seen": 1796778000}, {"version": "2026.02.05", "seen": 1796864400}], "since": 1796778000, "warned": false}, "a<b>c.plg": {"waiting": [{"version": 7, "seen": 1796778000}]}}' > $flash/plugins-seen.json; page
-expect 'the plugins' "$(listed "$p")" 'Plugins 1 of 3 selected|a<b>c.plg|app.plg A run saw version 2026.02.02 on 9 December 2026 and did not install it. A run saw version 2026.02.05 on 10 December 2026 and did not install it.|auto.update.ng.plg Goes last when it is updated.|local.plg Not updated here: its .plg names no address to check for updates.|old.plg Missing Not on this server now: your choice is kept.'
-expect 'the selected plugins are on' "$(switches "$p" checked) $(switches "$p" disabled)" 'app.plg|old.plg local.plg'
+expect 'the plugins' "$(listed "$p")" 'Plugins 1 of 3 selected|a<b>c.plg|app.plg A run saw version 2026.02.02 on 9 December 2026 and did not install it. A run saw version 2026.02.05 on 10 December 2026 and did not install it.|auto.update.ng.plg Goes last when it is updated.|local9.plg Not updated here: its .plg names no address to check for updates.|Local10.plg Not updated here: its .plg names no address to check for updates.|old.plg Missing Not on this server now: your choice is kept.'
+expect 'the selected plugins are on' "$(switches "$p" checked) $(switches "$p" disabled)" 'app.plg|old.plg local9.plg|Local10.plg'
 # Under All every switch is locked: on for what can be updated, with the saved choice kept. The owner of a network is gone
 engine DELETE '/containers/first?force=1' >/dev/null; saved '{"mode": "all", "selected": ["second", "api", "<i>gone</i>"]}' '{"mode": "all", "selected": ["app.plg", "old.plg"]}'
 expect 'all containers' "$(shown "$d//div[@class='aung-choices']/p | $d//li[contains(., 'rider')]")" "Containers All 2 that can be updated|rider Stopped $T/web:latest Uses the network of a container that is gone."
 expect 'all containers: the switches' "$(switches "$d" checked) $(switches "$d" disabled) $(switches "$d" data-chosen)" 'rider|second api|lost|plain|rider|second|<i>gone</i> api|second|<i>gone</i>'
-expect 'all plugins' "$(shown "$p//div[@class='aung-choices']/p") $(switches "$p" checked) $(switches "$p" disabled)" 'Plugins All 3 that can be updated a<b>c.plg|app.plg|auto.update.ng.plg a<b>c.plg|app.plg|auto.update.ng.plg|local.plg|old.plg'
+expect 'all plugins' "$(shown "$p//div[@class='aung-choices']/p") $(switches "$p" checked) $(switches "$p" disabled)" 'Plugins All 3 that can be updated a<b>c.plg|app.plg|auto.update.ng.plg a<b>c.plg|app.plg|auto.update.ng.plg|local9.plg|Local10.plg|old.plg'
 # Unraid's own test says Docker is stopped; then a Docker that does not answer
 dockerd=$(cat /var/run/dockerd.pid); rm /var/run/dockerd.pid; page
 expect 'Docker is stopped' "$(listed "$d")" 'Containers Docker is not running, so the container list cannot be read. Runs do nothing until Docker is back.'

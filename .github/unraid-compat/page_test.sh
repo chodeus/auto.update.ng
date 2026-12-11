@@ -1,7 +1,6 @@
 #!/bin/bash
-# The settings page through Unraid's own template.php on one Unraid version: what each tab shows for the saved settings,
-# the last run, Unraid's Docker settings, and the containers and plugins of this server; then the page in a browser (jsdom)
-# with Unraid's scripts and its own, up to a save. Usage: page_test.sh <webgui-tree> <unraid-version>
+# The settings page through Unraid's template.php on one Unraid version: each tab for the saved settings, last run, Docker
+# settings, containers and plugins, then in a browser (jsdom) up to a save. Usage: page_test.sh <webgui-tree> <unraid-version>
 # shellcheck disable=SC2015,SC2016  # each chain ends in fail, which exits; the single-quoted code is PHP's to expand
 set -u
 # shellcheck source=.github/unraid-compat/docker_lib.sh
@@ -80,6 +79,8 @@ for theme in black white azure gray; do
 done
 expect 'a fresh install: no schedule, no run, and no alert' "$(shown "$d/p | $p/p")" 'Saved schedule: off.|Last run: none yet.|Saved schedule: off.|Last run: none yet.'
 for f in "$d" "$p"; do expect "Apply is off and Done is there: $f" "$(shown "count($f//button[.='Apply'][@disabled]) + count($f//input[@value='Done'])")" 2; done
+# jsdom keeps no history: a browser's Back and Firefox's reload refill a form's controls unless autocomplete is off (Chrome, seen)
+expect 'no browser puts unsaved values back' "$(shown "count(//form[@class='aung'][@autocomplete='off'])")" 2
 expect "Docker's own rows" "$(row "$d" 'Stop timeout')|$(row "$d" 'Script before the run')|$(row "$d" 'Script after the run')" "10 seconds (Unraid's Docker setting)|No script|No script"
 expect "the plugins tab has none of Docker's rows" "$(shown "count($p//dt[.='Stop timeout:' or .='Script before the run:' or .='Script after the run:'])")" 0
 expect 'no empty label' "$(shown "count(//form//dt[.=''])")" 0

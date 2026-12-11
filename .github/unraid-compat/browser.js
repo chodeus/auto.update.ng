@@ -14,7 +14,6 @@ JSDOM.fromURL(url, { runScripts: 'dangerously', resources: 'usable', virtualCons
   const values = inputs => inputs.map(input => input.value).join('|');
   const names = {
     window, d, p,
-    // The user picks or types a value in the control of that name, types in the filter, or clicks a switch or Apply
     set: (form, name, value) => names.type(form.elements[name], value),
     type: (input, value) => { input.value = value; for (const type of ['input', 'change']) input.dispatchEvent(new window.Event(type, { bubbles: true })); },
     find: (form, text) => names.type(form.querySelector('.aung-filter'), text),
@@ -23,7 +22,6 @@ JSDOM.fromURL(url, { runScripts: 'dangerously', resources: 'usable', virtualCons
     // The labels of the rows a tab shows, then the first word of each help text it holds back
     rows: form => [...form.querySelectorAll('dt')].filter(label => !label.hidden && label.textContent.trim()).map(label => label.textContent.replace(':', '')).join('|')
       + [...form.querySelectorAll('blockquote[hidden]')].map(help => ' -' + help.textContent.trim().split(' ')[0]).join(''),
-    // A tab's list: its count, the switches that are on and the ones that are locked
     list: form => {
       const switches = [...form.querySelectorAll('[role=switch][name=selected]')];
       return [form.querySelector('.aung-count').textContent, 'on ' + values(switches.filter(input => input.checked)), 'locked ' + values(switches.filter(input => input.disabled))].join(' / ');

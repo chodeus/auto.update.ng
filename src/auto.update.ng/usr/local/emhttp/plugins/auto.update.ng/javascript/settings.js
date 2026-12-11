@@ -50,7 +50,8 @@
     form.querySelector('.aung-none').hidden = rows.some(row => !row.hidden);
   }
 
-  // What the page held as it loaded; nothing when it shows the defaults for a file it could not use (Page::problem()), so Apply is on at once
+  // What the page held as it loaded; nothing when it shows the defaults for a file it could not use (Page::problem()), so Apply is on at once.
+  // Read from the live controls: the form's autocomplete=off (Tab.php) keeps a browser from refilling unsaved values on Back or reload
   const loaded = document.querySelector('form.aung [role=alert]') ? null : all();
   /** Apply is on in both tabs while the page differs from what it loaded; problem is what a failed save answered */
   function state(problem = '') {

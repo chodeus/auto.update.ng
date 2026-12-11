@@ -1,6 +1,5 @@
-# The PHP an Unraid version ships, plus xz (packages), wget (the installer's downloader), procps (Unraid's update check
-# counts processes with pgrep), unzip and PHP's zip extension (Unraid unpacks a language pack with unzip up to 7.1,
-# with ZipArchive after), and Node with jsdom (the settings page's script runs in a browser's DOM)
+# The PHP an Unraid version ships, plus what the tests call: xz, wget (the installer), procps (pgrep), unzip and PHP's
+# zip (language packs: unzip to Unraid 7.1, ZipArchive after), and Node with jsdom (the page's script in a browser's DOM)
 ARG PHP
 FROM php:${PHP}-cli
 # Unraid's /bin/sh is bash

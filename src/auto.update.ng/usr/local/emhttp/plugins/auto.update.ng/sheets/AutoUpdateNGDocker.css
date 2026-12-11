@@ -234,7 +234,8 @@
   text-wrap: balance;
 }
 .aung-lead h2 strong,
-.aung-not .aung-note { color: var(--aung-accent); }
+.aung-not .aung-note,
+.aung-choices > .aung-problem { color: var(--aung-accent); }
 .aung-summary p {
   margin: 0;
   color: var(--aung-muted);

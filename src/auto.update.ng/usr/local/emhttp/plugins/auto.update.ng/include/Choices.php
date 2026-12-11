@@ -29,7 +29,7 @@ final class Choices
         }
         // A selected name the server does not have gets a row too
         foreach (array_diff($settings['selected'], array_column($rows, 'name')) as $name) {
-            $this->rows[] = ['name' => $name, 'state' => 'missing', 'detail' => 'Not on this server now: your choice is kept.', 'can' => false, 'notes' => []];
+            $this->rows[] = ['name' => $name, 'state' => 'missing', 'detail' => '', 'can' => false, 'notes' => ['Not on this server now: your choice is kept']];
         }
     }
 
@@ -89,7 +89,7 @@ final class Choices
             // With no list to switch, a save sends each saved name back as it is
             $kept = '';
             foreach ($this->settings['selected'] as $name) $kept .= '<input type="hidden" name="selected" value="' . Page::esc($name) . '">';
-            return "$title</h3> <p>$this->problem</p>$kept</section>";
+            return "$title</h3> <p class=\"aung-problem\">$this->problem</p>$kept</section>";
         }
         $all = $this->settings['mode'] === 'all';
         $items = '';

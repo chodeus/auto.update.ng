@@ -147,6 +147,8 @@ saved '{"selected": ["second", "api", "<i>gone</i>"]}' '{"selected": ["app.plg",
 expect 'the containers' "$(listed "$d")" "Containers 1 of 6 selected|api started $T/web:latest $not (Compose project <b>stack</b>).|first paused $T/web:latest|lost stopped $T/web:latest Not updated here: Unraid has no template for it.|plain stopped $T/web:latest $not.|rider stopped $T/web:latest Uses the network of first.|second stopped $T/web:latest Own script before its update. Own script after its update.|<i>gone</i> missing Not on this server now: your choice is kept."
 expect 'the selected containers are on' "$(switches "$d" checked) $(switches "$d" data-chosen)" 'api|second|<i>gone</i> api|second|<i>gone</i>'
 expect 'a switch is off for what cannot be updated and is not selected' "$(switches "$d" disabled) $(shown "$d//li[@class='aung-not']//input/@value")" 'lost|plain api|lost|plain|<i>gone</i>'
+expect "a state has the icon Unraid's Docker page draws, and missing none" "$(shown "$d//span[@class='aung-state']/i/@class")" \
+	'fa fa-play started green-text|fa fa-pause paused orange-text|fa fa-square stopped red-text|fa fa-square stopped red-text|fa fa-square stopped red-text|fa fa-square stopped red-text'
 expect 'each switch says what it updates, beside its initial' "$(shown "$d//li//input/@aria-label | $d//li//span[@class='aung-initial']")" 'Update api|a|Update first|f|Update lost|l|Update plain|p|Update rider|r|Update second|s|Update <i>gone</i>|<'
 # Every plugin Unraid lists, by name (natural, no case), the OS and the language packs left out; one with no address to check; each newer version a run saw; a selected plugin that is not installed
 mkdir -p /var/log/plugins && for n in app.plg auto.update.ng.plg 'a<b>c.plg' local9.plg Local10.plg unRAIDServer.plg lang-xx_XX.xml; do ln -s "/boot/config/plugins/$n" "/var/log/plugins/$n" || fail 'no plugin'; done
@@ -178,8 +180,8 @@ expect "Unraid's own sheets close help" "$(for css in ${sheets//|/ }; do curl -s
 was="1 of 5 selected / on api|second|<i>gone</i> / locked lost|plain"
 expect 'All, then Selected again' "$(browse 'const out = [list(d)]; set(d, "mode", "all"); out.push(list(d)); set(d, "mode", "selected"); return out.concat(list(d)).join(" // ")')" "$was // All 2 that can be updated / on rider|second / locked $all // $was"
 expect 'the switches and the count' "$(browse 'for (const name of ["rider", "api", "api", "lost"]) flip(d, name); return list(d)')" '2 of 5 selected / on rider|second|<i>gone</i> / locked api|lost|plain'
-expect 'the filter looks in names and images, in any case' "$(browse 'const out = []; for (const text of ["SEC", "registry", "stopped", ""]) { find(d, text); out.push(shown(d)); } find(p, "zz"); return out.concat(shown(p)).join(" / ")')" \
-	"second / api|lost|plain|rider|second /  (No container matches that filter.) / $all /  (No plugin matches that filter.)"
+expect 'the filter looks in names and images, in any case' "$(browse 'const out = []; for (const text of ["SEC", "registry", "stopped", "kept", ""]) { find(d, text); out.push(shown(d)); } find(p, "zz"); return out.concat(shown(p)).join(" / ")')" \
+	"second / api|lost|plain|rider|second /  (No container matches that filter.) /  (No container matches that filter.) / $all /  (No plugin matches that filter.)"
 # Apply in one tab saves both, no control changes while the save waits, and the page loads again
 expect 'a save of both tabs' "$(browse 'set(d, "schedule", "weekly"); set(d, "weekday", "3"); set(d, "hour", "4"); set(d, "minute", "5"); d.elements.notify.click(); flip(d, "rider"); flip(d, "<i>gone</i>");
 	set(p, "schedule", "custom"); set(p, "cron", "  5   4 * * 0 "); set(p, "delay", "5"); set(p, "mode", "all"); press(p);

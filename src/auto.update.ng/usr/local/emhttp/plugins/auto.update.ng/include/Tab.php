@@ -29,7 +29,7 @@ Cron line:
 <?if ($aung->area === 'plugins'):?>
 
 Wait before installing:
-: <input type="number" name="delay" class="narrow" min="0" max="365" aria-label="Days to wait before installing" value="<?=$aung->value('delay')?>"> days
+: <input type="number" name="delay" class="narrow" min="0" max="<?=AutoUpdateNG\Settings::MAX_DELAY?>" aria-label="Days to wait before installing" value="<?=$aung->value('delay')?>"> days
 
 > An update is installed once Auto Update NG has seen it for this many days. 0 installs it on the next run.
 

@@ -1,6 +1,7 @@
 #!/bin/bash
 # The settings page through Unraid's own template.php on one Unraid version: what each tab shows for the saved settings,
 # the last run and Unraid's Docker settings. Usage: page_test.sh <webgui-tree> <unraid-version>
+# shellcheck disable=SC2015,SC2016  # each chain ends in fail, which exits; the single-quoted code is PHP's to expand
 set -u
 # shellcheck source=.github/unraid-compat/docker_lib.sh
 . "$(dirname "$0")/docker_lib.sh" "$1" "$2"
@@ -69,6 +70,7 @@ expect 'Apply is off and Done is there, in both tabs' "$(shown "count(//form//in
 expect "Docker's own rows" "$(row "$d" 'Stop timeout')|$(row "$d" 'Script before the run')|$(row "$d" 'Script after the run')" "10 seconds (Unraid's Docker setting)|No script|No script"
 expect "the plugins tab has none of Docker's rows" "$(shown "count($p//dt[.='Stop timeout:' or .='Script before the run:' or .='Script after the run:'])")" 0
 expect 'no empty label' "$(shown "count(//form//dt[.=''])")" 0
+expect 'the wait takes what a save takes' "$(shown "$p//input[@name='delay']/@min | $p//input[@name='delay']/@max")" '0|365'
 
 # What is saved is what each tab shows
 cat > $file <<'JSON'

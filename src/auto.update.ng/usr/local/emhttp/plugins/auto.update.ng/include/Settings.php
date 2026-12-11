@@ -16,6 +16,8 @@ final class Settings
     private const CRON = [[0, 59], [0, 23], [1, 31], [1, 12], [0, 6]];
     // The last day of the month a schedule takes: every month has it
     public const LAST_DAY = 28;
+    // The longest wait in days: a bigger one overflowed
+    public const MAX_DELAY = 365;
 
     /** @throws \RuntimeException with a line for the log */
     public static function load(string $file = self::FILE): array
@@ -75,7 +77,7 @@ final class Settings
             'mode' => $value === 'all' || $value === 'selected',
             'selected' => is_array($value) && array_is_list($value) && $value === array_filter($value, 'is_string'),
             'notify' => is_bool($value),
-            'delay' => is_int($value) && $value >= 0 && $value <= 365,
+            'delay' => is_int($value) && $value >= 0 && $value <= self::MAX_DELAY,
         };
     }
 

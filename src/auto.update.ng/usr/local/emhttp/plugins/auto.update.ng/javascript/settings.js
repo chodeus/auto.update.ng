@@ -22,25 +22,32 @@
   }
   const all = () => JSON.stringify(Object.fromEntries(forms.map(form => [form.dataset.area, settings(form)])));
 
-  /** A tab follows its controls: the rows of its schedule, its switches and count, and its filter */
-  function show(form) {
-    const f = form.elements, every = f.mode.value === 'all';
+  /** The rows of the tab's schedule, with their help */
+  function showRows(form) {
+    const f = form.elements;
     for (const [name, schedules] of Object.entries(ROWS)) {
-      const value = f[name].closest('dd'), row = [value.previousElementSibling, value];
-      // The help of a row is the blockquote after the dl it ends
-      const help = value.parentElement.nextElementSibling;
-      if (!value.nextElementSibling && help?.matches('blockquote')) row.push(help);
-      for (const part of row) part.hidden = !schedules.includes(f.schedule.value);
+      const value = f[name].closest('dd');
+      for (const part of [value.previousElementSibling, value]) part.hidden = !schedules.includes(f.schedule.value);
     }
-    // The rule of Choices::html()
+    // A row's help is the blockquote after the dl that row ends
+    for (const help of form.querySelectorAll('dl + blockquote')) help.hidden = help.previousElementSibling.lastElementChild.hidden;
+  }
+
+  /** The switches by the rule of Choices::html(), and the count: none when the list could not be read */
+  function showSwitches(form) {
+    const every = form.elements.mode.value === 'all';
     for (const sw of switches(form)) {
       const chosen = sw.hasAttribute('data-chosen');
       sw.checked = every ? can(sw) : chosen;
       sw.disabled = every || !(can(sw) || chosen);
     }
-    // No count when the list could not be read, and no filter for a list with no row
-    const count = form.querySelector('.aung-count'), filter = form.querySelector('.aung-filter');
+    const count = form.querySelector('.aung-count');
     if (count) count.textContent = every ? count.dataset.all : switches(form).filter(sw => sw.checked && can(sw)).length + count.dataset.of;
+  }
+
+  /** The rows the filter leaves: no filter for a list with no row */
+  function showFilter(form) {
+    const filter = form.querySelector('.aung-filter');
     if (!filter) return;
     const rows = [...form.querySelectorAll('.aung-choices li')];
     for (const row of rows) {
@@ -49,10 +56,11 @@
     }
     form.querySelector('.aung-none').hidden = rows.some(row => !row.hidden);
   }
+  const show = form => { showRows(form); showSwitches(form); showFilter(form); };
 
-  // What the page held as it loaded; nothing when it shows the defaults for a file it could not use (Page::problem()), so Apply is on at once.
+  // What the page held as it loaded, or null while what the file holds is not known: the defaults shown (Page::problem()), a save unconfirmed.
   // Read from the live controls: the form's autocomplete=off (Tab.php) keeps a browser from refilling unsaved values on Back or reload
-  const loaded = document.querySelector('form.aung [role=alert]') ? null : all();
+  let loaded = document.querySelector('form.aung [data-defaults]') ? null : all();
   /** Apply is on in both tabs while the page differs from what it loaded; problem is what a failed save answered */
   function state(problem = '') {
     const unsaved = all() !== loaded;
@@ -66,10 +74,15 @@
 
   function save() {
     for (const form of forms) form.elements.apply.disabled = true;
-    // Unraid's page adds its token to every post. Only an answer that says saved is a save: see Save.php
+    // Unraid's page adds its token to every post. Only an answer that says saved reloads the page: see Save.php
     $.post('/plugins/auto.update.ng/include/Save.php', {settings: all()}, null, 'json')
-      .done(answer => answer?.saved === true ? location.reload() : state(answer?.error || UNCONFIRMED))
-      .fail(() => state(UNCONFIRMED));
+      .done(answer => answer?.saved === true ? location.reload() : failed(answer))
+      .fail(() => failed(null));
+  }
+  /** A refusal left the file as it was; a file written without its schedule (settings answered), or no answer, leaves it unknown */
+  function failed(answer) {
+    if (!answer?.error || answer.settings) loaded = null;
+    state(answer?.error || UNCONFIRMED);
   }
 
   for (const form of forms) {

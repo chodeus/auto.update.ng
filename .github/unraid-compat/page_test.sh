@@ -177,8 +177,16 @@ page; expect 'a save of both tabs: the page after it, and cron' "$(shown "$d/p[1
 no='has a value that is not allowed"!'; lost='"The save was not confirmed. Reload the page to see what is saved."!'
 expect 'a cron line the server refuses, then no number of days' "$(browse 'set(d, "schedule", "custom"); set(d, "cron", "61 * * * *"); press(d); await answered(); const out = [apply()];
 	set(d, "schedule", "weekly"); set(p, "delay", ""); press(p); await answered(); return out.concat(apply(), reloads()).join(" / ")')" "on \"docker.cron $no | on \"docker.cron $no / on \"plugins.delay $no | on \"plugins.delay $no / 0"
-expect 'a token Unraid turns away' "$(browse 'window.csrf_token = "stale"; set(d, "hour", "6"); press(d); await answered(); return apply() + " / " + reloads()')" "on $lost | on $lost / 0"
+expect 'a token Unraid turns away, then the edit taken back' "$(browse 'window.csrf_token = "stale"; set(d, "hour", "6"); press(d); await answered(); const out = [apply()];
+	set(d, "hour", "4"); return out.concat(apply(), reloads()).join(" / ")')" "on $lost | on $lost / on \"Unsaved changes\" | on \"Unsaved changes\" / 0"
 expect 'nothing of the three was saved' "$(held | grep -c '"hour":4,.*"delay":5')" 1
+# A save that wrote the file but not the schedule is told, and Apply stays on with the edit taken back: the file holds it
+printf '#!/bin/bash\ncat > /dev/null; exit 1\n' > /usr/bin/crontab
+half="\"The settings are saved, but the schedule could not be set: Unraid's update_cron ended with an error: \"!"
+expect 'a save the schedule did not follow, then the edit taken back' "$(browse 'set(d, "schedule", "daily"); press(d); await answered(); const out = [apply()];
+	set(d, "schedule", "weekly"); return out.concat(apply(), reloads()).join(" / ")')" "on $half | on $half / on \"Unsaved changes\" | on \"Unsaved changes\" / 0"
+expect 'a save the schedule did not follow: the file holds the edit' "$(held | grep -o '"docker":{"schedule":"[a-z]*"')" '"docker":{"schedule":"daily"'
+cron "$1"
 # Settings that cannot be used: Apply is on as the page loads, and saves the defaults the page shows
 echo '{"docker": {"hour": 24}}' > $file
 expect 'settings that cannot be used: Apply is on' "$(browse 'const out = [apply()]; press(d); await answered(); return out.concat(reloads()).join(" / ")')" 'on "Unsaved changes" | on "Unsaved changes" / 1'

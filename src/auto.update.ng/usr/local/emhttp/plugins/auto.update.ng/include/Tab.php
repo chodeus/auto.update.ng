@@ -1,8 +1,6 @@
 <?php
-// One tab of the settings page, required by its .page file. $aung is the tab's AutoUpdateNG\Page and $aungList its AutoUpdateNG\Choices;
-// the Docker tab has loaded Unraid's DockerClient.php ($dockercfg).
-// A row is a label and ONE value. A label with help is a button, its help Unraid's own inline help: the Help button shows it too.
-// Apply is a button element: once the page is ready, Unraid's own script switches off every input whose value is Apply.
+// One tab, required by its .page file: $aung is its AutoUpdateNG\Page, $aungList its Choices, $dockercfg from Unraid's DockerClient.php (Docker tab).
+// A row is a label and ONE value; a label with help is a button. Apply is a button: Unraid switches off every input valued Apply.
 use AutoUpdateNG\Page;
 ?>
 <form class="aung" data-area="<?=$aung->area?>" autocomplete="off" onsubmit="return false">

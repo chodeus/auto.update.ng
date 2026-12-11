@@ -254,6 +254,7 @@
   .aung input[role=switch]:checked::before { background: HighlightText; }
   .aung input[role=switch]:disabled { opacity: 1; border-color: GrayText; }
   .aung input[role=switch]:disabled::before { background: GrayText; }
+  .aung-mode input:checked + span { forced-color-adjust: none; border-color: Highlight; background: Highlight; color: HighlightText; }
 }
 @media (prefers-reduced-motion: reduce) {
   .aung input[role=switch],

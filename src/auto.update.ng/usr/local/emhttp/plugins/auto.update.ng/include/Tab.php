@@ -64,7 +64,7 @@ Update:
 
 <?else:?>
 
-> All updates every plugin, each one added later, and the language packs. Selected updates only the plugins switched on. The Unraid OS is never updated here.
+> All updates every plugin in the list that can be updated, each one added later, and the language packs. Selected updates only the plugins switched on. The Unraid OS is never updated here.
 
 <?endif;?>
 

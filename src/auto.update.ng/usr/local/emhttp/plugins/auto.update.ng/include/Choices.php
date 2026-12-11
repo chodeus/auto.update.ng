@@ -30,16 +30,18 @@ final class Choices
         return new self('Containers', $settings, $rows);
     }
 
-    /** The installed plugins, with each newer version a run saw and did not install */
+    /** The installed plugins, with what the plugin run does not update and each newer version a run saw and did not install */
     public static function plugins(Plugins $plugins, State $seen, array $settings): self
     {
         $rows = [];
-        foreach (array_keys($plugins->installed(false)) as $name) {
-            $notes = $name === PluginRun::OURS ? ['Updates itself last'] : [];
+        foreach ($plugins->installed(false) as $name => $file) {
+            $can = $plugins->checkable($file);
+            $notes = $can ? [] : ['Not updated here: ' . Plugins::NO_ADDRESS];
+            if ($name === PluginRun::OURS) $notes[] = 'Goes last when it is updated';
             foreach (PluginRun::waiting($seen->data[$name] ?? null) as $v) {
                 $notes[] = "A run saw version {$v['version']} on " . date('j F Y', $v['seen']) . ' and did not install it';
             }
-            $rows[] = ['name' => $name, 'state' => '', 'detail' => '', 'can' => true, 'notes' => $notes];
+            $rows[] = ['name' => $name, 'state' => '', 'detail' => '', 'can' => $can, 'notes' => $notes];
         }
         return new self('Plugins', $settings, $rows);
     }

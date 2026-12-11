@@ -55,6 +55,9 @@ final class Plugins
         return $this->attribute(self::words($file)[1], $file);
     }
 
+    /** Why a plugin checkable() says no to is not updated: the run's log and the settings page say it */
+    public const NO_ADDRESS = 'its .plg names no address to check for updates';
+
     /** Whether Unraid's check asks anyone about it */
     public function checkable(string $file): bool
     {

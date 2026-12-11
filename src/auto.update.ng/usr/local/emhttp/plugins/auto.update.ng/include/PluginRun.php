@@ -80,7 +80,7 @@ final class PluginRun
         foreach ($installed as $name => $file) {
             if ($this->plugins->checkable($file)) $out[$name] = $file;
             // Under "all" this is every such plugin, every run: say it only for one the user chose
-            elseif (!$this->all) $this->report->log("$name: skipped, its .plg names no address to check for updates");
+            elseif (!$this->all) $this->report->log("$name: skipped, " . Plugins::NO_ADDRESS);
         }
         // Our own update replaces the files of this run: it goes last
         uksort($out, fn(string $a, string $b) => ($a === self::OURS) <=> ($b === self::OURS));

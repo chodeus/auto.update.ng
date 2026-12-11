@@ -81,6 +81,16 @@ else
 fi
 expect 'the sharers' "$(inspect app State Status) $(inspect app HostConfig NetworkMode) $(inspect idle State Status) $(inspect idle HostConfig NetworkMode)" "running $on $stopped $on"
 
+# Where the plugin does the rebuilds: the owner's hooks stop and start a sharer, which is rebuilt before the after hook. They stop and start the owner: after that hook
+if [ "$unraid_rebuilds" = 0 ]; then
+	hooked before vpn 'app/stop?t=1'; hooked after vpn app/start; remote $T/vpn:latest vpn2a
+	run '{"selected": ["vpn"]}'; notified "a sharer its owner's hooks stop and start" normal 'Docker: 1 updated'
+	hooked before vpn 'vpn/stop?t=1'; hooked after vpn vpn/start; remote $T/vpn:latest vpn2b
+	run '{"selected": ["vpn"]}'
+	expect 'the sharer of an owner its hooks stop and start' "$(inspect app HostConfig NetworkMode) $(inspect app State Status)" "container:$(inspect vpn Id) running"
+	notified 'an owner its hooks stop and start' normal 'Docker: 1 updated'; rm -r $hooks
+fi
+
 # Owner and sharer both have an update: the owner goes first, and its sharer is updated, not rebuilt. A chain is followed.
 # Where the plugin does the rebuilds, a sharer whose tag has moved on is left as it is, and so is a paused one
 managed tail $T/db:latest container:app; start tail; remote $T/vpn:latest vpn3; remote $T/web:latest web7; was=$(inspect idle Id)

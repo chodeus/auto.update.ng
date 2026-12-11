@@ -93,7 +93,7 @@ final class PluginRun
     private function decide(string $name, string $from, string $to, ?string $new, int $now): ?array
     {
         $record = $this->record($name, $from, $to, $new, $now);
-        // A version Unraid's check refused keeps its wait, and is never installed
+        // A version Unraid's check refuses keeps its wait, and is not installed while the check refuses it
         $usable = $new === null ? array_filter($record['waiting'], fn($v) => $v['version'] !== $to) : $record['waiting'];
         if (!$usable) return $record['waiting'] ? $record : null;
         $wait = $this->settings['delay'] * self::DAY;

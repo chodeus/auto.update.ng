@@ -211,7 +211,7 @@ if grep -q '\.invalid' $docroot/plugins/dynamix.plugin.manager/pre-hooks/pre_plu
 	grep -q "^val.plg: could not check: Unraid's check refused version 2026.02.01: ." <<< "$out" || fail "a version that fails validation: $out"
 	notified 'a version that fails validation' warning 'Plugins: 1 could not check'
 	release val 2026.02.01; run "$V"; says 'the wait was kept' 'val.plg: waiting: version 2026.02.01 has waited 1 day of 3 days'
-	# A newest version that Unraid's check refuses holds no older one: that one installs once it has waited. The refused one keeps its wait but never installs
+	# A newest version that Unraid's check refuses holds no older one: that one installs once it has waited. The refused one keeps its wait, and installs once the check takes it
 	release val 2026.02.02; run "$V"; aged 24; broken val 2026.02.02; run "$V"
 	says 'an older version, the newest refused' 'val.plg: waiting: version 2026.02.01 has waited 2 days of 3 days'
 	grep -q "^val.plg: could not check: Unraid's check refused version 2026.02.02: ." <<< "$out" || fail "the newest refused: $out"

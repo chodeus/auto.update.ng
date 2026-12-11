@@ -235,7 +235,8 @@
 }
 .aung-lead h2 strong,
 .aung-not .aung-note,
-.aung-choices > .aung-problem { color: var(--aung-accent); }
+.aung-choices > .aung-problem,
+.aung-last .orange-text { color: var(--aung-accent); }
 .aung-summary p {
   margin: 0;
   color: var(--aung-muted);
@@ -284,6 +285,9 @@
 }
 .aung-run .aung-alert,
 .aung-counts .aung-alert strong { color: var(--aung-alert); }
+.aung-run li,
+.aung-run p,
+.aung-last span { overflow-wrap: anywhere; }
 .aung-run ul {
   display: flex;
   flex-direction: column;

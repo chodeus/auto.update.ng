@@ -266,6 +266,8 @@ rm -r $old $flash/hooks/after/api $flash/hooks/before-all
 saved '{"schedule": "daily", "selected": ["second", "api"]}' '{}'
 dockerd=$(cat /var/run/dockerd.pid); rm /var/run/dockerd.pid; page
 expect 'Docker is stopped' "$(listed "$d")|$(shown "$d$lead/h2")" 'Containers|Docker is not running, so the container list cannot be read. Runs do nothing until Docker is back.|Updates the selected containers every day at 01:00.'
+saved '{"schedule": "daily", "mode": "all"}' '{}'; expect 'Docker is stopped, under All' "$(shown "$d$lead/h2")" 'Updates all containers every day at 01:00.'
+saved '{"schedule": "daily", "selected": ["second", "api"]}' '{}'
 expect 'Docker is stopped: a save' "$(browse 'd.elements.notify.click(); press(d); await answered(); return reloads()') $(held | grep -o '"selected":\["second","api"\],"notify":false')" '1 "selected":["second","api"],"notify":false'
 kill "$dockerd"; wait "$dockerd" 2>/dev/null; echo $$ > /var/run/dockerd.pid; page; rm /var/run/dockerd.pid
 expect 'Docker does not answer' "$(listed "$d")" "Containers|Docker's container list could not be read."

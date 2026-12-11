@@ -4,8 +4,8 @@ An Unraid plugin that will update Docker containers and plugins on a schedule.
 
 Inspired by Squid's CA Auto Update Applications. Written from scratch: it shares no code with it.
 
-**Status:** in development. There is no release yet. The Docker and plugin update runs are built and tested, but
-nothing starts them yet: the settings page and schedules come next.
+**Status:** in development. There is no release yet. The Docker and plugin update runs are built and tested, and the
+settings page shows each run's schedule, but the page cannot save yet, so nothing starts the runs.
 
 ## Features
 
@@ -32,7 +32,7 @@ nothing starts them yet: the settings page and schedules come next.
 
 ## Coming next
 
-- Settings page and schedules
+- Saving the settings page, so its schedules start the runs
 - Import of your CA Auto Update Applications settings and scripts
 
 ## Requirements

@@ -1,0 +1,12 @@
+Menu="AutoUpdateNG:1"
+Title="Docker"
+Tag="icon-docker"
+Markdown="false"
+---
+<?PHP
+// Unraid's Docker client sets globals as it loads: it loads here, at the page's own level, never inside a function
+require_once "$docroot/plugins/dynamix.docker.manager/include/DockerClient.php";
+foreach (['State', 'Settings', 'Report', 'Lock', 'Hooks', 'Page'] as $aungFile) require_once "$docroot/plugins/auto.update.ng/include/$aungFile.php";
+$aung = new AutoUpdateNG\Page('docker');
+eval('?>' . parse_file("$docroot/plugins/auto.update.ng/include/Tab.php"));
+?>

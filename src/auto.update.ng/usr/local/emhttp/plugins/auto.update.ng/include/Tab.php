@@ -1,0 +1,58 @@
+<?php
+// One tab of the settings page, loaded through Unraid's parse_file(): Markdown rows with PHP between them.
+// $aung is the tab's AutoUpdateNG\Page; the Docker tab has loaded Unraid's DockerClient.php ($dockercfg).
+?>
+<form markdown="1" class="aung" data-area="<?=$aung->area?>" onsubmit="return false">
+<?=$aung->problem()?>
+
+<?=$aung->lastRun()?>
+
+Run:
+: <select name="schedule" aria-label="Run"><?=$aung->options('schedule')?></select>
+
+Day:
+: <select name="weekday" aria-label="Day"><?=$aung->options('weekday')?></select>
+
+Day of month:
+: <select name="day" class="narrow" aria-label="Day of month"><?=$aung->options('day')?></select>
+
+> Day 1 to 28: every month has them. For day 29, 30 or 31, use a custom cron line.
+
+Time:
+: <select name="hour" class="narrow" aria-label="Hour"><?=$aung->options('hour')?></select> : <select name="minute" class="narrow" aria-label="Minute"><?=$aung->options('minute')?></select>
+
+Cron line:
+: <input type="text" name="cron" aria-label="Cron line" value="<?=$aung->value('cron')?>">
+
+> Five fields with one space between them: minute, hour, day of month, month, day of week (0 is Sunday). Numbers only, with `* , - /`. [Examples](https://github.com/chodeus/auto.update.ng/blob/main/docs/schedules.md).
+
+<?if ($aung->area === 'plugins'):?>
+
+Wait before installing:
+: <input type="number" name="delay" class="narrow" min="0" max="<?=AutoUpdateNG\Settings::MAX_DELAY?>" aria-label="Days to wait before installing" value="<?=$aung->value('delay')?>"> days
+
+> An update is installed once Auto Update NG has seen it for this many days. 0 installs it on the next run.
+
+<?endif;?>
+
+Notifications:
+: <input type="checkbox" name="notify" role="switch" aria-label="Notifications"<?=$aung->settings['notify'] ? ' checked' : ''?>>
+
+<?if ($aung->area === 'docker'):?>
+
+Stop timeout:
+: <?=AutoUpdateNG\Page::stopTimeout($dockercfg)?> (<a href="/Settings/DockerSettings">Unraid's Docker setting</a>)
+
+Script before the run:
+: <?=$aung->hook('before-all')?>
+
+Script after the run:
+: <?=$aung->hook('after-all')?>
+
+> Optional. Your own scripts can run before and after a run, and before and after one container's update. They are files on the flash drive and are not edited here: [Hooks shows how](https://github.com/chodeus/auto.update.ng/blob/main/docs/hooks.md).
+
+<?endif;?>
+
+&nbsp;
+: <input type="button" value="Apply" class="lock" disabled><input type="button" value="Done" onclick="done()">
+</form>

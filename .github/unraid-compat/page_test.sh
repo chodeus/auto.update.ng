@@ -66,7 +66,7 @@ for theme in black white azure gray; do
 	expect "$theme: the plugins' defaults" "$(chosen "$p")" 'off|0|1|0|30||3|notify'
 done
 expect 'a fresh install: no run, and no alert' "$(shown "$d/p | $p/p")" 'Last run: none yet.|Last run: none yet.'
-expect 'Apply is off and Done is there, in both tabs' "$(shown "count(//form//input[@value='Apply'][@disabled][@class='lock']) + count(//form//input[@value='Done'])")" 4
+for f in "$d" "$p"; do expect "Apply is off and Done is there: $f" "$(shown "count($f//input[@value='Apply'][@disabled][@class='lock']) + count($f//input[@value='Done'])")" 2; done
 expect "Docker's own rows" "$(row "$d" 'Stop timeout')|$(row "$d" 'Script before the run')|$(row "$d" 'Script after the run')" "10 seconds (Unraid's Docker setting)|No script|No script"
 expect "the plugins tab has none of Docker's rows" "$(shown "count($p//dt[.='Stop timeout:' or .='Script before the run:' or .='Script after the run:'])")" 0
 expect 'no empty label' "$(shown "count(//form//dt[.=''])")" 0
@@ -96,6 +96,10 @@ echo '{"time": "yesterday"}' > $flash/last-run-plugins.json; page
 expect 'the last Docker run' "$(shown "$d/p | $d/ul/li")" 'Last run: Wednesday 9 December 2026, 01:00. 2 updated, 0 not updated, 1 needs attention, 0 could not check.|web: updated|db: updated|<b>x</b> & "y": needs attention: it is gone|Its log ended with: Docker: 2 updated, 1 needs attention <i>'
 expect 'what needs attention stands out' "$(shown "$d/p/span[@class='red-text']")" '1 needs attention'
 expect 'a record that cannot be read' "$(shown "$p/p")" "Last run: $flash/last-run-plugins.json could not be read."
+for bad in 'not json' '"counts": 1, "lines": [], "ended": ""' '"counts": {}, "lines": "x", "ended": ""' '"counts": {}, "lines": [], "ended": 5'; do
+	[ "$bad" = 'not json' ] && echo "$bad" > $flash/last-run-plugins.json || echo "{\"time\": 1796778000, $bad}" > $flash/last-run-plugins.json
+	page; expect "a record that cannot be read: $bad" "$(shown "$p/p")" "Last run: $flash/last-run-plugins.json could not be read."
+done
 echo '{"time": 1796778000, "counts": {"updated": 0, "not updated": 0, "needs attention": 0, "could not check": 0}, "lines": [], "ended": "Docker is not running: nothing was checked"}' > $flash/last-run-docker.json
 page; expect 'a run with no outcome' "$(shown "$d/p | $d/ul/li | $d/p/span")" 'Last run: Wednesday 9 December 2026, 01:00. 0 updated, 0 not updated, 0 needs attention, 0 could not check.|Its log ended with: Docker is not running: nothing was checked'
 

@@ -33,7 +33,7 @@ final class Entry
             $status = 1;
         }
         // A second start leaves the last run to the run that is going
-        if (!$second) $report->keep(new State(State::DIR . "/last-run-$group.json"));
+        if (!$second) $report->keep(Report::kept($group));
         return $status;
     }
 }

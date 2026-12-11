@@ -67,7 +67,7 @@ final class Page
     /** This area's last run as its record tells it, or why there is none to show */
     public function lastRun(): string
     {
-        $state = new State(State::DIR . "/last-run-$this->area.json");
+        $state = Report::kept($this->area);
         $run = $state->data;
         if (!$run && !$state->unreadable) return '<p>Last run: none yet.</p>';
         if (!is_int($run['time'] ?? null) || !is_array($run['counts'] ?? null) || !is_array($run['lines'] ?? null) || !is_string($run['ended'] ?? null)) {

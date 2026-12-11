@@ -35,6 +35,12 @@ final class Report
         $this->log($line);
     }
 
+    /** The file a run of $group ('docker' or 'plugins') leaves for the settings page */
+    public static function kept(string $group): State
+    {
+        return new State(State::DIR . "/last-run-$group.json");
+    }
+
     /** Leaves the run for the settings page: when it started, each outcome's count, the outcome lines and its last log line */
     public function keep(State $file): void
     {

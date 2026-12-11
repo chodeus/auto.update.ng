@@ -5,28 +5,9 @@ namespace AutoUpdateNG;
 
 $docroot ??= ($_SERVER['DOCUMENT_ROOT'] ?: '/usr/local/emhttp');
 require_once "$docroot/webGui/include/Wrappers.php";
-foreach (['Settings', 'Report', 'Lock', 'State', 'Kept', 'Plugins', 'PluginRun'] as $file) require_once dirname(__DIR__) . "/include/$file.php";
+foreach (['Settings', 'Report', 'Lock', 'Entry', 'State', 'Kept', 'Plugins', 'PluginRun'] as $file) require_once dirname(__DIR__) . "/include/$file.php";
 
 $report = new Report('Plugins');
-$notify = Settings::DEFAULTS['plugins']['notify'];
-try {
-    if (!Lock::take(basename(__FILE__))) {
-        $age = Lock::age(basename(__FILE__));
-        // dcron can start a job twice in one minute: only a run still going an hour later is reported
-        if ($age === null || $age < 3600) {
-            $report->log('Another plugin update run is still going: this one ends');
-            exit(0);
-        }
-        $notify = Settings::load()['plugins']['notify'];
-        $report->add('could not check', 'Plugins', 'an earlier run started ' . intdiv($age, 60) . " minutes ago and is still going: an Unraid script it ran may be stuck");
-        $report->send($notify);
-        exit(0);
-    }
-    $settings = Settings::load()['plugins'];
-    $notify = $settings['notify'];
+exit(Entry::run(basename(__FILE__), $report, 'plugins', 'an Unraid script it ran may be stuck', function (array $settings) use ($report): void {
     (new PluginRun(new Plugins(), $report, new State(State::DIR . '/plugins-seen.json'), $settings))->run();
-} catch (\Throwable $e) {
-    $report->add('could not check', 'Plugins', 'the run stopped: ' . $e->getMessage() . ($e instanceof \RuntimeException ? '' : " ({$e->getFile()}:{$e->getLine()})"));
-    $report->send($notify);
-    exit(1);
-}
+}));

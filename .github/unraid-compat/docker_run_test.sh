@@ -171,7 +171,7 @@ managed second $T/web:latest; remote $T/web:latest web10; mkdir -p $hooks
 echo 'touch /tmp/waiting; while [ ! -e /tmp/go ]; do sleep 0.1; done' > $hooks/before-all; echo 'sleep 60 &' > $hooks/after-all
 echo '{"docker": {"selected": ["second"]}}' > $settings; $plugin/scripts/update_containers > /tmp/first-run 2>&1 & first=$!
 for _ in $(seq 100); do [ -e /tmp/waiting ] && break; sleep 0.1; done; [ -e /tmp/waiting ] || fail 'the first run did not reach its hook'
-run '{"selected": ["second"]}'; expect 'a second start' "$status $out" '0 Another Docker update run is still going: this one ends'
+run '{"selected": ["second"]}'; expect 'a second start' "$status $out" '0 Docker: another run is still going: this one ends'
 touch -d '2 hours ago' /var/run/auto.update.ng/update_containers.pid
 run '{"selected": ["second"]}'; notified 'a start while a run has gone on for two hours' warning 'Docker: 1 could not check'
 says 'a start while a run has gone on for two hours' 'Docker: could not check: an earlier run started 120 minutes ago and is still going: a hook or Docker may be stuck'

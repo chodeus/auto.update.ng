@@ -92,6 +92,8 @@ refused 'names that are not a list' 'docker.selected has a value that is not all
 refused 'a setting left out' 'docker does not hold each of its settings and nothing else' -docker.notify
 refused 'a setting it does not have' 'plugins does not hold each of its settings and nothing else' plugins.extra=1
 refused 'a group it does not have' 'what was sent is not a set of settings' other.x=1
+post "$(php -n -r '$s = json_decode($argv[1], true); $s["docker"] = 5; echo json_encode($s);' -- "$(sent)")"
+expect 'a group that is a number' "$code $(said saved) $(said error)" '200 false docker does not hold each of its settings and nothing else'
 post 'no JSON'; expect 'no JSON' "$code $(said saved) $(said error)" '200 false what was sent is not a set of settings'
 expect 'the schedule to keep' "$(cronjobs)" '0 1 * * * update_containers;0 1 * * 0 update_plugins;'
 

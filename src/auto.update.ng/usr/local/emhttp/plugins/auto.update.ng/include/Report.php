@@ -41,7 +41,7 @@ final class Report
         $counts = [];
         foreach (self::OUTCOMES as $outcome) $counts[$outcome] = count($this->lines[$outcome] ?? []);
         $run = ['time' => $this->started, 'counts' => $counts, 'lines' => array_merge(...array_values($this->lines)), 'ended' => $this->last];
-        if (!$file->save($run)) $this->log("$file->file could not be written: the settings page shows an older run");
+        if (!$file->save($run)) $this->log("$file->file could not be written: the settings page does not show this run");
     }
 
     /** The summary line, and one Unraid notification when $notify is on and there is an outcome to tell */

@@ -164,7 +164,7 @@ aged 66; run "$S"; notified 'six days of waiting' warning 'Plugins: 1 not update
 advice='Shorten the wait in the Auto Update NG settings, or update it on the Plugins page'
 says 'six days of waiting' "app.plg: not updated: its updates have waited 6 days: version 2026.06.05 did not pass Unraid's download test: five.txz $fault. $advice"
 mkdir $flash/last-run-plugins.json.tmp; run "$S"; rmdir $flash/last-run-plugins.json.tmp; notified 'the warning comes once'
-says 'a last run that cannot be kept' "$flash/last-run-plugins.json could not be written: the settings page shows an older run"
+says 'a last run that cannot be kept' "$flash/last-run-plugins.json could not be written: the settings page does not show this run"
 aged 5; run "$S"; says 'the next version that has waited' 'app.plg: updated: from 2026.06.03 to 2026.06.06'; notified 'the next version that has waited' normal 'Plugins: 1 updated'
 
 # A version its author took back during its wait is not installed

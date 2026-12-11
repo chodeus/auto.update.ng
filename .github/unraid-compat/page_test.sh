@@ -194,6 +194,60 @@ echo '{"docker": {"hour": 24}}' > $file
 expect 'settings that cannot be used: Apply is on' "$(browse 'const out = [apply()]; press(d); await answered(); return out.concat(reloads()).join(" / ")')" 'on "Unsaved changes" | on "Unsaved changes" / 1'
 expect 'settings that cannot be used: the defaults are saved' "$(held)" "$(php -n -r 'require $argv[1]; echo json_encode(AutoUpdateNG\Settings::DEFAULTS);' $docroot/plugins/auto.update.ng/include/Settings.php)"
 
+# Never both: while Unraid lists ca.update.applications as installed, both tabs say that runs are paused; Apply is as for any saved settings
+ln -s /boot/config/plugins/ca.update.applications.plg /var/log/plugins/ca.update.applications.plg || fail 'no link for the other plugin'
+paused='Auto Update NG is paused. ca.update.applications is still installed, and only one of the two may run updates. Remove it on the Plugins page to switch over. Your settings here are kept.'
+page; expect 'the other plugin is installed' "$(shown "//form/div[@class='aung-banner'] | //form/div[@class='aung-banner']/a/@href")" "$paused|/Plugins|$paused|/Plugins"
+expect 'the other plugin is installed: nothing to apply' "$(browse 'return apply()')" 'off | off'
+rm /var/log/plugins/ca.update.applications.plg; page; expect 'the other plugin is gone' "$(shown "count(//div[@class='aung-banner'])")" 0
+
+# The one-time import: with no settings of its own, a visit copies what ca.update.applications left on the flash. Its folder is only read
+old=/boot/config/plugins/ca.update.applications; notice="//div[@class='aung-notice']"
+copied='Schedules, choices and scripts were copied once from ca.update.applications. Its own folder was not changed.'
+# visit <Docker's file> <the plugins' file>: a first visit with those two files of the other plugin; an empty one is no file
+visit() {
+	rm -f $file $flash/imported.json $old/*.json
+	[ -z "$1" ] || echo "$1" > $old/DockerUpdateSettings.json; [ -z "$2" ] || echo "$2" > $old/AutoUpdateSettings.json
+	sum=$(tar -cf - $old 2>/dev/null | md5sum); page
+	expect 'the other folder is as it was' "$(tar -cf - $old 2>/dev/null | md5sum)" "$sum"
+}
+global='"global":{"dockerNotify":"yes","dockerStopDelay":"3","dockerUpdateAll":"yes","dockerIgnoreThirdParty":"no"}'
+mkdir -p $old/scripts/stopping $old/scripts/starting && for s in stopping/stop_all stopping/second starting/start_all starting/api; do echo "echo $s" > $old/scripts/$s; done
+# Spellings and types as in real files of the other plugin: a capital in the schedule, numbers as text
+mkdir $file.tmp; visit '{"global":{"dockerNotify":"no","dockerStopDelay":"3","dockerUpdateAll":"no","dockerIgnoreThirdParty":"no"},"cron":{"dockerCronFrequency":"Weekly","dockerCronDay":"3","dockerCronDayOfMonth":"1","dockerCronHour":"4","dockerCronMinute":"5","dockerCronCustom":""},"containers":{"second":{"name":"second","update":true},"api":{"name":"api","update":false},"123":{"name":"123","update":true}}}' \
+	'{"notify":"yes","delay":"5","Global":"false","app.plg":"true","old.plg":"false","cron":{"pluginCronFrequency":"monthly","pluginCronDay":"0","pluginCronDayOfMonth":"31","pluginCronHour":"2","pluginCronMinute":"15","pluginCronCustom":""}}'
+retry="The settings of ca.update.applications could not be copied: $file could not be written. The copy is tried again when this page is next opened."
+expect 'settings that cannot be written: each tab says so, and nothing is saved or copied' "$(shown "//form/div[@class='aung-banner']")|$(ls $file $flash/imported.json $flash/hooks/before-all $flash/hooks/after/api 2>/dev/null)" "$retry|$retry|"
+rmdir $file.tmp; page
+expect 'the next visit copies: the settings' "$(held)" '{"docker":{"schedule":"weekly","hour":4,"minute":5,"weekday":3,"day":1,"cron":"","mode":"selected","selected":["second","123"],"notify":false},"plugins":{"schedule":"custom","hour":0,"minute":30,"weekday":0,"day":1,"cron":"15 2 31 * *","mode":"selected","selected":["app.plg"],"delay":5,"notify":true}}'
+expect 'the page shows them, says that it copied, and has nothing to apply' "$(chosen "$d") $(chosen "$p") $(shown "$notice") $(browse 'return apply()')" "weekly|3|1|4|5||selected custom|0|1|0|30|15 2 31 * *|5|notify|selected $copied|$copied off | off"
+expect 'the schedules are in force' "$(sed -n 's|^\(.*\) /usr.*/scripts/\(update_[a-z]*\) .*|\1 \2|p' /etc/cron.d/root | tr '\n' ';')" '5 4 * * 3 update_containers;15 2 31 * * update_plugins;'
+expect 'the scripts are hooks, and a hook that was there is kept' "$(cd $flash/hooks && cat before-all after-all before/second after/api)" "$(printf 'echo stopping/stop_all\ntrue\ntrue\necho starting/api')"
+# Once: a later visit copies nothing, and a save ends the notice
+visit "{$global,\"containers\":{}}" ''; echo '{"docker": {"notify": false}}' > $file; page
+expect 'settings of its own are kept' "$(chosen "$d")|$(shown "count($notice)")" 'off|0|1|1|0||selected|2'
+expect 'a save ends the notice' "$(browse 'set(d, "hour", "6"); press(d); await answered(); return reloads()') $(page; shown "count($notice)")$(find $flash -name imported.json)" '1 0'
+# What cannot be copied is named: a schedule this plugin does not take, a file that cannot be read, a script with no place to go
+rm -r $flash/hooks/after && : > $flash/hooks/after
+visit "{$global,\"cron\":{\"dockerCronFrequency\":\"hourly\"},\"containers\":{}}" '{"notify"'
+expect 'what could not be copied' "$(shown "$d$notice//li")" "The Docker schedule could not be copied: set it on this page.|$old/AutoUpdateSettings.json could not be read: its settings were not copied.|The script $old/scripts/starting/api could not be copied."
+expect 'the rest of that file is copied, and the other area has its defaults' "$(chosen "$d") $(chosen "$p")" 'off|0|1|1|0||notify|all off|0|1|0|30||3|notify|selected'
+rm $flash/hooks/after
+# Each kind of schedule; an hour, a wait and a cron line this plugin does not take, and a custom schedule with no line; a file with no schedule in it
+visit "{$global,\"cron\":{\"dockerCronFrequency\":\"custom\",\"dockerCronCustom\":\" 5   4 * * 0 \"}}" '{"notify":"no","delay":"soon","Global":"true","cron":{"pluginCronFrequency":"daily","pluginCronHour":"24","pluginCronMinute":"0"}}'
+expect 'a custom line, and an hour that is not one' "$(chosen "$d") $(chosen "$p") $(shown "$p$notice//li")" 'custom|0|1|1|0|5 4 * * 0|notify|all off|0|1|0|30||3|all The wait before a plugin update could not be copied: it is 3 days.|The plugin schedule could not be copied: set it on this page.'
+visit "{$global,\"cron\":{\"dockerCronFrequency\":\"custom\",\"dockerCronCustom\":\"0 1 * * mon\"}}" '{"cron":{"pluginCronFrequency":"custom","pluginCronCustom":""}}'
+expect 'a cron line with a name in it, and none' "$(shown "$d/p[1] | $p/p[1]") $(shown "$d$notice//li")" 'Saved schedule: off.|Saved schedule: off. The Docker schedule could not be copied: set it on this page.|The plugin schedule could not be copied: set it on this page.'
+visit "{$global,\"cron\":{\"dockerCronFrequency\":\"daily\",\"dockerCronHour\":\"1\",\"dockerCronMinute\":\"0\"},\"containers\":{}}" '{"notify":"yes","delay":"3","Global":"true","cron":{"pluginCronFrequency":"monthly","pluginCronDayOfMonth":"28","pluginCronHour":"3","pluginCronMinute":"45"}}'
+expect 'every day, and a day every month has' "$(shown "$d/p[1] | $p/p[1]") $(shown "$notice")" "Saved schedule: every day at 01:00.|Saved schedule: day 28 of every month at 03:45. $copied|$copied"
+visit "{$global,\"cron\":{\"dockerCronFrequency\":\"disabled\"},\"containers\":{}}" '{"notify":"yes","delay":"3","Global":"true"}'
+expect 'no schedule to copy' "$(chosen "$d") $(chosen "$p") $(shown "$notice")" "off|0|1|1|0||notify|all off|0|1|0|30||3|notify|all $copied|$copied"
+visit "{$global,\"containers\":{}}" '{"delay":"400"}'
+expect 'a wait longer than a year' "$(chosen "$p") $(shown "$p$notice//li")" 'off|0|1|0|30||3|notify|selected The wait before a plugin update could not be copied: it is 3 days.'
+# A folder with neither file and no script it can copy: nothing is made, and the page says nothing
+visit '' ''; expect 'nothing to copy' "$(ls $file $flash/imported.json 2>/dev/null)|$(shown "count($notice) + count(//div[@class='aung-banner'])")" '|0'
+rm -r $old $flash/hooks/after/api $flash/hooks/before-all
+
 # Unraid's own test says Docker is stopped: no list, and a save keeps the choice it cannot show. Then a Docker that does not answer
 saved '{"selected": ["second", "api"]}' '{}'
 dockerd=$(cat /var/run/dockerd.pid); rm /var/run/dockerd.pid; page

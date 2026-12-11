@@ -3,6 +3,10 @@
 // $aung is the tab's AutoUpdateNG\Page, $aungList its Choices, $dockercfg from Unraid's DockerClient.php (Docker tab). Apply is a button: Unraid switches off every input valued Apply.
 ?>
 <form markdown="1" class="aung" data-area="<?=$aung->area?>" autocomplete="off" onsubmit="return false">
+<?=$aung->paused()?>
+
+<?=$aung->imported()?>
+
 <?=$aung->problem()?>
 
 <?=$aung->schedule()?>

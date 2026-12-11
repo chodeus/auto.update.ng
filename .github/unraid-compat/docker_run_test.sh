@@ -33,6 +33,11 @@ remote $T/web:latest web2; remote $T/db:latest db2
 run; expect 'a fresh install pulls nothing' "$status $pulls" '0 0'
 expect 'a fresh install' "$out" 'No container is selected: nothing was checked'; notified 'a fresh install'
 
+# Never both: while Unraid lists ca.update.applications as installed, a run says why and pulls nothing
+mkdir -p /var/log/plugins && ln -s /boot/config/plugins/ca.update.applications.plg /var/log/plugins/ca.update.applications.plg || fail 'no link for the other plugin'
+run '{"mode": "all"}'; expect 'the other plugin is installed' "$status|$out|$pulls" '0|Docker: Auto Update NG is paused: ca.update.applications is still installed, and only one of the two may run updates|0'
+notified 'the other plugin is installed'; rm /var/log/plugins/ca.update.applications.plg
+
 run '{"selected": ["stack-db", "gone", "lone"]}'; expect 'a third-party, a removed and a template-less container are not pulled for' "$status $pulls" '0 0'
 says 'a third-party container' "stack-db: skipped, Unraid's Docker manager did not make it"; unsaid 'a removed container' gone
 says 'a container whose template is gone' 'lone: skipped, Unraid has no template for it'

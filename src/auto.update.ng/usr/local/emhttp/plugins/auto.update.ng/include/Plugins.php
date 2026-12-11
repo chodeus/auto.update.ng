@@ -30,6 +30,12 @@ final class Plugins
         return $out;
     }
 
+    /** Whether Unraid lists $name (name.plg) as installed */
+    public static function has(string $name): bool
+    {
+        return @readlink("/var/log/plugins/$name") !== false;
+    }
+
     /** The file Unraid's check downloaded for $name, or null: both its checks remove the file when the download fails */
     public function checked(string $name): ?string
     {

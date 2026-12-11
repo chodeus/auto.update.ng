@@ -5,7 +5,7 @@ namespace AutoUpdateNG;
 
 $docroot ??= ($_SERVER['DOCUMENT_ROOT'] ?: '/usr/local/emhttp');
 require_once "$docroot/webGui/include/Wrappers.php";
-foreach (['Settings', 'Report', 'Lock', 'Entry', 'State', 'Kept', 'Plugins', 'PluginRun'] as $file) require_once dirname(__DIR__) . "/include/$file.php";
+foreach (['Settings', 'Report', 'Lock', 'Entry', 'State', 'Kept', 'Plugins', 'Guard', 'PluginRun'] as $file) require_once dirname(__DIR__) . "/include/$file.php";
 
 $report = new Report('Plugins');
 exit(Entry::run(basename(__FILE__), $report, 'plugins', 'an Unraid script it ran may be stuck', function (array $settings) use ($report): void {

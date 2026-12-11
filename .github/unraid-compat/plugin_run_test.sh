@@ -244,5 +244,12 @@ expect 'a stuck run and settings that cannot be read leave the last run as it wa
 touch /tmp/go; wait "$first"; grep -qx 'other.plg: updated: from 2026.07.03 to 2026.09.01' /tmp/first-run || fail "the first run: $(cat /tmp/first-run)"
 notified 'the first run' normal 'Plugins: 1 updated'
 
+# Never both: while Unraid lists ca.update.applications, a run checks nothing and says why. Once Unraid has removed it, runs go on
+have ca.update.applications 2026.01.01; release other 2026.10.01; was=$(kept plugins)
+run '{"mode": "all", "delay": 0}'; expect 'the other plugin is installed' "$status $out $(at other)" '0 Plugins: Auto Update NG is paused: ca.update.applications is still installed, and only one of the two may run updates 2026.09.01'
+expect 'a paused run leaves the last run as it was' "$(kept plugins)" "$was"; notified 'the other plugin is installed'
+$unraid remove ca.update.applications.plg > /dev/null 2>&1 || fail "Unraid's removal of the other plugin"
+run '{"selected": ["other.plg"], "delay": 0}'; says 'the other plugin is removed' 'other.plg: updated: from 2026.09.01 to 2026.10.01'; notified 'the other plugin is removed' normal 'Plugins: 1 updated'
+
 clean
 echo "Plugin run passed [Unraid $version]"

@@ -77,7 +77,7 @@ final class Page
             . ' <div class="aung-run">' . $this->lastRun() . '</div></section>';
     }
 
-    /** What the saved settings update, and when. Nothing when the settings file cannot be read, nor while paused (the banner says why): no run follows them */
+    /** What the saved settings update, and when. Nothing when the settings file cannot be read (no schedule to tell) or while paused (no run follows it) */
     private function headline(Choices $list): string
     {
         if ($this->unread !== null || Guard::paused()) return '';

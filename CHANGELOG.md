@@ -16,4 +16,3 @@
 - Your own scripts can run before and after container updates
 - One notification per run; the Log tab shows each run's lines
 - Paused while CA Auto Update Applications is installed; copies its settings once
-- fix: refused plugin versions and digest-pinned containers, with a real-Docker test harness (#27)

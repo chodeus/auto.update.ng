@@ -37,14 +37,16 @@ use AutoUpdateNG\Page;
 <div class="aung-row"><span>Notifications</span><input type="checkbox" name="notify" role="switch" aria-label="Notifications"<?=$aung->settings['notify'] ? ' checked' : ''?>></div>
 <?if ($aung->area === 'docker'):?>
 <div class="aung-row"><span>Stop timeout</span><span><?=Page::stopTimeout($dockercfg)?> (<a href="/Settings/DockerSettings">Unraid's Docker setting</a>)</span></div>
+<?endif;?>
 </section>
+<?if ($aung->area === 'docker'):?>
 <section>
 <h3><?=Page::icon('scripts')?>Scripts</h3>
 <div class="aung-row"><span>Before the run</span><span><?=$aung->hook('before-all')?></span></div>
 <div class="aung-row"><span>After the run</span><span><?=$aung->hook('after-all')?></span></div>
 <p>Optional. Your own scripts can run before and after a run, and before and after one container's update. They are files on the flash drive and are not edited here: <a href="https://github.com/chodeus/auto.update.ng/blob/main/docs/hooks.md">Hooks shows how</a>.</p>
-<?endif;?>
 </section>
+<?endif;?>
 </div>
 <?=$aungList->html()?>
 <div class="aung-foot"><button type="button" name="apply" disabled>Apply</button><input type="button" value="Done" onclick="done()"><span class="aung-status" role="status"></span></div>

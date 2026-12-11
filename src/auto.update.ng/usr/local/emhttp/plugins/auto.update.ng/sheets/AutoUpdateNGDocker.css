@@ -176,7 +176,7 @@
 .aung-foot button,
 .aung-foot input { margin: 0; }
 .aung-status { color: var(--aung-muted); }
-/* Unraid gives a row's parts a display of their own, and shows help by a style on it: both beat the hidden attribute */
+/* A row, a list item and the no-match line have a display of their own here: the hidden attribute must still win */
 .aung [hidden] { display: none !important; }
 .aung-banner,
 .aung-notice {

@@ -168,17 +168,19 @@ expect 'All, then Selected again' "$(browse 'const out = [list(d)]; set(d, "mode
 expect 'the switches and the count' "$(browse 'for (const name of ["rider", "api", "api", "lost"]) flip(d, name); return list(d)')" '2 of 2 selected / on rider|second|<i>gone</i> / locked api|lost|plain'
 expect 'the filter looks in names and images, in any case' "$(browse 'const out = []; for (const text of ["SEC", "registry", "stopped", ""]) { find(d, text); out.push(shown(d)); } find(p, "zz"); return out.concat(shown(p)).join(" / ")')" \
 	"second / api|lost|plain|rider|second /  (No container matches that filter.) / $all /  (No plugin matches that filter.)"
-# Apply in one tab saves both, and the page loads again
+# Apply in one tab saves both, no control changes while the save waits, and the page loads again
 expect 'a save of both tabs' "$(browse 'set(d, "schedule", "weekly"); set(d, "weekday", "3"); set(d, "hour", "4"); set(d, "minute", "5"); d.elements.notify.click(); flip(d, "rider"); flip(d, "<i>gone</i>");
-	set(p, "schedule", "custom"); set(p, "cron", "  5   4 * * 0 "); set(p, "delay", "5"); set(p, "mode", "all"); press(p); await answered(); return reloads()')" 1
+	set(p, "schedule", "custom"); set(p, "cron", "  5   4 * * 0 "); set(p, "delay", "5"); set(p, "mode", "all"); press(p);
+	flip(d, "api"); const during = apply() + " / api " + d.querySelector("[value=api]").checked; await answered(); return during + " / " + reloads()')" 'off "Unsaved changes" | off "Unsaved changes" / api true / 1'
 expect 'a save of both tabs: the settings' "$(held)" '{"docker":{"schedule":"weekly","hour":4,"minute":5,"weekday":3,"day":1,"cron":"","mode":"selected","selected":["api","rider","second"],"notify":false},"plugins":{"schedule":"custom","hour":0,"minute":30,"weekday":0,"day":1,"cron":"5 4 * * 0","mode":"all","selected":["app.plg","old.plg"],"delay":5,"notify":true}}'
 page; expect 'a save of both tabs: the page after it, and cron' "$(shown "$d/p[1] | $p/p[1]") $(grep -c /scripts/update_ /etc/cron.d/root)" 'Saved schedule: every Wednesday at 04:05.|Saved schedule: the cron line 5 4 * * 0. 2'
 # What the server refuses is told as it answers, in both tabs; so is an answer that confirms nothing, as when Unraid turns the token away. Nothing is saved
 no='has a value that is not allowed"!'; lost='"The save was not confirmed. Reload the page to see what is saved."!'
 expect 'a cron line the server refuses, then no number of days' "$(browse 'set(d, "schedule", "custom"); set(d, "cron", "61 * * * *"); press(d); await answered(); const out = [apply()];
 	set(d, "schedule", "weekly"); set(p, "delay", ""); press(p); await answered(); return out.concat(apply(), reloads()).join(" / ")')" "on \"docker.cron $no | on \"docker.cron $no / on \"plugins.delay $no | on \"plugins.delay $no / 0"
-expect 'a token Unraid turns away, then the edit taken back' "$(browse 'window.csrf_token = "stale"; set(d, "hour", "6"); press(d); await answered(); const out = [apply()];
-	set(d, "hour", "4"); return out.concat(apply(), reloads()).join(" / ")')" "on $lost | on $lost / on \"Unsaved changes\" | on \"Unsaved changes\" / 0"
+expect 'a token Unraid turns away, then the edit taken back, and a switch flipped' "$(browse 'window.csrf_token = "stale"; set(d, "hour", "6"); press(d); await answered(); const out = [apply()];
+	flip(d, "api"); set(d, "hour", "4"); return out.concat(apply(), "api " + d.querySelector("[value=api]").checked, reloads()).join(" / ")')" \
+	"on $lost | on $lost / on \"Unsaved changes\" | on \"Unsaved changes\" / api false / 0"
 expect 'nothing of the three was saved' "$(held | grep -c '"hour":4,.*"delay":5')" 1
 # A save that wrote the file but not the schedule is told, and Apply stays on with the edit taken back: the file holds it
 printf '#!/bin/bash\ncat > /dev/null; exit 1\n' > /usr/bin/crontab

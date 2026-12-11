@@ -72,15 +72,23 @@
     }
   }
 
+  /** Every control is off while a save waits: an edit then would be lost when the saved page reloads */
+  function lock(on) {
+    for (const form of forms) for (const control of form.elements) control.disabled = on;
+    if (!on) forms.forEach(show);
+  }
+
   function save() {
-    for (const form of forms) form.elements.apply.disabled = true;
+    const sent = all();
+    lock(true);
     // Unraid's page adds its token to every post. Only an answer that says saved reloads the page: see Save.php
-    $.post('/plugins/auto.update.ng/include/Save.php', {settings: all()}, null, 'json')
+    $.post('/plugins/auto.update.ng/include/Save.php', {settings: sent}, null, 'json')
       .done(answer => answer?.saved === true ? location.reload() : failed(answer))
       .fail(() => failed(null));
   }
   /** A refusal left the file as it was; a file written without its schedule (settings answered), or no answer, leaves it unknown */
   function failed(answer) {
+    lock(false);
     if (!answer?.error || answer.settings) loaded = null;
     state(answer?.error || UNCONFIRMED);
   }

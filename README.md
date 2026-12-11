@@ -1,10 +1,47 @@
 # Auto Update NG
 
-An Unraid plugin that updates Docker containers and plugins on a schedule.
+An Unraid plugin that will update Docker containers and plugins on a schedule.
 
 Inspired by Squid's CA Auto Update Applications. Written from scratch: it shares no code with it.
 
 **Status:** in development. There is no release yet.
 
-- Needs Unraid 7.0 or later.
-- Licence: MIT, see [LICENSE.md](LICENSE.md).
+## Features
+
+- **Container updates**: one container at a time, each checked afterwards by what Docker shows.
+- **Shared networks**: containers on another container's network (a VPN container, for example) are rebuilt on it
+  after its update.
+- **Plugin updates**: the plugins you choose, with Unraid's own plugin command; each new version waits the days you
+  set. Set to all plugins, it updates language packs too. This plugin goes last; the Unraid OS is never updated.
+- **Settings page** (Settings, User Utilities, Auto Update NG): a tab for plugins and one for Docker, each with its own schedule
+  (every day, week or month, or a custom cron line). **Apply** in either tab saves both.
+- **All or Selected**: each tab updates everything it can, and what is added later, or only what you switch on in
+  its list.
+- **Hooks**: your own scripts run before and after container updates. See [Hooks](docs/hooks.md).
+- **Report**: one Unraid notification per run, a summary such as "Docker: 2 updated, 1 needs attention". Its details
+  give each container's result and reason, and the system log has every line.
+- **Log tab**: for plugins and for Docker, a run's lines while it goes, else the last run's log (its last 1,000 lines).
+- **Never both**: while CA Auto Update Applications (`ca.update.applications`) is installed, this plugin is paused:
+  its runs update nothing, and its settings page says so. Remove that plugin on Unraid's Plugins page to switch over.
+- **Import**: the first time you open the settings page, it copies what CA Auto Update Applications saved:
+  schedules, choices, notifications, the plugin wait and its scripts. See [Moving over](docs/import.md).
+
+## How it differs from CA Auto Update Applications
+
+- It decides by Docker's image IDs after the pull, not only by Unraid's "update available" flag. A stuck flag does
+  not restart a container that is up to date, and a second container on the same tag is updated too.
+- It pulls every image before it stops any container, so each container is down only for its own update, not for
+  the whole run.
+- It rebuilds the containers on an updated container's network, so they keep that network.
+- It has no "skip third-party" setting: it never updates a container that Unraid did not make (Compose, for example).
+- It has no stop timeout of its own: Unraid's Docker Stop Timeout (Settings > Docker) applies.
+- A plugin that releases more often than the wait still updates: each version waits its own days, and the run installs
+  the newest one that has waited.
+
+## Requirements
+
+Unraid 7.0 or later.
+
+## Licence
+
+MIT, see [LICENSE.md](LICENSE.md).

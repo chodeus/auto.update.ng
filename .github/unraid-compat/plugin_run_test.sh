@@ -27,6 +27,11 @@ broken() {
 # have <name> <version>: Unraid's own installer has installed it
 have() { release "$1" "$2"; $unraid install "$web/$1.plg" > /dev/null 2>&1 || fail "Unraid's installer refused $1"; }
 at() { $unraid version "/var/log/plugins/$1.plg"; } # at <name>: its installed version, as Unraid reads it
+# packaged <name> <file>: the newest release of <name> also downloads this file from its author, by its hash
+packaged() {
+	echo "$2" > "$web/$2"
+	sed -i "s|</PLUGIN>|<FILE Name=\"/tmp/$2\"><URL>http://127.0.0.1:8080/$2</URL><MD5>$(md5sum < "$web/$2" | cut -d' ' -f1)</MD5></FILE>\n</PLUGIN>|" "$web/$1.plg"
+}
 # pack <version> [zip]: the author of the language pack xx_XX publishes this version, its files in that zip
 pack() {
 	printf '<?xml version="1.0"?>\n<Language><LanguagePack>xx_XX</LanguagePack><Language>Test</Language><Version>%s</Version>\n' "$1" > $web/lang-xx_XX.xml
@@ -41,7 +46,7 @@ run() {
 # aged <hours>: every waiting update was first seen that much earlier
 aged() {
 	php -n -r '$d = json_decode(file_get_contents($argv[1]), true) ?: exit(1);
-		foreach ($d as &$r) { $r["seen"] -= 3600 * $argv[2]; $r["since"] -= 3600 * $argv[2]; }
+		foreach ($d as &$r) { $r["since"] -= 3600 * $argv[2]; foreach ($r["waiting"] as &$v) $v["seen"] -= 3600 * $argv[2]; }
 		file_put_contents($argv[1], json_encode($d));' $seen "$1" || fail "aged $1: no waiting update in $(cat $seen)"
 }
 
@@ -81,11 +86,18 @@ expect 'the order of the updates' "$(grep -o '^[^:]*: updating' <<< "$out" | tr 
 expect 'every plugin' "$(at other) $(at zz) $(at auto.update.ng) $(at unRAIDServer) $(packed)" '2026.02.01 2026.03.01 2026.03.01 2026.01.01 2026.02.01'
 unsaid 'the OS' unRAIDServer; notified 'every plugin' normal 'Plugins: 4 updated'
 
+# A language pack waits its days too. Unraid installs one only from the file its check downloaded: a newer pack takes the place of the one that waits
+A='{"mode": "all", "delay": 3}'
+pack 2026.02.02; run "$A"; aged 48; pack 2026.02.03; run "$A"; says 'a newer pack' 'lang-xx_XX.xml: waiting: version 2026.02.03 has waited 0 days of 3 days'
+aged 62; pack 2026.02.04; run "$A"; notified 'packs faster than the wait'; aged 36; run "$A"; notified 'six days without a pack' warning 'Plugins: 1 not updated'
+says 'six days without a pack' 'lang-xx_XX.xml: not updated: its updates have waited 6 days: version 2026.02.04 has waited 1 day of 3 days. Shorten the wait in the Auto Update NG settings, or update it under Tools > Language'
+aged 36; run "$A"; says 'a pack after its wait' 'lang-xx_XX.xml: updated: from 2026.02.01 to 2026.02.04'; notified 'a pack after its wait' normal 'Plugins: 1 updated'
+
 # A language pack whose update fails: Unraid has unlisted it by then, and its own boot command lists the old one again, or cannot
 pack 2026.03.01 missing.zip; run '{"mode": "all", "delay": 0}'
 why="version 2026.03.01 did not install: Unraid's installer said: missing.zip download failure (Invalid URL / Server error response)"
 says 'a pack that fails' "lang-xx_XX.xml: not updated: $why"; notified 'a pack that fails' warning 'Plugins: 1 not updated'
-expect 'the old pack is listed again' "$(packed)" 2026.02.01
+expect 'the old pack is listed again' "$(packed)" 2026.02.04
 mv $web/lang-xx_XX.xml /tmp/; run '{"mode": "all", "delay": 0}'; mv /tmp/lang-xx_XX.xml $web/
 says 'a pack with no download' "lang-xx_XX.xml: could not check: Unraid's check got no usable .xml"; notified 'a pack with no download' warning 'Plugins: 1 could not check'
 rm $web/lang-xx_XX.zip; run '{"mode": "all", "delay": 0}'
@@ -122,21 +134,59 @@ run '{"selected": ["app.plg"], "delay": 0}'; notified 'a version that does not f
 release app 2026.05.02; run '{"selected": ["app.plg"], "delay": 0}'; says 'a version that fits' 'app.plg: updated: from 2026.02.01 to 2026.05.02'
 notified 'a version that fits' normal 'Plugins: 1 updated'
 
-# A plugin that releases faster than the wait: one warning when its updates have waited more than twice the wait, and no second one
+# A plugin that releases faster than the wait: each version installs once its own days are over, from the .plg kept while it was the newest
 S='{"selected": ["app.plg", "other.plg"], "delay": 3}'
 release app 2026.06.01; run "$S"; aged 48
-release app 2026.06.02; run "$S"; says 'a newer version starts the wait again' 'app.plg: waiting: version 2026.06.02 has waited 0 days of 3 days'; aged 48
-release app 2026.06.03; run "$S"; notified 'four days of waiting'; aged 60
-run "$S"; notified 'six days of waiting' warning 'Plugins: 1 not updated'
-advice='Shorten the wait in the Auto Update NG settings, or update it on the Plugins page'
-says 'six days of waiting' "app.plg: not updated: its updates have waited 6 days: 2026.06.03 is the newest, and its own wait of 3 days is not over. $advice"
-run "$S"; notified 'the warning comes once'
+release app 2026.06.02; run "$S"; says 'a newer version does not start the wait again' 'app.plg: waiting: version 2026.06.01 has waited 2 days of 3 days'; aged 24
+release app 2026.06.03; run "$S"; says 'the version that has waited' 'app.plg: updated: from 2026.05.02 to 2026.06.01'; notified 'the version that has waited' normal 'Plugins: 1 updated'
+expect 'the newer ones wait on, and Unraid still offers the newest' "$(at app) $($unraid version /tmp/plugins/app.plg) $(find $flash/waiting -type f | wc -l)" '2026.06.01 2026.06.03 2'
 
 # Unraid's check gets nothing for a plugin, or a page that is no .plg: the run says so, and a waiting update is not forgotten
 mv $web/app.plg /tmp/app.plg; cp $web/other.plg /tmp/other.plg; echo '<html>' > $web/other.plg
 run "$S"; says 'no download' "app.plg: could not check: Unraid's check got no usable .plg"; notified 'no download' warning 'Plugins: 2 could not check'
 says 'a page that is no .plg' "other.plg: could not check: Unraid's check got no usable .plg"
-mv /tmp/app.plg /tmp/other.plg $web/; aged 24; run "$S"; says 'the wait went on' 'app.plg: updated: from 2026.05.02 to 2026.06.03'; notified 'the wait went on' normal 'Plugins: 1 updated'
+expect 'no download leaves what is kept' "$(find $flash/waiting -type f | wc -l)" 2
+mv /tmp/app.plg /tmp/other.plg $web/; aged 48; release app 2026.06.04 '' 'touch /tmp/ran-four'; packaged app four.txz
+run "$S"; says 'the wait went on' 'app.plg: updated: from 2026.06.01 to 2026.06.02'; notified 'the wait went on' normal 'Plugins: 1 updated'
+
+# A plugin that keeps up is not warned about, however long it has had an update waiting
+aged 24; release app 2026.06.05; packaged app five.txz; run "$S"; says 'the next one' 'app.plg: updated: from 2026.06.02 to 2026.06.03'; notified 'the next one' normal 'Plugins: 1 updated'
+aged 12; run "$S"; says 'seven days of releases' 'app.plg: waiting: version 2026.06.04 has waited 1 day of 3 days'; notified 'seven days of releases'
+
+# An older version whose author took its files away: Unraid's own test of its downloads stops it before any of it runs.
+# One warning when the updates have waited more than twice the wait, and no second one; the next version that has waited installs
+rm $web/four.txz $web/five.txz; aged 44; release app 2026.06.06; run "$S"; fault='download failure: Invalid URL / Server error response'
+says 'files that are gone' "app.plg: skipped: version 2026.06.04 did not pass Unraid's download test: four.txz $fault"; notified 'files that are gone'
+expect 'files that are gone' "$(at app) $([ -e /tmp/ran-four ] || echo 'its install did not start')" '2026.06.03 its install did not start'
+aged 66; run "$S"; notified 'six days of waiting' warning 'Plugins: 1 not updated'
+advice='Shorten the wait in the Auto Update NG settings, or update it on the Plugins page'
+says 'six days of waiting' "app.plg: not updated: its updates have waited 6 days: version 2026.06.05 did not pass Unraid's download test: five.txz $fault. $advice"
+run "$S"; notified 'the warning comes once'
+aged 5; run "$S"; says 'the next version that has waited' 'app.plg: updated: from 2026.06.03 to 2026.06.06'; notified 'the next version that has waited' normal 'Plugins: 1 updated'
+
+# A version its author took back during its wait is not installed
+release app 2026.06.08; run "$S"; aged 48; release app 2026.06.07; run "$S"; aged 24; run "$S"
+says 'a version taken back' 'app.plg: waiting: version 2026.06.07 has waited 1 day of 3 days'
+aged 48; run "$S"; says 'the version that took its place' 'app.plg: updated: from 2026.06.06 to 2026.06.07'; notified 'the version that took its place' normal 'Plugins: 1 updated'
+
+# An older version whose install fails is reported like any failed install, and Unraid adds a notification of its own
+release app 2026.06.09 '' 'exit 1'; run "$S"; aged 48; release app 2026.06.10; run "$S"; aged 24; run "$S"
+expect "Unraid's own notification" "$(grep -l 'Install error' /tmp/notifications/unread/*.notify | wc -l)" 1; grep -l 'Install error' /tmp/notifications/unread/*.notify | xargs rm
+says 'an older version that fails' "app.plg: not updated: version 2026.06.09 did not install: Unraid's installer said: run failed: '/bin/bash' returned 1"
+notified 'an older version that fails' warning 'Plugins: 1 not updated'; expect 'an older version that fails' "$(at app)" 2026.06.07
+aged 48; run "$S"; says 'the newest after it' 'app.plg: updated: from 2026.06.07 to 2026.06.10'; notified 'the newest after it' normal 'Plugins: 1 updated'
+expect 'nothing is kept once nothing waits' "$(cat $seen) $(find $flash/waiting -type f | wc -l)" '[] 0'
+
+# A version its author publishes again under the same number while it waits: the kept .plg is the one published last
+have re 2026.01.01; release re 2026.02.01; packaged re re-1.txz; R='{"selected": ["re.plg"], "delay": 3}'; run "$R"
+release re 2026.02.01; packaged re re-2.txz; rm $web/re-1.txz; run "$R"; aged 72; release re 2026.02.02; run "$R"
+says 'a version published again' 're.plg: updated: from 2026.01.01 to 2026.02.01'; notified 'a version published again' normal 'Plugins: 1 updated'
+
+# The folder of kept versions cannot be written: the run says so, and a version with no .plg kept is passed over once a newer one is out
+rm -rf $flash/waiting; touch $flash/waiting; release other 2026.07.01; run "$S"
+says 'a version that cannot be kept' "Auto Update NG: needs attention: $flash/waiting cannot be written, so a version that waits is passed over once a newer one is out: check the flash drive"
+notified 'a version that cannot be kept' alert 'Plugins: 1 needs attention'; aged 48; release other 2026.07.02; rm $flash/waiting
+run "$S"; says 'a version that was not kept' 'other.plg: waiting: version 2026.07.02 has waited 0 days of 3 days'; notified 'a version that was not kept'
 
 # A newer version whose file fails Unraid's validation: from 7.4.1 the run says why and keeps the wait; before, Unraid's check shows it up to date
 have val 2026.01.01; release val 2026.02.01; V='{"selected": ["val.plg"], "delay": 3}'
@@ -150,29 +200,29 @@ else
 fi
 
 # The record cannot be written, cannot be read, or was written while the clock ran ahead
-release other 2026.07.01; mkdir $seen.tmp; run "$S"; rmdir $seen.tmp
+release other 2026.07.03; mkdir $seen.tmp; run "$S"; rmdir $seen.tmp
 says 'a record that cannot be written' "Auto Update NG: needs attention: $seen cannot be written, so a plugin update's wait may start again on every run: check the flash drive"
 notified 'a record that cannot be written' alert 'Plugins: 1 needs attention'
 echo garbage > $seen; run "$S"; says 'a record that cannot be read' "$seen could not be read: every wait for a plugin update starts again"
-aged -240; run "$S"; says 'a time ahead of the clock' 'other.plg: waiting: version 2026.07.01 has waited 0 days of 3 days'
+aged -240; run "$S"; says 'a time ahead of the clock' 'other.plg: waiting: version 2026.07.03 has waited 0 days of 3 days'
 expect 'the stretch start ahead of the clock' "$(php -n -r 'echo max(array_column(json_decode(file_get_contents($argv[1]), true), "since")) <= time() ? "pulled back" : "ahead";' $seen)" 'pulled back'
-aged 71; run '{"selected": ["other.plg"], "delay": 3, "notify": false}'; says 'notifications off' 'other.plg: updated: from 2026.02.01 to 2026.07.01'; notified 'notifications off'
+aged 71; run '{"selected": ["other.plg"], "delay": 3, "notify": false}'; says 'notifications off' 'other.plg: updated: from 2026.02.01 to 2026.07.03'; notified 'notifications off'
 echo garbage > $seen; run "$S"; expect 'a record that cannot be read is replaced, with nothing waiting too' "$(cat $seen)" '[]'
 
 # A wrong setting stops the run before Unraid's check, and the run says so. A wait is a year at most
-release other 2026.07.02
+release other 2026.07.04
 for d in -1 366; do
-	run "{\"selected\": [\"other.plg\"], \"delay\": $d}"; expect "a wait of $d days stops the run" "$status $(at other)" '1 2026.07.01'
+	run "{\"selected\": [\"other.plg\"], \"delay\": $d}"; expect "a wait of $d days stops the run" "$status $(at other)" '1 2026.07.03'
 	says "a wait of $d days" "Plugins: could not check: the run stopped: $flash/settings.json: plugins.delay has a value that is not allowed"
 	notified "a wait of $d days" warning 'Plugins: 1 could not check'
 done
-run '{"selected": ["other.plg"], "delay": 365}'; says 'a wait of a year' 'other.plg: waiting: version 2026.07.02 has waited 0 days of 365 days'; notified 'a wait of a year'
+run '{"selected": ["other.plg"], "delay": 365}'; says 'a wait of a year' 'other.plg: waiting: version 2026.07.04 has waited 0 days of 365 days'; notified 'a wait of a year'
 
 # checkfails <script> <settings>: that check of Unraid's ends with an error: nothing is updated, and the run says so
 checkfails() {
 	chmod -x "$1"; run "$2"; chmod +x "$1"
 	says "Unraid's ${1##*/} check fails" "Unraid's check for updates: could not check: it ended with an error, so nothing was updated"
-	notified "Unraid's ${1##*/} check fails" warning 'Plugins: 1 could not check'; expect "Unraid's ${1##*/} check fails" "$(at other)" 2026.07.01
+	notified "Unraid's ${1##*/} check fails" warning 'Plugins: 1 could not check'; expect "Unraid's ${1##*/} check fails" "$(at other)" 2026.07.03
 }
 release other 2026.08.01; checkfails "$lang" '{"mode": "all", "delay": 0}'; checkfails "$unraid" '{"selected": ["other.plg"], "delay": 0}'
 
@@ -184,7 +234,7 @@ out=$($plugin/scripts/update_plugins 2>&1); expect 'a second start' "$out" 'Anot
 touch -d '2 hours ago' /var/run/auto.update.ng/update_plugins.pid
 run '{"selected": ["other.plg"], "delay": 0}'; notified 'a start while a run has gone on for two hours' warning 'Plugins: 1 could not check'
 says 'a start while a run has gone on for two hours' "Plugins: could not check: an earlier run started 120 minutes ago and is still going: an Unraid script it ran may be stuck"
-touch /tmp/go; wait "$first"; grep -qx 'other.plg: updated: from 2026.07.01 to 2026.09.01' /tmp/first-run || fail "the first run: $(cat /tmp/first-run)"
+touch /tmp/go; wait "$first"; grep -qx 'other.plg: updated: from 2026.07.03 to 2026.09.01' /tmp/first-run || fail "the first run: $(cat /tmp/first-run)"
 notified 'the first run' normal 'Plugins: 1 updated'
 
 clean

@@ -84,14 +84,23 @@ final class Plugins
         return is_string($version) && is_string($summary) ? "Unraid's check refused version $version: $summary" : "Unraid's check refused its newest version";
     }
 
-    /** Unraid's own update of $name to its newest file (a plugin's hook checks again first). @return string the last line its script said itself: its hooks print too */
-    public function update(string $name): string
+    /** What Unraid's own test said against a .plg's downloads, or null: each file it names with a hash still downloads and matches */
+    public function fault(string $file): ?string
+    {
+        exec(escapeshellarg(self::SCRIPTS . 'plugin') . ' validate ' . escapeshellarg($file) . ' 2>&1', $said, $status);
+        return $status === 0 ? null : (preg_replace('/^plugin: /', '', trim((string)end($said))) ?: 'it failed');
+    }
+
+    /** Unraid's own update of $name to its newest file, or to $older, a plugin's .plg of ours. @return string the last line its script said itself: its hooks print too */
+    public function update(string $name, ?string $older = null): string
     {
         $script = escapeshellarg(self::SCRIPTS . self::words($name)[0]);
         $pack = str_ends_with($name, '.xml');
+        // Unraid's update only installs the newest: its hook checks again first. Its install takes a newer file as an update
+        $command = $older === null ? 'update ' . escapeshellarg($pack ? substr($name, 5, -4) : $name) : 'install ' . escapeshellarg($older);
         // A file, not a pipe: a process the install leaves running would keep a pipe open. A new file each time, as in Hooks
         @unlink(self::OUTPUT);
-        exec("$script update " . escapeshellarg($pack ? substr($name, 5, -4) : $name) . ' > ' . escapeshellarg(self::OUTPUT) . ' 2>&1 < /dev/null');
+        exec("$script $command > " . escapeshellarg(self::OUTPUT) . ' 2>&1 < /dev/null');
         clearstatcache(true, "/var/log/plugins/$name");
         // Unraid unlists a pack before it installs the new one. After a failure its boot command lists the old one again
         if ($pack && !is_link("/var/log/plugins/$name")) exec("$script install " . escapeshellarg("/boot/config/plugins/$name") . ' > /dev/null 2>&1 < /dev/null');

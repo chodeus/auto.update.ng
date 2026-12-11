@@ -204,7 +204,7 @@ says 'a version that cannot be kept' "Auto Update NG: needs attention: $flash/wa
 notified 'a version that cannot be kept' alert 'Plugins: 1 needs attention'; aged 48; release other 2026.07.02; rm $flash/waiting
 run "$S"; says 'a version that was not kept' 'other.plg: waiting: version 2026.07.02 has waited 0 days of 3 days'; notified 'a version that was not kept'
 
-# A newer version whose file fails Unraid's validation: from 7.4.1 the run says why and keeps the wait; before, Unraid's check shows it up to date
+# A newer version whose file fails Unraid's validation: from Unraid 7.4.0 the run says why and keeps the wait; before, Unraid's check shows it up to date
 have val 2026.01.01; release val 2026.02.01; V='{"selected": ["val.plg"], "delay": 3}'
 run "$V"; says 'a newer version' 'val.plg: waiting: version 2026.02.01 has waited 0 days of 3 days'; broken val 2026.02.01; aged 24; run "$V"
 if grep -q '\.invalid' $docroot/plugins/dynamix.plugin.manager/pre-hooks/pre_plugin_checks; then

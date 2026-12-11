@@ -83,7 +83,7 @@ final class Plugins
         return $max && version_compare($unraid, $max, '>') ? "is for Unraid $max or older" : null;
     }
 
-    /** What Unraid's check wrote when it refused the newest .plg of $name, or null. Only 7.4.1 and later write it: before, the check shows the plugin up to date */
+    /** What Unraid's check wrote when it refused the newest .plg of $name, or null. Unraid writes it from 7.4.0: before, the check shows the plugin up to date */
     private static function marker(string $name): ?array
     {
         $marker = json_decode((string)@file_get_contents("/tmp/plugins/$name.invalid"), true);

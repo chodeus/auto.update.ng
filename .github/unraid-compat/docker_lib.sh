@@ -63,6 +63,19 @@ kept() {
 		echo abs(time() - ($r["time"] ?? 0)) < 900 ? "" : "NO TIME OF THIS RUN ", json_encode(array_diff_key($r, ["time" => 0]), JSON_UNESCAPED_SLASHES);' \
 		"/boot/config/plugins/auto.update.ng/last-run-$1.json"
 }
+# cron <webgui-tree>: Unraid's own update_cron, which takes the cron files of each plugin in /var/log/plugins; crontab stands in
+# for cron itself, in the two forms update_cron uses
+cron() {
+	[ -f "$1/sbin/update_cron" ] || fail "no update_cron under $1"
+	mkdir -p /var/log/plugins /etc/cron.d && install -m 755 "$1/sbin/update_cron" /usr/local/sbin/update_cron || fail 'update_cron did not install'
+	cat > /usr/bin/crontab <<'STUB'
+#!/bin/bash
+[ "$#:$1:$2:$3" = '3:-c:/etc/cron.d:-' ] && { cat > /etc/cron.d/root; exit; }
+[ "$#:$1:$2:$3" = '3:-c:/etc/cron.d:-d' ] && { rm -f /etc/cron.d/root; exit; }
+echo "crontab UNKNOWN $*" >> /var/log/aung-fakes.log; exit 1
+STUB
+	chmod +x /usr/bin/crontab
+}
 remote() { php "$here/fake/docker.php" remote "$@" || fail "remote $*"; }
 engine() { curl -s --unix-socket /var/run/docker.sock -X "$1" "http://docker$2"; } # engine <method> <path>
 # answer <key> <method> <path>: one value of Docker's JSON answer, or nothing

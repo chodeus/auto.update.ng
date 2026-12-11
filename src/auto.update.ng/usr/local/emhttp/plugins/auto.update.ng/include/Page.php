@@ -30,7 +30,7 @@ final class Page
     public function problem(): string
     {
         if ($this->unread === null) return '';
-        return '<p class="red-text" role="alert">' . self::esc($this->unread) . '. This page shows the defaults: Apply saves what it shows over that file.</p>';
+        return '<p class="red-text" role="alert" data-defaults>' . self::esc($this->unread) . '. This page shows the defaults: Apply saves what it shows over that file.</p>';
     }
 
     /** When the saved schedule starts this area's run. Nothing when the settings file cannot be read: it holds no schedule to tell */

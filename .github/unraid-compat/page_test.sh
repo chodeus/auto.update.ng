@@ -1,12 +1,12 @@
 #!/bin/bash
-# The settings page through Unraid's own template.php on one Unraid version: what each tab shows for the saved settings,
-# the last run, Unraid's Docker settings, and the containers and plugins of this server. Usage: page_test.sh <webgui-tree> <unraid-version>
+# The settings page through Unraid's template.php on one Unraid version: each tab for the saved settings, last run, Docker
+# settings, containers and plugins, then in a browser (jsdom) up to a save. Usage: page_test.sh <webgui-tree> <unraid-version>
 # shellcheck disable=SC2015,SC2016  # each chain ends in fail, which exits; the single-quoted code is PHP's to expand
 set -u
 # shellcheck source=.github/unraid-compat/docker_lib.sh
 . "$(dirname "$0")/docker_lib.sh" "$1" "$2"
 flash=/boot/config/plugins/auto.update.ng; state=/var/local/emhttp; web=http://127.0.0.1:8082
-mkdir -p $flash && cp -a "$here/../../src/auto.update.ng/usr/local/emhttp/plugins/auto.update.ng" $docroot/plugins/ || fail 'the plugin did not install'
+mkdir -p $flash && cron "$1" && cp -a "$here/../../src/auto.update.ng/usr/local/emhttp/plugins/auto.update.ng" $docroot/plugins/ || fail 'the plugin did not install'
 # What Unraid's page template reads of the server: the array started, a licence, root alone, no disks and no shares
 cat >> $state/var.ini <<'INI'
 COMMENT=""
@@ -66,6 +66,9 @@ saved() {
 		file_put_contents($argv[2], json_encode($s));' $docroot/plugins/auto.update.ng/include/Settings.php $file "$@" || fail "saved $*"
 	page
 }
+# browse <steps>: the page in a browser, and what the steps answer; browser.js has the names they use. held: the settings file as one line
+browse() { node "$here/browser.js" $web/Settings/AutoUpdateNG "$1" || fail "the browser stopped in: $1"; }
+held() { php -n -r 'echo json_encode(json_decode(file_get_contents($argv[1]), true));' $file; }
 
 # A fresh install: both tabs with their defaults in each theme; then, in the last theme, nothing run yet and nothing to apply
 for theme in black white azure gray; do
@@ -75,7 +78,9 @@ for theme in black white azure gray; do
 	expect "$theme: the plugins' defaults" "$(chosen "$p")" 'off|0|1|0|30||3|notify|selected'
 done
 expect 'a fresh install: no schedule, no run, and no alert' "$(shown "$d/p | $p/p")" 'Saved schedule: off.|Last run: none yet.|Saved schedule: off.|Last run: none yet.'
-for f in "$d" "$p"; do expect "Apply is off and Done is there: $f" "$(shown "count($f//input[@value='Apply'][@disabled][@class='lock']) + count($f//input[@value='Done'])")" 2; done
+for f in "$d" "$p"; do expect "Apply is off and Done is there: $f" "$(shown "count($f//button[.='Apply'][@disabled]) + count($f//input[@value='Done'])")" 2; done
+# jsdom keeps no history: a browser's Back and Firefox's reload refill a form's controls unless autocomplete is off (Chrome, seen)
+expect 'no browser puts unsaved values back' "$(shown "count(//form[@class='aung'][@autocomplete='off'])")" 2
 expect "Docker's own rows" "$(row "$d" 'Stop timeout')|$(row "$d" 'Script before the run')|$(row "$d" 'Script after the run')" "10 seconds (Unraid's Docker setting)|No script|No script"
 expect "the plugins tab has none of Docker's rows" "$(shown "count($p//dt[.='Stop timeout:' or .='Script before the run:' or .='Script after the run:'])")" 0
 expect 'no empty label' "$(shown "count(//form//dt[.=''])")" 0
@@ -149,9 +154,51 @@ engine DELETE '/containers/first?force=1' >/dev/null; saved '{"mode": "all", "se
 expect 'all containers' "$(shown "$d//div[@class='aung-choices']/p | $d//li[contains(., 'rider')]")" "Containers All 2 that can be updated|rider Stopped $T/web:latest Uses the network of a container that is gone."
 expect 'all containers: the switches' "$(switches "$d" checked) $(switches "$d" disabled) $(switches "$d" data-chosen)" 'rider|second api|lost|plain|rider|second|<i>gone</i> api|second|<i>gone</i>'
 expect 'all plugins' "$(shown "$p//div[@class='aung-choices']/p") $(switches "$p" checked) $(switches "$p" disabled)" 'Plugins All 3 that can be updated a<b>c.plg|app.plg|auto.update.ng.plg a<b>c.plg|app.plg|auto.update.ng.plg|local9.plg|Local10.plg|old.plg'
-# Unraid's own test says Docker is stopped; then a Docker that does not answer
+
+# In a browser: a tab shows the rows of its schedule alone. A change in one tab lets both apply, and taking it back lets neither
+saved '{"selected": ["second", "api", "<i>gone</i>"]}' '{"selected": ["app.plg", "old.plg"]}'
+own='Notifications|Stop timeout|Script before the run|Script after the run|Update'; all='api|lost|plain|rider|second|<i>gone</i>'
+expect 'no schedule, and nothing to apply' "$(browse 'return [rows(d), rows(p), apply()].join(" / ")')" "Run|$own -Day -Five / Run|Wait before installing|Notifications|Update -Day -Five / off | off"
+expect 'the rows of each schedule' "$(browse 'const out = []; for (const s of ["daily", "weekly", "monthly", "custom"]) { set(d, "schedule", s); out.push(rows(d)); } return out.join(" / ")')" \
+	"Run|Time|$own -Day -Five / Run|Day|Time|$own -Day -Five / Run|Day of month|Time|$own -Five / Run|Cron line|$own -Day"
+expect 'a change, and the change taken back' "$(browse 'set(p, "hour", "5"); const out = [apply()]; set(p, "hour", "0"); return out.concat(apply()).join(" / ")')" 'on "Unsaved changes" | on "Unsaved changes" / off | off'
+# All locks every switch, on for what can be updated, and Selected brings the choice back. A switch that is off for what cannot be updated is locked
+was="1 of 2 selected / on api|second|<i>gone</i> / locked lost|plain"
+expect 'All, then Selected again' "$(browse 'const out = [list(d)]; set(d, "mode", "all"); out.push(list(d)); set(d, "mode", "selected"); return out.concat(list(d)).join(" // ")')" "$was // All 2 that can be updated / on rider|second / locked $all // $was"
+expect 'the switches and the count' "$(browse 'for (const name of ["rider", "api", "api", "lost"]) flip(d, name); return list(d)')" '2 of 2 selected / on rider|second|<i>gone</i> / locked api|lost|plain'
+expect 'the filter looks in names and images, in any case' "$(browse 'const out = []; for (const text of ["SEC", "registry", "stopped", ""]) { find(d, text); out.push(shown(d)); } find(p, "zz"); return out.concat(shown(p)).join(" / ")')" \
+	"second / api|lost|plain|rider|second /  (No container matches that filter.) / $all /  (No plugin matches that filter.)"
+# Apply in one tab saves both, no control changes while the save waits, and the page loads again
+expect 'a save of both tabs' "$(browse 'set(d, "schedule", "weekly"); set(d, "weekday", "3"); set(d, "hour", "4"); set(d, "minute", "5"); d.elements.notify.click(); flip(d, "rider"); flip(d, "<i>gone</i>");
+	set(p, "schedule", "custom"); set(p, "cron", "  5   4 * * 0 "); set(p, "delay", "5"); set(p, "mode", "all"); press(p);
+	flip(d, "api"); const during = apply() + " / api " + d.querySelector("[value=api]").checked; await answered(); return during + " / " + reloads()')" 'off "Unsaved changes" | off "Unsaved changes" / api true / 1'
+expect 'a save of both tabs: the settings' "$(held)" '{"docker":{"schedule":"weekly","hour":4,"minute":5,"weekday":3,"day":1,"cron":"","mode":"selected","selected":["api","rider","second"],"notify":false},"plugins":{"schedule":"custom","hour":0,"minute":30,"weekday":0,"day":1,"cron":"5 4 * * 0","mode":"all","selected":["app.plg","old.plg"],"delay":5,"notify":true}}'
+page; expect 'a save of both tabs: the page after it, and cron' "$(shown "$d/p[1] | $p/p[1]") $(grep -c /scripts/update_ /etc/cron.d/root)" 'Saved schedule: every Wednesday at 04:05.|Saved schedule: the cron line 5 4 * * 0. 2'
+# What the server refuses is told as it answers, in both tabs; so is an answer that confirms nothing, as when Unraid turns the token away. Nothing is saved
+no='has a value that is not allowed"!'; lost='"The save was not confirmed. Reload the page to see what is saved."!'
+expect 'a cron line the server refuses, then no number of days' "$(browse 'set(d, "schedule", "custom"); set(d, "cron", "61 * * * *"); press(d); await answered(); const out = [apply()];
+	set(d, "schedule", "weekly"); set(p, "delay", ""); press(p); await answered(); return out.concat(apply(), reloads()).join(" / ")')" "on \"docker.cron $no | on \"docker.cron $no / on \"plugins.delay $no | on \"plugins.delay $no / 0"
+expect 'a token Unraid turns away, then the edit taken back, and a switch flipped' "$(browse 'window.csrf_token = "stale"; set(d, "hour", "6"); press(d); await answered(); const out = [apply()];
+	flip(d, "api"); set(d, "hour", "4"); return out.concat(apply(), "api " + d.querySelector("[value=api]").checked, reloads()).join(" / ")')" \
+	"on $lost | on $lost / on \"Unsaved changes\" | on \"Unsaved changes\" / api false / 0"
+expect 'nothing of the three was saved' "$(held | grep -c '"hour":4,.*"delay":5')" 1
+# A save that wrote the file but not the schedule is told, and Apply stays on with the edit taken back: the file holds it
+printf '#!/bin/bash\ncat > /dev/null; exit 1\n' > /usr/bin/crontab
+half="\"The settings are saved, but the schedule could not be set: Unraid's update_cron ended with an error: \"!"
+expect 'a save the schedule did not follow, then the edit taken back' "$(browse 'set(d, "schedule", "daily"); press(d); await answered(); const out = [apply()];
+	set(d, "schedule", "weekly"); return out.concat(apply(), reloads()).join(" / ")')" "on $half | on $half / on \"Unsaved changes\" | on \"Unsaved changes\" / 0"
+expect 'a save the schedule did not follow: the file holds the edit' "$(held | grep -o '"docker":{"schedule":"[a-z]*"')" '"docker":{"schedule":"daily"'
+cron "$1"
+# Settings that cannot be used: Apply is on as the page loads, and saves the defaults the page shows
+echo '{"docker": {"hour": 24}}' > $file
+expect 'settings that cannot be used: Apply is on' "$(browse 'const out = [apply()]; press(d); await answered(); return out.concat(reloads()).join(" / ")')" 'on "Unsaved changes" | on "Unsaved changes" / 1'
+expect 'settings that cannot be used: the defaults are saved' "$(held)" "$(php -n -r 'require $argv[1]; echo json_encode(AutoUpdateNG\Settings::DEFAULTS);' $docroot/plugins/auto.update.ng/include/Settings.php)"
+
+# Unraid's own test says Docker is stopped: no list, and a save keeps the choice it cannot show. Then a Docker that does not answer
+saved '{"selected": ["second", "api"]}' '{}'
 dockerd=$(cat /var/run/dockerd.pid); rm /var/run/dockerd.pid; page
 expect 'Docker is stopped' "$(listed "$d")" 'Containers Docker is not running, so the container list cannot be read. Runs do nothing until Docker is back.'
+expect 'Docker is stopped: a save' "$(browse 'd.elements.notify.click(); press(d); await answered(); return reloads()') $(held | grep -o '"selected":\["second","api"\],"notify":false')" '1 "selected":["second","api"],"notify":false'
 kill "$dockerd"; wait "$dockerd" 2>/dev/null; echo $$ > /var/run/dockerd.pid; page; rm /var/run/dockerd.pid
 expect 'Docker does not answer' "$(listed "$d")" "Containers Docker's container list could not be read."
 

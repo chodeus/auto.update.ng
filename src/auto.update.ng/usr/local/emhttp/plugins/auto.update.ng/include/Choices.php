@@ -4,6 +4,9 @@ namespace AutoUpdateNG;
 /** The containers or plugins a tab of the settings page lists, each with its switch. Every name and note is escaped here. */
 final class Choices
 {
+    // For each list: what its filter looks in, and what it calls one row
+    private const FILTER = ['Containers' => ['name or image', 'container'], 'Plugins' => ['name', 'plugin']];
+
     /** @param ?list<array{name: string, state: string, detail: string, can: bool, notes: list<string>}> $rows null with $problem: there is no list */
     private function __construct(private string $title, private array $settings, private ?array $rows, private string $problem = '') {}
 
@@ -52,7 +55,12 @@ final class Choices
     public function html(): string
     {
         $title = "<div class=\"aung-choices\"><p><strong>$this->title</strong> ";
-        if ($this->rows === null) return "$title<span class=\"orange-text\">$this->problem</span></p></div>";
+        if ($this->rows === null) {
+            // With no list to switch, a save sends each saved name back as it is
+            $kept = '';
+            foreach ($this->settings['selected'] as $name) $kept .= '<input type="hidden" name="selected" value="' . Page::esc($name) . '">';
+            return "$title<span class=\"orange-text\">$this->problem</span></p>$kept</div>";
+        }
         $all = $this->settings['mode'] === 'all';
         $rows = $this->rows;
         foreach (array_diff($this->settings['selected'], array_column($rows, 'name')) as $name) {
@@ -76,6 +84,11 @@ final class Choices
             foreach ($row['notes'] as $note) $items .= ' <span class="aung-note">' . Page::esc($note) . '.</span>';
             $items .= '</li>';
         }
-        return $title . ($all ? "All $can that can be updated" : "$on of $can selected") . "</p><ul>$items</ul></div>";
+        [$every, $of] = ["All $can that can be updated", " of $can selected"];
+        [$in, $one] = self::FILTER[$this->title];
+        // settings.js keeps the count in step from the two texts. The class lock keeps Unraid's own script off the filter
+        $title .= "<span class=\"aung-count\" data-all=\"$every\" data-of=\"$of\">" . ($all ? $every : $on . $of) . '</span>';
+        if ($rows) $title .= " <input type=\"text\" class=\"aung-filter lock\" placeholder=\"Filter by $in\" aria-label=\"Filter by $in\">";
+        return "$title</p><ul>$items</ul><div class=\"aung-none\" hidden>No $one matches that filter.</div></div>";
     }
 }

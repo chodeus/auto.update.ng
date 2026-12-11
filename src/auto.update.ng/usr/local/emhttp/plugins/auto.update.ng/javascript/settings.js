@@ -1,0 +1,108 @@
+// The settings page's script. Both tabs are one page and one save: it loads after the last tab (AutoUpdateNGPlugins.page).
+(() => {
+  const UNCONFIRMED = 'The save was not confirmed. Reload the page to see what is saved.';
+  // The schedules that use each row, by the name of a control in the row
+  const ROWS = {weekday: ['weekly'], day: ['monthly'], hour: ['daily', 'weekly', 'monthly'], cron: ['custom']};
+  const forms = [...document.querySelectorAll('form.aung')];
+  const switches = form => [...form.querySelectorAll('input[role=switch][name=selected]')];
+  const can = sw => !sw.closest('li').classList.contains('aung-not');
+
+  /** One tab's settings as Settings::save takes them */
+  function settings(form) {
+    const f = form.elements;
+    const out = {schedule: f.schedule.value, mode: f.mode.value, notify: f.notify.checked};
+    for (const name of ['hour', 'minute', 'weekday', 'day']) out[name] = Number(f[name].value);
+    // A line typed under another schedule is not on the page: the saved one stays
+    out.cron = out.schedule === 'custom' ? f.cron.value.trim().replace(/\s+/g, ' ') : f.cron.defaultValue;
+    // No number is NaN, which goes as null: the server refuses it
+    if (f.delay) out.delay = f.delay.valueAsNumber;
+    // A hidden input is a saved name of a list that could not be read: see Choices::html()
+    out.selected = [...form.querySelectorAll('[name=selected]')].filter(i => i.type === 'hidden' || i.hasAttribute('data-chosen')).map(i => i.value);
+    return out;
+  }
+  const all = () => JSON.stringify(Object.fromEntries(forms.map(form => [form.dataset.area, settings(form)])));
+
+  /** The rows of the tab's schedule, with their help */
+  function showRows(form) {
+    const f = form.elements;
+    for (const [name, schedules] of Object.entries(ROWS)) {
+      const value = f[name].closest('dd');
+      for (const part of [value.previousElementSibling, value]) part.hidden = !schedules.includes(f.schedule.value);
+    }
+    // A row's help is the blockquote after the dl that row ends
+    for (const help of form.querySelectorAll('dl + blockquote')) help.hidden = help.previousElementSibling.lastElementChild.hidden;
+  }
+
+  /** The switches by the rule of Choices::html(), and the count: none when the list could not be read */
+  function showSwitches(form) {
+    const every = form.elements.mode.value === 'all';
+    for (const sw of switches(form)) {
+      const chosen = sw.hasAttribute('data-chosen');
+      sw.checked = every ? can(sw) : chosen;
+      sw.disabled = every || !(can(sw) || chosen);
+    }
+    const count = form.querySelector('.aung-count');
+    if (count) count.textContent = every ? count.dataset.all : switches(form).filter(sw => sw.checked && can(sw)).length + count.dataset.of;
+  }
+
+  /** The rows the filter leaves: no filter for a list with no row */
+  function showFilter(form) {
+    const filter = form.querySelector('.aung-filter');
+    if (!filter) return;
+    const rows = [...form.querySelectorAll('.aung-choices li')];
+    for (const row of rows) {
+      const text = row.querySelector('label').textContent + ' ' + (row.querySelector('.aung-detail')?.textContent ?? '');
+      row.hidden = !text.toLowerCase().includes(filter.value.trim().toLowerCase());
+    }
+    form.querySelector('.aung-none').hidden = rows.some(row => !row.hidden);
+  }
+  const show = form => { showRows(form); showSwitches(form); showFilter(form); };
+
+  // What the page held as it loaded, or null while what the file holds is not known: the defaults shown (Page::problem()), a save unconfirmed.
+  // Read from the live controls: the form's autocomplete=off (Tab.php) keeps a browser from refilling unsaved values on Back or reload
+  let loaded = document.querySelector('form.aung [data-defaults]') ? null : all();
+  /** Apply is on in both tabs while the page differs from what it loaded; problem is what a failed save answered */
+  function state(problem = '') {
+    const unsaved = all() !== loaded;
+    for (const form of forms) {
+      form.elements.apply.disabled = !unsaved;
+      const status = form.querySelector('.aung-status');
+      status.textContent = problem || (unsaved ? 'Unsaved changes' : '');
+      status.classList.toggle('red-text', problem !== '');
+    }
+  }
+
+  /** Every control is off while a save waits: an edit then would be lost when the saved page reloads */
+  function lock(on) {
+    for (const form of forms) for (const control of form.elements) control.disabled = on;
+    if (!on) forms.forEach(show);
+  }
+
+  function save() {
+    const sent = all();
+    lock(true);
+    // Unraid's page adds its token to every post. Only an answer that says saved reloads the page: see Save.php
+    $.post('/plugins/auto.update.ng/include/Save.php', {settings: sent}, null, 'json')
+      .done(answer => answer?.saved === true ? location.reload() : failed(answer))
+      .fail(() => failed(null));
+  }
+  /** A refusal left the file as it was; a file written without its schedule (settings answered), or no answer, leaves it unknown */
+  function failed(answer) {
+    lock(false);
+    if (!answer?.error || answer.settings) loaded = null;
+    state(answer?.error || UNCONFIRMED);
+  }
+
+  for (const form of forms) {
+    for (const type of ['input', 'change']) {
+      form.addEventListener(type, event => {
+        if (event.target.name === 'selected') event.target.toggleAttribute('data-chosen', event.target.checked);
+        show(form);
+        state();
+      });
+    }
+    form.elements.apply.addEventListener('click', save);
+    show(form);
+  }
+  state();
+})();

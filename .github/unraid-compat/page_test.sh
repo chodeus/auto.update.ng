@@ -1,6 +1,6 @@
 #!/bin/bash
 # The settings page through Unraid's own template.php on one Unraid version: what each tab shows for the saved settings,
-# the last run and Unraid's Docker settings. Usage: page_test.sh <webgui-tree> <unraid-version>
+# the last run, Unraid's Docker settings, and the containers and plugins of this server. Usage: page_test.sh <webgui-tree> <unraid-version>
 # shellcheck disable=SC2015,SC2016  # each chain ends in fail, which exits; the single-quoted code is PHP's to expand
 set -u
 # shellcheck source=.github/unraid-compat/docker_lib.sh
@@ -52,39 +52,51 @@ shown() {
 		foreach ($found instanceof DOMNodeList ? $found : [$found] as $n) $out[] = trim(preg_replace("/\s+/", " ", $n->textContent ?? $n));
 		echo implode("|", $out);' -- "$1" <<< "$html"
 }
-# chosen <form>: that tab's schedule, day, day of month, hour and minute, its cron line, its wait if it has one, and its boxes that are on
-chosen() { shown "$1//select/option[@selected]/@value | $1//input[@name='cron' or @name='delay']/@value | $1//input[@checked]/@name"; }
+# chosen <form>: that tab's schedule, day, day of month, hour and minute, its cron line, its wait if it has one, its notifications when on, and what it updates
+chosen() { shown "$1//select/option[@selected]/@value | $1//input[@name='cron' or @name='delay']/@value | $1//dd//input[@checked]/@name"; }
+# listed <form>: that tab's count and each row of its list; switches <form> <attribute>: the rows whose switch has it
+listed() { shown "$1//div[@class='aung-choices']/p | $1//div[@class='aung-choices']/ul/li"; }
+switches() { shown "$1//li//input[@role='switch'][@name='selected'][@$2]/@value"; }
 # row <form> <label>: what that tab shows beside the label
 row() { shown "$1//dt[.='$2:']/following-sibling::dd[1]"; }
 d="//form[@data-area='docker']"; p="//form[@data-area='plugins']"; file=$flash/settings.json
+# saved <Docker's settings> <the plugins' settings>: the settings file holds the defaults with these changes, and the page is read again
+saved() {
+	php -n -r 'require $argv[1]; $s = AutoUpdateNG\Settings::DEFAULTS; foreach (["docker", "plugins"] as $i => $a) $s[$a] = json_decode($argv[3 + $i], true) + $s[$a];
+		file_put_contents($argv[2], json_encode($s));' $docroot/plugins/auto.update.ng/include/Settings.php $file "$@" || fail "saved $*"
+	page
+}
 
 # A fresh install: both tabs with their defaults in each theme; then, in the last theme, nothing run yet and nothing to apply
 for theme in black white azure gray; do
 	page $theme
 	expect "$theme: the tabs" "$(shown "//div[@class='tab']/label | //*[@role='tablist']//*[@role='tab']")" 'Docker|Plugins'
-	expect "$theme: Docker's defaults" "$(chosen "$d")" 'off|0|1|1|0||notify'
-	expect "$theme: the plugins' defaults" "$(chosen "$p")" 'off|0|1|0|30||3|notify'
+	expect "$theme: Docker's defaults" "$(chosen "$d")" 'off|0|1|1|0||notify|selected'
+	expect "$theme: the plugins' defaults" "$(chosen "$p")" 'off|0|1|0|30||3|notify|selected'
 done
-expect 'a fresh install: no run, and no alert' "$(shown "$d/p | $p/p")" 'Last run: none yet.|Last run: none yet.'
+expect 'a fresh install: no schedule, no run, and no alert' "$(shown "$d/p | $p/p")" 'Saved schedule: off.|Last run: none yet.|Saved schedule: off.|Last run: none yet.'
 for f in "$d" "$p"; do expect "Apply is off and Done is there: $f" "$(shown "count($f//input[@value='Apply'][@disabled][@class='lock']) + count($f//input[@value='Done'])")" 2; done
 expect "Docker's own rows" "$(row "$d" 'Stop timeout')|$(row "$d" 'Script before the run')|$(row "$d" 'Script after the run')" "10 seconds (Unraid's Docker setting)|No script|No script"
 expect "the plugins tab has none of Docker's rows" "$(shown "count($p//dt[.='Stop timeout:' or .='Script before the run:' or .='Script after the run:'])")" 0
 expect 'no empty label' "$(shown "count(//form//dt[.=''])")" 0
 expect 'the wait takes what a save takes' "$(shown "$p//input[@name='delay']/@min | $p//input[@name='delay']/@max")" '0|365'
+expect 'a fresh install: nothing to list' "$(listed "$d") $(listed "$p")" 'Containers 0 of 0 selected Plugins 0 of 0 selected'
 
 # What is saved is what each tab shows
-cat > $file <<'JSON'
-{"docker": {"schedule": "weekly", "hour": 4, "minute": 5, "weekday": 3, "day": 28, "cron": "*/30 0-6 * * 1-5", "mode": "all", "selected": [], "notify": false},
- "plugins": {"schedule": "custom", "hour": 23, "minute": 59, "weekday": 6, "day": 15, "cron": "5 4 * * 0", "mode": "selected", "selected": [], "delay": 0, "notify": true}}
-JSON
-page; expect 'saved settings: Docker' "$(chosen "$d")" 'weekly|3|28|4|5|*/30 0-6 * * 1-5'
-expect 'saved settings: plugins' "$(chosen "$p")" 'custom|6|15|23|59|5 4 * * 0|0|notify'
+saved '{"schedule": "weekly", "hour": 4, "minute": 5, "weekday": 3, "day": 28, "cron": "*/30 0-6 * * 1-5", "mode": "all", "notify": false}' \
+	'{"schedule": "custom", "hour": 23, "minute": 59, "weekday": 6, "day": 15, "cron": "5 4 * * 0", "delay": 0}'
+expect 'saved settings: Docker' "$(chosen "$d")" 'weekly|3|28|4|5|*/30 0-6 * * 1-5|all'
+expect 'saved settings: plugins' "$(chosen "$p")" 'custom|6|15|23|59|5 4 * * 0|0|notify|selected'
+expect 'a weekly schedule and a cron line' "$(shown "$d/p[1] | $p/p[1]")" 'Saved schedule: every Wednesday at 04:05.|Saved schedule: the cron line 5 4 * * 0.'
+saved '{"schedule": "daily"}' '{"schedule": "monthly", "day": 28}'
+expect 'a daily and a monthly schedule' "$(shown "$d/p[1] | $p/p[1]")" 'Saved schedule: every day at 01:00.|Saved schedule: day 28 of every month at 00:30.'
 
 # A settings file that cannot be used: each tab says why, and shows the defaults
 echo '{"docker": {"hour": 24}}' > $file; page
 alert="$file: docker.hour has a value that is not allowed. This page shows the defaults: Apply saves what it shows over that file."
-expect 'settings that cannot be used' "$(shown "//form/p[@role='alert']")" "$alert|$alert"
-expect 'settings that cannot be used: the defaults' "$(chosen "$d") $(chosen "$p")" 'off|0|1|1|0||notify off|0|1|0|30||3|notify'
+expect 'settings that cannot be used, and so no schedule to tell' "$(shown "//form/p[1]")" "$alert|$alert"
+expect 'settings that cannot be used: no schedule is told' "$(shown "count(//form/p[starts-with(., 'Saved schedule')])")" 0
+expect 'settings that cannot be used: the defaults' "$(chosen "$d") $(chosen "$p")" 'off|0|1|1|0||notify|selected off|0|1|0|30||3|notify|selected'
 rm $file
 
 # Each area's last run as its record tells it; what a run wrote is shown as text
@@ -93,15 +105,15 @@ cat > $flash/last-run-docker.json <<'JSON'
  "lines": ["web: updated", "db: updated", "<b>x</b> & \"y\": needs attention: it is gone"], "ended": "Docker: 2 updated, 1 needs attention <i>"}
 JSON
 echo '{"time": "yesterday"}' > $flash/last-run-plugins.json; page
-expect 'the last Docker run' "$(shown "$d/p | $d/ul/li")" 'Last run: Wednesday 9 December 2026, 01:00. 2 updated, 0 not updated, 1 needs attention, 0 could not check.|web: updated|db: updated|<b>x</b> & "y": needs attention: it is gone|Its log ended with: Docker: 2 updated, 1 needs attention <i>'
+expect 'the last Docker run' "$(shown "$d/p | $d/ul/li")" 'Saved schedule: off.|Last run: Wednesday 9 December 2026, 01:00. 2 updated, 0 not updated, 1 needs attention, 0 could not check.|web: updated|db: updated|<b>x</b> & "y": needs attention: it is gone|Its log ended with: Docker: 2 updated, 1 needs attention <i>'
 expect 'what needs attention stands out' "$(shown "$d/p/span[@class='red-text']")" '1 needs attention'
-expect 'a record that cannot be read' "$(shown "$p/p")" "Last run: $flash/last-run-plugins.json could not be read."
+expect 'a record that cannot be read' "$(shown "$p/p[2]")" "Last run: $flash/last-run-plugins.json could not be read."
 for bad in 'not json' '"counts": 1, "lines": [], "ended": ""' '"counts": {}, "lines": "x", "ended": ""' '"counts": {}, "lines": [], "ended": 5'; do
 	[ "$bad" = 'not json' ] && echo "$bad" > $flash/last-run-plugins.json || echo "{\"time\": 1796778000, $bad}" > $flash/last-run-plugins.json
-	page; expect "a record that cannot be read: $bad" "$(shown "$p/p")" "Last run: $flash/last-run-plugins.json could not be read."
+	page; expect "a record that cannot be read: $bad" "$(shown "$p/p[2]")" "Last run: $flash/last-run-plugins.json could not be read."
 done
 echo '{"time": 1796778000, "counts": {"updated": 0, "not updated": 0, "needs attention": 0, "could not check": 0}, "lines": [], "ended": "Docker is not running: nothing was checked"}' > $flash/last-run-docker.json
-page; expect 'a run with no outcome' "$(shown "$d/p | $d/ul/li | $d/p/span")" 'Last run: Wednesday 9 December 2026, 01:00. 0 updated, 0 not updated, 0 needs attention, 0 could not check.|Its log ended with: Docker is not running: nothing was checked'
+page; expect 'a run with no outcome' "$(shown "$d/p | $d/ul/li | $d/p/span")" 'Saved schedule: off.|Last run: Wednesday 9 December 2026, 01:00. 0 updated, 0 not updated, 0 needs attention, 0 could not check.|Its log ended with: Docker is not running: nothing was checked'
 
 # The Docker run's own scripts, and Unraid's stop timeout as its Docker settings hold it
 mkdir -p $flash/hooks && echo true > $flash/hooks/after-all
@@ -110,6 +122,34 @@ for t in '30:30 seconds' '1:1 second' ':not set'; do
 	expect "a stop timeout of '${t%%:*}'" "$(row "$d" 'Stop timeout')" "${t#*:} (Unraid's Docker setting)"
 done
 expect 'the scripts' "$(row "$d" 'Script before the run')|$(row "$d" 'Script after the run')" "No script|$flash/hooks/after-all"
+
+# Docker's containers in Unraid's order: what the run cannot update says why, and a selected name Docker lacks has a row. What a label or the settings file names is shown as text
+T=registry.test/app; image $T/web:latest web1; managed first $T/web:latest; start first; engine POST /containers/first/pause >/dev/null
+managed second $T/web:latest; managed rider $T/web:latest container:first; managed lost $T/web:latest; rm $templates/my-lost.xml
+docker run -d --name=api -l net.unraid.docker.managed=composeman -l 'com.docker.compose.project=<b>stack</b>' $T/web:latest >/dev/null && docker create --name=plain $T/web:latest >/dev/null || fail 'no container of another tool'
+mkdir -p $flash/hooks/before $flash/hooks/after && echo true > $flash/hooks/before/second && echo true > $flash/hooks/after/second
+not="Not updated here: Unraid's Docker manager did not make it"
+saved '{"selected": ["second", "api", "<i>gone</i>"]}' '{"selected": ["app.plg", "old.plg"]}'
+expect 'the containers' "$(listed "$d")" "Containers 1 of 3 selected|api Running $T/web:latest $not (Compose project <b>stack</b>).|first Paused $T/web:latest|lost Stopped $T/web:latest Not updated here: Unraid has no template for it.|plain Stopped $T/web:latest $not.|rider Stopped $T/web:latest Uses the network of first.|second Stopped $T/web:latest Own script before its update. Own script after its update.|<i>gone</i> Missing Not on this server now: your choice is kept."
+expect 'the selected containers are on' "$(switches "$d" checked) $(switches "$d" data-chosen)" 'api|second|<i>gone</i> api|second|<i>gone</i>'
+expect 'a switch is off for what cannot be updated and is not selected' "$(switches "$d" disabled) $(shown "$d//li[@class='aung-not']//input/@value")" 'lost|plain api|lost|plain|<i>gone</i>'
+# Every plugin Unraid lists, the OS and the language packs left out; one with no address to check; each newer version a run saw; a selected plugin that is not installed
+mkdir -p /var/log/plugins && for n in app.plg auto.update.ng.plg 'a<b>c.plg' local.plg unRAIDServer.plg lang-xx_XX.xml; do ln -s "/boot/config/plugins/$n" "/var/log/plugins/$n" || fail 'no plugin'; done
+for n in app.plg auto.update.ng.plg 'a<b>c.plg' unRAIDServer.plg; do echo '<?xml version="1.0"?><PLUGIN name="x" version="1" pluginURL="http://example.test/x.plg"/>' > "/boot/config/plugins/$n"; done
+echo '<?xml version="1.0"?><PLUGIN name="local" version="1"/>' > /boot/config/plugins/local.plg
+echo '{"app.plg": {"waiting": [{"version": "2026.02.02", "seen": 1796778000}, {"version": "2026.02.05", "seen": 1796864400}], "since": 1796778000, "warned": false}, "a<b>c.plg": {"waiting": [{"version": 7, "seen": 1796778000}]}}' > $flash/plugins-seen.json; page
+expect 'the plugins' "$(listed "$p")" 'Plugins 1 of 3 selected|a<b>c.plg|app.plg A run saw version 2026.02.02 on 9 December 2026 and did not install it. A run saw version 2026.02.05 on 10 December 2026 and did not install it.|auto.update.ng.plg Goes last when it is updated.|local.plg Not updated here: its .plg names no address to check for updates.|old.plg Missing Not on this server now: your choice is kept.'
+expect 'the selected plugins are on' "$(switches "$p" checked) $(switches "$p" disabled)" 'app.plg|old.plg local.plg'
+# Under All every switch is locked: on for what can be updated, with the saved choice kept. The owner of a network is gone
+engine DELETE '/containers/first?force=1' >/dev/null; saved '{"mode": "all", "selected": ["second", "api", "<i>gone</i>"]}' '{"mode": "all", "selected": ["app.plg", "old.plg"]}'
+expect 'all containers' "$(shown "$d//div[@class='aung-choices']/p | $d//li[contains(., 'rider')]")" "Containers All 2 that can be updated|rider Stopped $T/web:latest Uses the network of a container that is gone."
+expect 'all containers: the switches' "$(switches "$d" checked) $(switches "$d" disabled) $(switches "$d" data-chosen)" 'rider|second api|lost|plain|rider|second|<i>gone</i> api|second|<i>gone</i>'
+expect 'all plugins' "$(shown "$p//div[@class='aung-choices']/p") $(switches "$p" checked) $(switches "$p" disabled)" 'Plugins All 3 that can be updated a<b>c.plg|app.plg|auto.update.ng.plg a<b>c.plg|app.plg|auto.update.ng.plg|local.plg|old.plg'
+# Unraid's own test says Docker is stopped; then a Docker that does not answer
+dockerd=$(cat /var/run/dockerd.pid); rm /var/run/dockerd.pid; page
+expect 'Docker is stopped' "$(listed "$d")" 'Containers Docker is not running, so the container list cannot be read. Runs do nothing until Docker is back.'
+kill "$dockerd"; wait "$dockerd" 2>/dev/null; echo $$ > /var/run/dockerd.pid; page; rm /var/run/dockerd.pid
+expect 'Docker does not answer' "$(listed "$d")" "Containers Docker's container list could not be read."
 
 # Unraid runs the .page files and Tab.php through eval: PHP's message for them names no file of ours below 7.2
 ! grep -F "eval()'d code" /var/log/phplog || fail 'PHP reported on code a page ran'

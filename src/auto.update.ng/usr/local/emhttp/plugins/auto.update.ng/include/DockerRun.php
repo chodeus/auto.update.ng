@@ -42,9 +42,10 @@ final class DockerRun
         foreach ($containers as $c) {
             $name = (string)$c['Name'];
             if (!$all && !in_array($name, $this->settings['selected'], true)) continue;
-            if ($c['Manager'] !== 'dockerman' || !$c['Template']) {
+            $why = Docker::notUpdatable($c);
+            if ($why !== null) {
                 // Under "all" this is every Compose container, every night: say it only for one the user chose
-                if (!$all) $this->report->log("$name: skipped, " . ($c['Manager'] === 'dockerman' ? 'Unraid has no template for it' : "Unraid's Docker manager did not make it"));
+                if (!$all) $this->report->log("$name: skipped, $why");
                 continue;
             }
             // Unraid's flag only says where to look: 'true' is up to date, 'false' an update, anything else unknown

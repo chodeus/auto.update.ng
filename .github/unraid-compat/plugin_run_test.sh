@@ -247,6 +247,7 @@ release other 2026.09.01 '' 'touch /tmp/installing; while [ ! -e /tmp/go ]; do s
 was=$(kept plugins); $plugin/scripts/update_plugins > /tmp/first-run 2>&1 & first=$!
 for _ in $(seq 100); do [ -e /tmp/installing ] && break; sleep 0.1; done; [ -e /tmp/installing ] || fail 'the first run did not reach its install'
 going='true|A run is going. Its lines so far:|other.plg: updating from 2026.07.03 to 2026.09.01'; expect 'the Log tab while a run goes' "$(tab)" "$going"
+mv $live $live.away; expect 'the Log tab while a run goes and its live log cannot be read' "$(tab)" "true|A run is going. $live could not be read.|"; mv $live.away $live
 out=$($plugin/scripts/update_plugins 2>&1); expect 'a second start' "$out" 'Plugins: another run is still going: this one ends'
 expect 'a second start leaves the last run and the live log as they were' "$(kept plugins)|$(tab)" "$was|$going"
 touch -d '2 hours ago' /var/run/auto.update.ng/update_plugins.pid

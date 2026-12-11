@@ -1,5 +1,5 @@
 <?php
-// The Log tab asks here while a run goes. It only reads, so it answers a GET: Unraid's prepend file checks the token of a POST alone.
+// The Log tab asks here again every few seconds. It only reads, so it answers a GET: Unraid's prepend file checks the token of a POST alone.
 namespace AutoUpdateNG;
 
 foreach (['State', 'Lock', 'Report', 'Cron', 'Page', 'LogTab'] as $file) require_once __DIR__ . "/$file.php";

@@ -231,10 +231,10 @@ expect 'a run as it goes: Log.php' "$(ask area=docker)" '{"running":true,"said":
 mv $docroot/plugins/auto.update.ng/include/Log.php /tmp/Log.php
 # The browser asks for a static file, which the web server logs, once it has seen the failed answer; the run ends a minute later at most
 (for _ in $(seq 600); do grep -qF 'GET /robots.txt?put-back' /var/log/web.log && break; sleep 0.1; done; mv /tmp/Log.php $docroot/plugins/auto.update.ng/include/; sleep 1; touch /tmp/go) &
-ended=$(browse 'const out = [logged("docker")]; await until("docker", "Asking the server for the log failed"); out.push(logged("docker")); window.$.get("/robots.txt?put-back");
+ended=$(browse 'const out = [logged("docker")]; await pause(3500); out.push(asked("docker")); await until("docker", "Asking the server for the log failed"); out.push(logged("docker")); window.$.get("/robots.txt?put-back");
 	await until("docker", "The last run"); out.push(logged("docker")); const asks = asked("docker"); await pause(7000); return out.concat(asked("docker") - asks).join(" / ")')
 wait $run; when=$(date -u -d "@$(php -n -r 'echo json_decode(file_get_contents($argv[1]), true)["time"];' $flash/last-run-docker.json)" '+%A %-d %B %Y, %H:%M')
-expect 'a run as it goes, an answer that failed, then the log it kept' "$ended" "A run is going. Its lines so far: $lines / Asking the server for the log failed: asking again. $lines / The last run, on $when: $lines|after-all hook: done|Docker: 1 not updated / 0"
+expect 'a run as it goes, an answer that failed, then the log it kept' "$ended" "A run is going. Its lines so far: $lines / 1 / Asking the server for the log failed: asking again. $lines / The last run, on $when: $lines|after-all hook: done|Docker: 1 not updated / 0"
 first=$when
 # A page opened while no run goes shows a run that starts after its first answer, once it asks again
 rm /tmp/go /tmp/waiting

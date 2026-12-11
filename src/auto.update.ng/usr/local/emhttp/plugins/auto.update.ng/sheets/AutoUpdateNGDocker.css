@@ -42,7 +42,7 @@
 }
 .aung-row {
   display: grid;
-  grid-template-columns: 35% 1fr;
+  grid-template-columns: 35% minmax(0, 1fr);
   align-items: center;
   gap: 0 20px;
   min-height: 44px;
@@ -80,6 +80,8 @@
 .aung-row > select,
 .aung-row > input[type=text] { width: min(100%, 400px); }
 .aung-row > select[name=day] { width: min(100%, 150px); }
+/* A script's path has no break point of its own */
+.aung-row code { overflow-wrap: anywhere; }
 .aung-pair {
   display: flex;
   align-items: center;
@@ -176,7 +178,7 @@
 .aung-foot button,
 .aung-foot input { margin: 0; }
 .aung-status { color: var(--aung-muted); }
-/* A row, a list item and the no-match line have a display of their own here: the hidden attribute must still win */
+/* A row and a list item have a display of their own here: the hidden attribute must still win */
 .aung [hidden] { display: none !important; }
 .aung-banner,
 .aung-notice {

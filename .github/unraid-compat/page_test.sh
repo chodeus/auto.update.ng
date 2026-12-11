@@ -166,7 +166,7 @@ expect 'the rows of each schedule' "$(browse 'const out = []; for (const s of ["
 expect 'a change, and the change taken back' "$(browse 'set(p, "hour", "5"); const out = [apply()]; set(p, "hour", "0"); return out.concat(apply()).join(" / ")')" "on \"Unsaved changes\" | on \"Unsaved changes\" / $none"
 # Help is closed until asked for: a click on its label opens it and the next closes it, and Unraid's Help button opens all of it
 expect "a label's help, and Unraid's Help button" "$(browse 'const out = [helps()]; for (const form of [d, d, p]) out.push(await help(form, "Update")); window.HelpButton(); await settled(); return out.concat(helps()).join(" / ")')" \
-	'0 / All updates every container in the list that can be updated, and each one added later /  / All updates every plugin in the list that can be updated, each one added later, and the language packs / 7'
+	'0 / All updates every container in the list that can be updated, and each one added later /  / All updates every plugin in the list that can be updated, each one added later, and the language packs / 3'
 # browser.js gives its browser the rule that closes help: from 7.2 jsdom reads Unraid's sheet only in part
 sheets=$(shown "//link[@rel='stylesheet'][contains(@href, '/webGui/styles/')]/@href")
 expect "Unraid's own sheets close help" "$(for css in ${sheets//|/ }; do curl -s "$web$css"; done | tr -d '\n' | grep -cE '(^|[},/])\s*\.inline_help\s*\{[^}]*display:\s*none')" 1

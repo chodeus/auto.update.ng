@@ -30,8 +30,8 @@ JSDOM.fromURL(url, { runScripts: 'dangerously', resources: 'usable', virtualCons
     press: form => form.elements.apply.click(),
     // The labels of the rows a tab shows
     rows: form => [...form.querySelectorAll('.aung-row')].filter(row => !row.hidden).map(row => row.firstElementChild.textContent).join('|'),
-    // How many help texts the page shows; the user clicks a row's label: the first sentence of the help the row then shows
-    helps: () => [...document.querySelectorAll('form.aung blockquote')].filter(open).length,
+    // How many help texts the page shows, in rows it shows; the user clicks a row's label: the first sentence of the help the row then shows
+    helps: () => [...document.querySelectorAll('form.aung blockquote')].filter(help => open(help) && !help.closest('[hidden]')).length,
     help: async (form, label) => {
       const button = [...form.querySelectorAll('.aung-row > button')].find(button => button.textContent === label);
       button.click();

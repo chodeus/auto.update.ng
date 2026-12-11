@@ -1,4 +1,4 @@
-// The settings page's script. Both tabs are one page and one save: it loads after the last tab (AutoUpdateNGPlugins.page).
+// The settings page's script. Both tabs are one page and one save: it loads after the last tab (AutoUpdateNGDocker.page).
 (() => {
   const UNCONFIRMED = 'The save was not confirmed. Reload the page to see what is saved.';
   // The schedules that use each row, by the name of a control in the row

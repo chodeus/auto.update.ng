@@ -9,18 +9,12 @@
   flex-direction: column;
   gap: 20px;
 }
+/* The sections side by side: three in a wide window, then two, then one */
 .aung-columns {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  align-items: start;
   gap: 20px;
-}
-.aung-side {
-  display: flex;
-  flex: 1 1 400px;
-  flex-direction: column;
-  gap: 20px;
-  min-width: 0;
 }
 .aung h3 {
   display: flex;
@@ -93,7 +87,7 @@
 }
 .aung-pair select,
 .aung-pair input { width: 64px; }
-.aung-side p {
+.aung-columns p {
   margin: 12px 10px 0;
   color: var(--aung-muted);
 }
@@ -198,9 +192,7 @@
 }
 .aung-notice ul { margin: 6px 0 0; }
 .aung-choices {
-  flex: 999 1 560px;
   box-sizing: border-box;
-  min-width: 0;
   padding: 4px 16px;
   border-radius: 6px;
   background: rgba(128, 128, 128, .12);

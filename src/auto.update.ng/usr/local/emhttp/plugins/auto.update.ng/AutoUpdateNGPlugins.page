@@ -1,4 +1,4 @@
-Menu="AutoUpdateNG:2"
+Menu="AutoUpdateNG:1"
 Title="Plugins"
 Tag="icon-plugins"
 Markdown="false"
@@ -9,4 +9,3 @@ $aung = new AutoUpdateNG\Page('plugins');
 $aungList = AutoUpdateNG\Choices::plugins(new AutoUpdateNG\Plugins(), new AutoUpdateNG\State(AutoUpdateNG\PluginRun::SEEN), $aung->settings);
 require "$docroot/plugins/auto.update.ng/include/Tab.php";
 ?>
-<script src="<?autov('/plugins/auto.update.ng/javascript/settings.js')?>"></script>

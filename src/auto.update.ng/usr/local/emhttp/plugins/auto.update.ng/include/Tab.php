@@ -12,7 +12,6 @@ use AutoUpdateNG\Page;
 <?=$aung->schedule()?>
 <?=$aung->lastRun()?>
 <div class="aung-columns">
-<div class="aung-side">
 <section>
 <h3><?=Page::icon('clock')?>Schedule</h3>
 <div class="aung-row"><span>Run</span><select name="schedule" aria-label="Run"><?=$aung->options('schedule')?></select></div>
@@ -50,6 +49,5 @@ use AutoUpdateNG\Page;
 </section>
 </div>
 <?=$aungList->html()?>
-</div>
 <div class="aung-foot"><button type="button" name="apply" disabled>Apply</button><input type="button" value="Done" onclick="done()"><span class="aung-status" role="status"></span></div>
 </form>

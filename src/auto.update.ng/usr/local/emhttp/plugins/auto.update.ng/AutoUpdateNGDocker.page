@@ -1,4 +1,4 @@
-Menu="AutoUpdateNG:1"
+Menu="AutoUpdateNG:2"
 Title="Docker"
 Tag="icon-docker"
 Markdown="false"
@@ -11,3 +11,4 @@ $aung = new AutoUpdateNG\Page('docker');
 $aungList = AutoUpdateNG\Choices::containers(new AutoUpdateNG\Docker(new DockerClient(), new DockerTemplates()), $aung->settings);
 require "$docroot/plugins/auto.update.ng/include/Tab.php";
 ?>
+<script src="<?autov('/plugins/auto.update.ng/javascript/settings.js')?>"></script>

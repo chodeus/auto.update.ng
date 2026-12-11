@@ -4,13 +4,15 @@ namespace AutoUpdateNG;
 /** The frame of a cron entry: one run at a time; a run still going an hour later, or one that stops, is "could not check". */
 final class Entry
 {
-    /** Calls $run(the settings of $group) under the lock of $script, then leaves the run for the settings page. @return int the exit status: 1 when the run stopped */
+    /** Calls $run(the settings of $group) under the lock of $script; every start but a second one is left for the settings page. @return int the exit status: 1 when the run stopped */
     public static function run(string $script, Report $report, string $group, string $stuck, callable $run): int
     {
         $notify = Settings::DEFAULTS[$group]['notify'];
         $status = 0;
+        $second = false;
         try {
             if (!Lock::take($script)) {
+                $second = true;
                 $age = Lock::age($script);
                 // dcron can start a job twice in one minute: only a run still going an hour later is reported
                 if ($age === null || $age < 3600) {
@@ -30,8 +32,8 @@ final class Entry
             $report->send($notify);
             $status = 1;
         }
-        // Not reached by a second start: the run that is going leaves its own
-        $report->keep(new State(State::DIR . "/last-run-$group.json"));
+        // A second start leaves the last run to the run that is going
+        if (!$second) $report->keep(new State(State::DIR . "/last-run-$group.json"));
         return $status;
     }
 }

@@ -239,6 +239,8 @@ touch -d '2 hours ago' /var/run/auto.update.ng/update_plugins.pid
 run '{"selected": ["other.plg"], "delay": 0}'; notified 'a start while a run has gone on for two hours' warning 'Plugins: 1 could not check'
 says 'a start while a run has gone on for two hours' "Plugins: could not check: an earlier run started 120 minutes ago and is still going: an Unraid script it ran may be stuck"
 expect 'a stuck report leaves the last run as it was' "$(kept plugins)" "$was"
+run '{"delay": -1}'; notified 'a stuck run and settings that cannot be read' warning 'Plugins: 1 could not check'
+expect 'a stuck run and settings that cannot be read leave the last run as it was' "$status $(kept plugins)" "1 $was"
 touch /tmp/go; wait "$first"; grep -qx 'other.plg: updated: from 2026.07.03 to 2026.09.01' /tmp/first-run || fail "the first run: $(cat /tmp/first-run)"
 notified 'the first run' normal 'Plugins: 1 updated'
 

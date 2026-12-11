@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased - First release
+## 2026.12.12.1 (beta) - First release
 
 - First beta: tested against Unraid 7.0 to 7.4, not yet on real servers
 - Inspired by Squid's CA Auto Update Applications, written from scratch

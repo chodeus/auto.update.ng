@@ -1,0 +1,176 @@
+<?php
+namespace AutoUpdateNG;
+
+/** One Docker update run: candidates from Docker's live list, one pull per tag, then one update at a time, judged by Docker's Ids. */
+final class DockerRun
+{
+    /** Seconds a new container must keep running to count as updated */
+    private const SETTLE = 10;
+
+    /** @param array{mode: string, selected: list<string>, notify: bool} $settings */
+    public function __construct(private Docker $docker, private Report $report, private Hooks $hooks, private Network $network, private array $settings) {}
+
+    public function run(): void
+    {
+        if (!$this->docker->running()) {
+            $this->report->log('Docker is not running: nothing was checked');
+            return;
+        }
+        if ($this->settings['mode'] !== 'all' && !$this->settings['selected']) {
+            $this->report->log('No container is selected: nothing was checked');
+            return;
+        }
+        if (!$this->docker->refreshFlags()) {
+            $this->report->add('could not check', "Unraid's update check", 'it ended with an error, so its update flags may be old');
+        }
+        $candidates = $this->candidates();
+        $failed = $this->pull($candidates);
+        $this->update($this->pending($candidates, $failed));
+        $this->report->send($this->settings['notify']);
+    }
+
+    /** @return list<array{Name: string, Image: string, Unknown: bool}> the containers to pull for */
+    private function candidates(): array
+    {
+        $containers = $this->docker->containers();
+        if ($containers === null) {
+            $this->report->add('could not check', 'Docker', 'its container list could not be read');
+            return [];
+        }
+        $all = $this->settings['mode'] === 'all';
+        $out = [];
+        foreach ($containers as $c) {
+            $name = (string)$c['Name'];
+            if (!$all && !in_array($name, $this->settings['selected'], true)) continue;
+            $why = Docker::notUpdatable($c);
+            if ($why !== null) {
+                // Under "all" this is every Compose container, every night: say it only for one the user chose
+                if (!$all) $this->report->log("$name: skipped, $why");
+                continue;
+            }
+            // Unraid's flag only says where to look: 'true' is up to date, 'false' an update, anything else unknown
+            if ($c['Updated'] === 'true' && $this->onItsTag($name, $c['Image'])) continue;
+            $out[] = ['Name' => $name, 'Image' => $c['Image'], 'Unknown' => !in_array($c['Updated'], ['true', 'false'], true)];
+        }
+        return $out;
+    }
+
+    private function onItsTag(string $name, string $tag): bool
+    {
+        $image = $this->docker->inspect($name)['Image'] ?? null;
+        return $image !== null && $image === $this->docker->imageOf($tag);
+    }
+
+    /** Pulls each candidate's tag once. @return array<string, string> tag => Docker's message, for each pull that failed */
+    private function pull(array $candidates): array
+    {
+        $failed = [];
+        foreach (array_unique(array_column($candidates, 'Image')) as $tag) {
+            $this->report->log("pulling $tag");
+            $error = $this->docker->pull($tag);
+            if ($error !== null) $failed[$tag] = $error;
+        }
+        return $failed;
+    }
+
+    /** @return list<array{Name: string, Image: string}> the candidates whose pull worked and that still do not run their tag's image */
+    private function pending(array $candidates, array $failed): array
+    {
+        $out = [];
+        foreach ($candidates as $c) {
+            if (isset($failed[$c['Image']])) {
+                $this->report->add($c['Unknown'] ? 'could not check' : 'not updated', $c['Name'], "pull failed: {$failed[$c['Image']]}");
+            } elseif ($this->onItsTag($c['Name'], $c['Image'])) {
+                $this->report->log("{$c['Name']}: already runs the newest image");
+            } else {
+                $out[] = $c;
+            }
+        }
+        return $out;
+    }
+
+    /** One container at a time, so each is down only for its own update; then the images they left are removed */
+    private function update(array $pending): void
+    {
+        if (!$pending) return;
+        $go = $this->hooks->run('before-all');
+        $left = [];
+        foreach ($this->network->order($pending) as $c) {
+            if ($go) $left[] = $this->updateOne($c['Name'], $c['Image']);
+            else $this->report->add('not updated', $c['Name'], 'the before-all hook failed');
+        }
+        $this->network->finish();
+        if (!$this->hooks->run('after-all')) $this->report->add('needs attention', 'after-all hook', 'it failed');
+        foreach (array_unique(array_filter($left)) as $image) {
+            $this->report->log('old image ' . substr($image, 7, 12) . ': ' . ($this->docker->removeUnused($image) ?? 'removed'));
+        }
+    }
+
+    /** @return ?string the image the container ran before, when it now runs another */
+    private function updateOne(string $name, string $tag): ?string
+    {
+        // Unraid's update would remove it and could not make it again on that network: finish() reports it
+        if (($owner = $this->network->goneOwner($name)) !== null) {
+            $this->report->log("$name: skipped, it uses the network of $owner, which is gone");
+            return null;
+        }
+        $before = $this->docker->inspect($name);
+        if ($before === null) {
+            if ($this->docker->gone($name)) $this->report->log("$name: skipped, it no longer exists");
+            else $this->report->add('could not check', $name, 'Docker did not answer about it before its update');
+            return null;
+        }
+        // Unraid's script would stop it and start it again, running
+        if (!empty($before['State']['Paused'])) {
+            $this->report->add('not updated', $name, 'it is paused: resume it and the next run updates it');
+            return null;
+        }
+        if (!$this->hooks->run('before', $name)) {
+            $this->report->add('not updated', $name, 'its before hook failed');
+            return null;
+        }
+        $this->report->log("$name: updating");
+        $this->docker->update($name);
+        // Before the after hook, which may start a container on this one's network. Again after it, which may start this one
+        $this->network->after($name, $before['Id'], true);
+        if (!$this->hooks->run('after', $name)) $this->report->add('needs attention', "after hook $name", 'it failed');
+        $this->network->after($name, $before['Id']);
+        // The report goes out at the end of the run: the result is what the after hook left
+        $after = $this->settled($name, $before);
+        $this->report->add(...$this->judge($name, $tag, $before, $after));
+        return $after !== null && $after['Image'] !== $before['Image'] ? $before['Image'] : null;
+    }
+
+    /** Docker's view after the update; a new container that runs is read again once it had time to fail: Unraid's script returns as Docker starts it */
+    private function settled(string $name, array $before): ?array
+    {
+        $after = $this->docker->inspect($name);
+        if ($after === null || $after['Id'] === $before['Id'] || !self::runs($after, $before)) return $after;
+        sleep(self::SETTLE);
+        return $this->docker->inspect($name);
+    }
+
+    /** Docker reads a container its restart policy keeps bringing back as running: a new container that was restarted does not run */
+    private static function runs(array $after, array $before): bool
+    {
+        return !empty($after['State']['Running']) && ($after['Id'] === $before['Id'] || empty($after['RestartCount']));
+    }
+
+    /** @return array{string, string, string} outcome, name and reason of one update. Unraid's script tells nothing: Docker's state does. */
+    private function judge(string $name, string $tag, array $before, ?array $after): array
+    {
+        if ($after === null && !$this->docker->gone($name)) return ['could not check', $name, 'Docker did not answer after its update'];
+        if ($after === null) {
+            return ['needs attention', $name, 'it is gone: Unraid removed it for the update and could not make it again. To get it back: Docker page, Add Container, pick its template'];
+        }
+        // Before the Id check: a removal that fails after the stop leaves the old container stopped
+        if (!empty($before['State']['Running']) && !self::runs($after, $before)) {
+            return ['needs attention', $name, 'it ran before the update and does not run now: start it on the Docker page'];
+        }
+        if ($after['Id'] === $before['Id']) return ['not updated', $name, "Unraid's update script left it as it was"];
+        $newest = $this->docker->imageOf($tag);
+        if ($newest === null) return ['could not check', $name, "Docker did not show the image of $tag after its update"];
+        if ($after['Image'] !== $newest) return ['not updated', $name, "Unraid made it again, but not on the image of $tag: check the Repository in its template"];
+        return ['updated', $name, ''];
+    }
+}

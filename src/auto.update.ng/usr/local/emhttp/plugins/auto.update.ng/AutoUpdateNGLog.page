@@ -1,0 +1,14 @@
+Menu="AutoUpdateNG:3"
+Title="Log"
+Tag="list"
+Markdown="false"
+---
+<?PHP
+foreach (['State', 'Lock', 'Report', 'Cron', 'Page', 'LogTab'] as $aungFile) require_once "$docroot/plugins/auto.update.ng/include/$aungFile.php";
+?>
+<div class="aung">
+<?=AutoUpdateNG\LogTab::html('plugins')?>
+<?=AutoUpdateNG\LogTab::html('docker')?>
+<div class="aung-foot"><input type="button" value="Done" onclick="done()"></div>
+</div>
+<script src="<?autov('/plugins/auto.update.ng/javascript/log.js')?>"></script>

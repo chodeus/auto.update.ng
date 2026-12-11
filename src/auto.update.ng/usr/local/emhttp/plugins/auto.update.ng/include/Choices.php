@@ -7,7 +7,7 @@ final class Choices
     /** @param ?list<array{name: string, state: string, detail: string, can: bool, notes: list<string>}> $rows null with $problem: there is no list */
     private function __construct(private string $title, private array $settings, private ?array $rows, private string $problem = '') {}
 
-    /** Docker's containers as Unraid lists them, with what the Docker run does not update */
+    /** Docker's containers by name (natural, no case), as getDockerContainers() returns them, with what the Docker run does not update */
     public static function containers(Docker $docker, array $settings): self
     {
         if (!$docker->running()) return new self('Containers', $settings, null, 'Docker is not running, so the container list cannot be read. Runs do nothing until Docker is back.');
@@ -30,11 +30,13 @@ final class Choices
         return new self('Containers', $settings, $rows);
     }
 
-    /** The installed plugins, with what the plugin run does not update and each newer version a run saw and did not install */
+    /** The installed plugins by name, sorted as getDockerContainers() sorts the containers, with what the plugin run does not update and each newer version a run saw and did not install */
     public static function plugins(Plugins $plugins, State $seen, array $settings): self
     {
         $rows = [];
-        foreach ($plugins->installed(false) as $name => $file) {
+        $installed = $plugins->installed(false);
+        ksort($installed, SORT_NATURAL | SORT_FLAG_CASE);
+        foreach ($installed as $name => $file) {
             $can = $plugins->checkable($file);
             $notes = $can ? [] : ['Not updated here: ' . Plugins::NO_ADDRESS];
             if ($name === PluginRun::OURS) $notes[] = 'Goes last when it is updated';

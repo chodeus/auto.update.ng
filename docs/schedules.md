@@ -1,6 +1,6 @@
 # Schedules
 
-The settings page (Settings > User Utilities > Auto Update NG) has a tab for Docker and a tab for plugins, each with
+The settings page (Settings > User Utilities > Auto Update NG) has a tab for plugins and a tab for Docker, each with
 its own schedule: every day, every week, every month, or a custom cron line. A fresh install has both off.
 
 - **Every month** takes day 1 to 28, the days every month has. For day 29, 30 or 31, use a custom cron line.

@@ -4,7 +4,7 @@
 set -u
 # shellcheck source=.github/unraid-compat/docker_lib.sh
 . "$(dirname "$0")/docker_lib.sh" "$1" "$2"
-plugin=$docroot/plugins/auto.update.ng; flash=/boot/config/plugins/auto.update.ng; seen=$flash/plugins-seen.json; web=/srv/plugins
+plugin=$docroot/plugins/auto.update.ng; flash=/boot/config/plugins/auto.update.ng; seen=$flash/plugins-seen.json; web=/srv/plugins; live=/var/run/auto.update.ng/plugins.log
 unraid=$docroot/plugins/dynamix.plugin.manager/scripts/plugin; lang=$docroot/plugins/dynamix.plugin.manager/scripts/language
 mkdir -p $flash $web /var/log/plugins /tmp/plugins /boot/config/plugins-error /boot/config/plugins/dynamix \
 	&& cp -a "$here/../../src/auto.update.ng/usr/local/emhttp/plugins/auto.update.ng" $docroot/plugins/ || fail 'the plugin did not install'
@@ -43,6 +43,11 @@ run() {
 	if [ -n "${1:-}" ]; then echo "{\"plugins\": $1}" > $flash/settings.json; else rm -f $flash/settings.json; fi
 	out=$($plugin/scripts/update_plugins 2>&1); status=$?
 }
+# tab: what Log.php answers the Log tab for the plugins, as running|what it says|each line
+tab() {
+	php -r '$_GET = ["area" => "plugins"]; require $argv[1];' $plugin/include/Log.php \
+		| php -n -r '$a = json_decode(stream_get_contents(STDIN), true); echo json_encode($a["running"]), "|", $a["said"], "|", implode("|", $a["lines"]);'
+}
 # aged <hours>: every waiting update was first seen that much earlier
 aged() {
 	php -n -r '$d = json_decode(file_get_contents($argv[1]), true) ?: exit(1);
@@ -70,6 +75,14 @@ expect 'the record is written only when it changes' "$(stat -c %i $seen)" "$file
 aged 1; run "$S"; says 'after the wait' 'app.plg: updated: from 2026.01.01 to 2026.02.01'; notified 'after the wait' normal 'Plugins: 1 updated'
 expect 'after the wait' "$status $(at app) $(at other) $(cat $seen)" '0 2026.02.01 2026.01.01 []'
 expect 'the run left for the page' "$(kept plugins)" '{"counts":{"updated":1,"not updated":0,"needs attention":0,"could not check":0},"lines":["app.plg: updated: from 2026.01.01 to 2026.02.01"],"ended":"Plugins: 1 updated"}'
+expect "the run's log as it went, and as kept" "$(cat $live)|$(logged plugins)" "$(printf '%s\n' 'removed.plg: skipped, it is not an installed plugin' 'lang-xx_XX.xml: skipped, it is not an installed plugin' \
+	'local.plg: skipped, its .plg names no address to check for updates' 'app.plg: updating from 2026.01.01 to 2026.02.01' 'app.plg: updated: from 2026.01.01 to 2026.02.01' 'Plugins: 1 updated')|$out"
+# A record keeps the last 1,000 lines of a run. A live log that cannot be written is told, and the run goes on
+run "{\"selected\": [$(seq -f '"gone%g.plg"' 1001 | paste -sd,)], \"delay\": 0}"
+expect 'a long run keeps its last 1,000 lines' "$(grep -c '' <<< "$out")|$(logged plugins | head -1)|$(logged plugins | grep -c '')" '1002|gone3.plg: skipped, it is not an installed plugin|1000'
+rm $live && mkdir $live; run; rmdir $live
+expect 'a live log that cannot be written' "$status|$(logged plugins)" "0|$live could not be written: the Log tab shows this run once it ends
+No plugin is selected: nothing was checked"
 
 # A version that is no date waits the same days
 have numbered 1.3.3; release numbered 1.3.4; S='{"selected": ["numbered.plg"], "delay": 3}'
@@ -233,21 +246,24 @@ release other 2026.08.01; checkfails "$lang" '{"mode": "all", "delay": 0}'; chec
 release other 2026.09.01 '' 'touch /tmp/installing; while [ ! -e /tmp/go ]; do sleep 0.1; done'
 was=$(kept plugins); $plugin/scripts/update_plugins > /tmp/first-run 2>&1 & first=$!
 for _ in $(seq 100); do [ -e /tmp/installing ] && break; sleep 0.1; done; [ -e /tmp/installing ] || fail 'the first run did not reach its install'
+going='true|A run is going. Its lines so far:|other.plg: updating from 2026.07.03 to 2026.09.01'; expect 'the Log tab while a run goes' "$(tab)" "$going"
 out=$($plugin/scripts/update_plugins 2>&1); expect 'a second start' "$out" 'Plugins: another run is still going: this one ends'
-expect 'a second start leaves the last run as it was' "$(kept plugins)" "$was"
+expect 'a second start leaves the last run and the live log as they were' "$(kept plugins)|$(tab)" "$was|$going"
 touch -d '2 hours ago' /var/run/auto.update.ng/update_plugins.pid
 run '{"selected": ["other.plg"], "delay": 0}'; notified 'a start while a run has gone on for two hours' warning 'Plugins: 1 could not check'
 says 'a start while a run has gone on for two hours' "Plugins: could not check: an earlier run started 120 minutes ago and is still going: an Unraid script it ran may be stuck"
-expect 'a stuck report leaves the last run as it was' "$(kept plugins)" "$was"
+expect 'a stuck report leaves the last run and the live log as they were' "$(kept plugins)|$(tab)" "$was|$going"
 run '{"delay": -1}'; notified 'a stuck run and settings that cannot be read' warning 'Plugins: 1 could not check'
-expect 'a stuck run and settings that cannot be read leave the last run as it was' "$status $(kept plugins)" "1 $was"
+expect 'a stuck run and settings that cannot be read leave the last run and the live log as they were' "$status $(kept plugins)|$(tab)" "1 $was|$going"
 touch /tmp/go; wait "$first"; grep -qx 'other.plg: updated: from 2026.07.03 to 2026.09.01' /tmp/first-run || fail "the first run: $(cat /tmp/first-run)"
+when=$(date -u -d "@$(php -n -r 'echo json_decode(file_get_contents($argv[1]), true)["time"];' $flash/last-run-plugins.json)" '+%A %-d %B %Y, %H:%M')
+expect 'the Log tab once the run has ended: the log it kept' "$(tab)" "false|The last run, on $when:|$(paste -sd'|' /tmp/first-run)"
 notified 'the first run' normal 'Plugins: 1 updated'
 
 # Never both: while Unraid lists ca.update.applications, a run checks nothing and says why. Once Unraid has removed it, runs go on
-have ca.update.applications 2026.01.01; release other 2026.10.01; was=$(kept plugins)
+have ca.update.applications 2026.01.01; release other 2026.10.01; was="$(kept plugins)|$(cat $live)"
 run '{"mode": "all", "delay": 0}'; expect 'the other plugin is installed' "$status $out $(at other)" '0 Plugins: Auto Update NG is paused: ca.update.applications is still installed, and only one of the two may run updates 2026.09.01'
-expect 'a paused run leaves the last run as it was' "$(kept plugins)" "$was"; notified 'the other plugin is installed'
+expect 'a paused run leaves the last run and the live log as they were' "$(kept plugins)|$(cat $live)" "$was"; notified 'the other plugin is installed'
 $unraid remove ca.update.applications.plg > /dev/null 2>&1 || fail "Unraid's removal of the other plugin"
 run '{"selected": ["other.plg"], "delay": 0}'; says 'the other plugin is removed' 'other.plg: updated: from 2026.09.01 to 2026.10.01'; notified 'the other plugin is removed' normal 'Plugins: 1 updated'
 

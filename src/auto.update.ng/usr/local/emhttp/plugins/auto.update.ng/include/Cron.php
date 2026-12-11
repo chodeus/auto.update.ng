@@ -4,7 +4,7 @@ namespace AutoUpdateNG;
 /** The plugin's cron files on the flash, one for each schedule that is on. Unraid's update_cron loads them into the system crontab. */
 final class Cron
 {
-    private const JOBS = ['docker' => 'update_containers', 'plugins' => 'update_plugins'];
+    public const JOBS = ['docker' => 'update_containers', 'plugins' => 'update_plugins'];
 
     /** Makes the cron files and the system crontab follow $settings. Null, or what did not work as a line for the user */
     public static function apply(array $settings, string $dir = State::DIR): ?string

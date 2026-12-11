@@ -2,12 +2,20 @@
 // an async function that has the names below, and whose answer is printed. A reload is counted, not done: jsdom does not navigate.
 const { JSDOM, VirtualConsole } = require('jsdom');
 const [url, steps] = process.argv.slice(2);
-let reloads = 0;
+let reloads = 0, asks = 0;
 const virtualConsole = new VirtualConsole().on('jsdomError', error => {
   if (error.message.startsWith('Not implemented: navigation')) reloads++;
   else if (error.message.startsWith('Uncaught')) console.error(error.message);
 });
-JSDOM.fromURL(url, { runScripts: 'dangerously', resources: 'usable', virtualConsole }).then(async ({ window }) => {
+// Each request the Log tab sends is counted, from before the page's scripts run
+const beforeParse = window => {
+  const open = window.XMLHttpRequest.prototype.open;
+  window.XMLHttpRequest.prototype.open = function (method, target, ...rest) {
+    if (String(target).includes('/include/Log.php')) asks++;
+    return open.call(this, method, target, ...rest);
+  };
+};
+JSDOM.fromURL(url, { runScripts: 'dangerously', resources: 'usable', virtualConsole, beforeParse }).then(async ({ window }) => {
   const document = window.document;
   if (document.readyState !== 'complete') await new Promise(done => window.addEventListener('load', done));
   const [d, p] = ['docker', 'plugins'].map(area => document.querySelector(`form[data-area=${area}]`));
@@ -55,6 +63,17 @@ JSDOM.fromURL(url, { runScripts: 'dangerously', resources: 'usable', virtualCons
     }).join(' | '),
     reloads: () => reloads,
     settled: () => new Promise(done => setTimeout(done, 100)),
+    pause: ms => new Promise(done => setTimeout(done, ms)),
+    // The Log tab: what an area's section says, then its lines with | between them; how many times it asked Log.php
+    logged: area => {
+      const section = document.querySelector(`section.aung-log[data-area=${area}]`);
+      return section.querySelector('p').textContent + ' ' + section.querySelector('pre').textContent.split('\n').join('|') + (section.querySelector('pre *') ? ' (MARKUP)' : '');
+    },
+    asked: () => asks,
+    // Waits up to 30 seconds for what an area's section says to start with the text
+    until: async (area, text) => {
+      for (let tries = 0; tries < 300 && !names.logged(area).startsWith(text); tries++) await names.pause(100);
+    },
     // Waits for the page to reload or to say something in red: the two ends of a save
     answered: async () => {
       for (let tries = 0; tries < 250 && !reloads && !document.querySelector('.aung-status.red-text'); tries++) await new Promise(done => setTimeout(done, 20));

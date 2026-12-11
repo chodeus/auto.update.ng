@@ -60,6 +60,9 @@ lead="//div[@class='aung-lead']"; ran() { local r="$1//div[@class='aung-run']"; 
 switches() { shown "$1//li//input[@role='switch'][@name='selected'][@$2]/@value"; }
 # row <form> <label>: what that tab shows beside the label
 row() { shown "$1//div[@class='aung-row'][*[1][.='$2']]/*[2]"; }
+# logtab: the Log tab as each area's title, what it says and its lines; ask <query>: what Log.php answers, and its status
+logs="//section[@class='aung-log']"; logtab() { shown "$logs/h3 | $logs/p | $logs/pre"; }
+ask() { curl -s -w ' %{http_code}' "$web/plugins/auto.update.ng/include/Log.php?$1"; }
 d="//form[@data-area='docker']"; p="//form[@data-area='plugins']"; file=$flash/settings.json
 # saved <Docker's settings> <the plugins' settings>: the settings file holds the defaults with these changes, and the page is read again
 saved() {
@@ -74,12 +77,13 @@ held() { php -n -r 'echo json_encode(json_decode(file_get_contents($argv[1]), tr
 # A fresh install: both tabs with their defaults in each theme; then, in the last theme, nothing run yet and nothing to apply
 for theme in black white azure gray; do
 	page $theme
-	expect "$theme: the tabs" "$(shown "//div[@class='tab']/label | //*[@role='tablist']//*[@role='tab']")" 'Plugins|Docker'
+	expect "$theme: the tabs" "$(shown "//div[@class='tab']/label | //*[@role='tablist']//*[@role='tab']")" 'Plugins|Docker|Log'
 	expect "$theme: Docker's defaults" "$(chosen "$d")" 'off|0|1|1|0||notify|selected'
 	expect "$theme: the plugins' defaults" "$(chosen "$p")" 'off|0|1|0|30||3|notify|selected'
 done
 expect 'a fresh install: no schedule, no run, and no alert' "$(shown "//section[@class='aung-summary'] | //form/p")" \
 	'Plugin updates are off. Pick a schedule below to turn them on. Your plugin choices are kept. Last run None yet|Docker updates are off. Pick a schedule below to turn them on. Your container choices are kept. Last run None yet'
+expect 'a fresh install: no run in the Log tab' "$(logtab)" 'Plugins|No run yet.||Docker|No run yet.|'
 for f in "$d" "$p"; do expect "Apply is off and Done is there: $f" "$(shown "count($f//button[.='Apply'][@disabled]) + count($f//input[@value='Done'])")" 2; done
 # jsdom keeps no history: a browser's Back and Firefox's reload refill a form's controls unless autocomplete is off (Chrome, seen)
 expect 'no browser puts unsaved values back' "$(shown "count(//form[@class='aung'][@autocomplete='off'])")" 2
@@ -122,12 +126,19 @@ echo '{"time": "yesterday"}' > $flash/last-run-plugins.json; page
 expect 'the last Docker run' "$(ran "$d")" 'Last run Wednesday 9 December 2026, 01:00|2 Updated|0 Not updated|1 Needs attention|0 Could not check|web: updated|db: updated|<b>x</b> & "y": needs attention: it is gone|Its log ended with: Docker: 2 updated, 1 needs attention <i>'
 expect 'what needs attention stands out' "$(shown "$d//*[@class='aung-alert']")" '1 Needs attention|<b>x</b> & "y": needs attention: it is gone'
 expect 'a record that cannot be read' "$(ran "$p")" "Last run $flash/last-run-plugins.json could not be read"
+expect 'the Log tab: a record that cannot be read, and one with no log' "$(logtab)" "Plugins|$flash/last-run-plugins.json could not be read.||Docker|The last run, on Wednesday 9 December 2026, 01:00, kept no log.|"
 for bad in 'not json' '"counts": 1, "lines": [], "ended": ""' '"counts": {}, "lines": "x", "ended": ""' '"counts": {}, "lines": [], "ended": 5'; do
 	[ "$bad" = 'not json' ] && echo "$bad" > $flash/last-run-plugins.json || echo "{\"time\": 1796778000, $bad}" > $flash/last-run-plugins.json
 	page; expect "a record that cannot be read: $bad" "$(ran "$p")" "Last run $flash/last-run-plugins.json could not be read"
 done
 echo '{"time": 1796778000, "counts": {"updated": 0, "not updated": 0, "needs attention": 0, "could not check": 0}, "lines": [], "ended": "Docker is not running: nothing was checked"}' > $flash/last-run-docker.json
 page; expect 'a run with no outcome' "$(ran "$d")|$(shown "count($d//*[@class='aung-alert'])")" 'Last run Wednesday 9 December 2026, 01:00|0 Updated|0 Not updated|0 Needs attention|0 Could not check|Its log ended with: Docker is not running: nothing was checked|0'
+# The log a run kept, a line each and as text, in the tab and from Log.php; Log.php answers only for an area it knows
+echo '{"time": 1796778000, "log": ["pulling <b>x</b>", 5, "Docker: nothing to report"]}' > $flash/last-run-docker.json; page; dl="${logs}[@data-area='docker']/pre"; nl=$'\n'
+expect 'the Log tab: the log a run kept' "$(shown "${logs}[@data-area='docker']/p | $dl" "count($logs//b)" "string-length($dl) - string-length(translate($dl, '$nl', ''))")" \
+	'The last run, on Wednesday 9 December 2026, 01:00:|pulling <b>x</b> Docker: nothing to report|0|1'
+expect 'Log.php: the log a run kept' "$(ask area=docker)" '{"running":false,"said":"The last run, on Wednesday 9 December 2026, 01:00:","lines":["pulling <b>x<\/b>","Docker: nothing to report"]} 200'
+expect 'Log.php: an area it does not know' "$(ask area=x)|$(ask 'area[]=docker')|$(ask '')" ' 400| 400| 400'
 
 # The Docker run's own scripts, and Unraid's stop timeout as its Docker settings hold it
 mkdir -p $flash/hooks && echo true > $flash/hooks/after-all
@@ -207,6 +218,25 @@ cron "$1"
 echo '{"docker": {"hour": 24}}' > $file
 expect 'settings that cannot be used: Apply is on' "$(browse 'const out = [apply()]; press(d); await answered(); return out.concat(reloads()).join(" / ")')" 'on "Unsaved changes" | on "Unsaved changes" / 1'
 expect 'settings that cannot be used: the defaults are saved' "$(held)" "$(php -n -r 'require $argv[1]; echo json_encode(AutoUpdateNG\Settings::DEFAULTS);' $docroot/plugins/auto.update.ng/include/Settings.php)"
+
+# A run as it goes, held in its after-all hook: the tab shows its lines, as text, and asks again until the run has ended, also after
+# an answer that failed; then it shows the log the run kept and asks no more. A hook's line that is not UTF-8 is shown as such
+remote $T/web:latest web2; saved '{"selected": ["second"]}' '{}'; printf 'echo "<b>no</b> caf\351"; exit 3\n' > $flash/hooks/before-all
+echo 'touch /tmp/waiting; while [ ! -e /tmp/go ]; do sleep 0.1; done' > $flash/hooks/after-all
+$docroot/plugins/auto.update.ng/scripts/update_containers > /tmp/run.out 2>&1 & run=$!
+for _ in $(seq 100); do [ -e /tmp/waiting ] && break; sleep 0.1; done; [ -e /tmp/waiting ] || fail "the run did not reach its hook: $(cat /tmp/run.out)"
+lines="pulling $T/web:latest|before-all hook: ended with status 3: <b>no</b> caf\xef\xbf\xbd|second: not updated: the before-all hook failed"; lines=$(printf '%b' "$lines")
+page; expect 'a run as it goes: the Log tab' "$(shown "${logs}[@data-running]/@data-area | ${logs}[@data-area='docker']/p" "count($logs//b)")" 'docker|A run is going. Its lines so far:|0'
+expect 'a run as it goes: Log.php' "$(ask area=docker)" '{"running":true,"said":"A run is going. Its lines so far:","lines":["pulling registry.test\/app\/web:latest","before-all hook: ended with status 3: <b>no<\/b> caf\ufffd","second: not updated: the before-all hook failed"]} 200'
+mv $docroot/plugins/auto.update.ng/include/Log.php /tmp/Log.php
+# The browser asks for a static file, which the web server logs, once it has seen the failed answer; the run ends a minute later at most
+(for _ in $(seq 600); do grep -qF 'GET /robots.txt?put-back' /var/log/web.log && break; sleep 0.1; done; mv /tmp/Log.php $docroot/plugins/auto.update.ng/include/; sleep 1; touch /tmp/go) &
+ended=$(browse 'const out = [logged("docker")]; await until("docker", "Asking the server for the log failed"); out.push(logged("docker")); window.$.get("/robots.txt?put-back");
+	await until("docker", "The last run"); out.push(logged("docker")); const asks = asked(); await pause(7000); return out.concat(asked() - asks).join(" / ")')
+wait $run; when=$(date -u -d "@$(php -n -r 'echo json_decode(file_get_contents($argv[1]), true)["time"];' $flash/last-run-docker.json)" '+%A %-d %B %Y, %H:%M')
+expect 'a run as it goes, an answer that failed, then the log it kept' "$ended" "A run is going. Its lines so far: $lines / Asking the server for the log failed: asking again. $lines / The last run, on $when: $lines|after-all hook: done|Docker: 1 not updated / 0"
+expect 'a page that opens while no run goes asks nothing' "$(browse 'await pause(4000); return asked()')" 0
+rm /tmp/go /tmp/waiting $flash/hooks/before-all; echo true > $flash/hooks/after-all
 
 # Never both: while Unraid lists ca.update.applications as installed, both tabs say that runs are paused and tell no schedule; Apply is as for any saved settings
 ln -s /boot/config/plugins/ca.update.applications.plg /var/log/plugins/ca.update.applications.plg || fail 'no link for the other plugin'

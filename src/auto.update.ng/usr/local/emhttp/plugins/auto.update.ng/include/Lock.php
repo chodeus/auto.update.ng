@@ -13,12 +13,18 @@ final class Lock
         // Two starts in the same second take turns here; closed again before any child process starts
         $guard = @fopen("$dir/$script.guard", 'c');
         if (!$guard || !flock($guard, LOCK_EX)) throw new \RuntimeException("$dir/$script.guard cannot be locked");
-        $holder = trim((string)@file_get_contents("$dir/$script.pid"));
-        $held = ctype_digit($holder) && (int)$holder !== getmypid() && str_contains((string)@file_get_contents("/proc/$holder/cmdline"), $script);
+        $held = self::held($script, $dir);
         $kept = $held || @file_put_contents("$dir/$script.pid", (string)getmypid()) !== false;
         fclose($guard);
         if (!$kept) throw new \RuntimeException("$dir/$script.pid cannot be written");
         return !$held;
+    }
+
+    /** True while a live process of $script, other than this one, holds the lock */
+    public static function held(string $script, string $dir = self::DIR): bool
+    {
+        $holder = trim((string)@file_get_contents("$dir/$script.pid"));
+        return ctype_digit($holder) && (int)$holder !== getmypid() && str_contains((string)@file_get_contents("/proc/$holder/cmdline"), $script);
     }
 
     /** Seconds since the holder took the lock, or null when that cannot be read */

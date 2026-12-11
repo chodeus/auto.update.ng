@@ -6,6 +6,8 @@ final class Page
 {
     private const SCHEDULES = ['daily' => 'Every day', 'weekly' => 'Every week', 'monthly' => 'Every month', 'custom' => 'Custom (cron)', 'off' => 'Off'];
     private const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    /** How a run's time is shown, as date() takes it */
+    public const DATE = 'l j F Y, H:i';
     // Line drawings on a 24 by 24 grid: the sheet gives them their stroke
     private const ICONS = [
         'clock' => '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
@@ -142,7 +144,7 @@ final class Page
         if (!is_int($run['time'] ?? null) || !is_array($run['counts'] ?? null) || !is_array($run['lines'] ?? null) || !is_string($run['ended'] ?? null)) {
             return "$head<span class=\"orange-text\">" . self::esc($state->file) . ' could not be read</span></div>';
         }
-        $out = "$head<span>" . date('l j F Y, H:i', $run['time']) . '</span></div><div class="aung-counts">';
+        $out = "$head<span>" . date(self::DATE, $run['time']) . '</span></div><div class="aung-counts">';
         foreach (Report::OUTCOMES as $outcome) {
             $count = (int)($run['counts'][$outcome] ?? 0);
             $out .= '<div' . ($outcome === 'needs attention' && $count > 0 ? ' class="aung-alert"' : '') . "><strong>$count</strong> <span>" . ucfirst($outcome) . '</span></div> ';

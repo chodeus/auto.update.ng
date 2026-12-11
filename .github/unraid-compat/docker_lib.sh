@@ -57,12 +57,14 @@ notified() {
 	expect "$1" "$(cat /tmp/notifications/unread/*.notify 2>/dev/null | grep -E '^(importance|subject)=' | sort | tr -d '"' | tr '\n' ' ')" "${2:+importance=$2 subject=$3 }"
 	rm -f /tmp/notifications/*/*.notify
 }
-# kept <docker|plugins>: what that area's last run left for the settings page; its time is checked here and left out
+# kept <docker|plugins>: what that area's last run left for the settings page; its time is checked here and left out, its log is logged's
 kept() {
 	php -n -r '$r = json_decode((string)file_get_contents($argv[1]), true);
-		echo abs(time() - ($r["time"] ?? 0)) < 900 ? "" : "NO TIME OF THIS RUN ", json_encode(array_diff_key($r, ["time" => 0]), JSON_UNESCAPED_SLASHES);' \
+		echo abs(time() - ($r["time"] ?? 0)) < 900 ? "" : "NO TIME OF THIS RUN ", json_encode(array_diff_key($r, ["time" => 0, "log" => 0]), JSON_UNESCAPED_SLASHES);' \
 		"/boot/config/plugins/auto.update.ng/last-run-$1.json"
 }
+# logged <docker|plugins>: the log that area's last run kept for the Log tab, a line each
+logged() { php -n -r 'echo implode("\n", json_decode((string)file_get_contents($argv[1]), true)["log"] ?? ["NO LOG"]);' "/boot/config/plugins/auto.update.ng/last-run-$1.json"; }
 # cron <webgui-tree>: Unraid's own update_cron, which takes the cron files of each plugin in /var/log/plugins; crontab stands in
 # for cron itself, in the two forms update_cron uses
 cron() {

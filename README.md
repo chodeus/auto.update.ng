@@ -2,9 +2,14 @@
 
 An Unraid plugin that will update Docker containers and plugins on a schedule.
 
+> [!IMPORTANT]
+> **Moving from Squid's CA Auto Update Applications?** Keep it installed and install Auto Update NG. Open Auto Update
+> NG once (Settings, User Utilities, Auto Update NG): your settings are copied over. Then uninstall CA Auto Update
+> Applications on Unraid's Plugins page. Until you do, Auto Update NG updates nothing. See [Moving over](docs/import.md).
+
 Inspired by Squid's CA Auto Update Applications. Written from scratch: it shares no code with it.
 
-**Status:** in development. There is no release yet.
+**Status:** beta.
 
 ## Features
 

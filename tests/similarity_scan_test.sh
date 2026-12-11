@@ -1,7 +1,6 @@
 #!/bin/bash
 # Runs the shipped similarity_scan.sh on two made-up trees: lines of theirs planted in ours are found, and no others.
-# With arguments it is the control on a real source: similarity_scan_test.sh <their tree>... plants lines of it in a
-# copy of this repository, and never prints one.
+# With <their tree>... it is the control on a real source: plants its lines in a copy of this repo, never prints one.
 set -euo pipefail
 
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -16,7 +15,7 @@ fail() { echo "FAIL: $*" >&2; fails=$((fails + 1)); }
 check() {
   local out status=0 listed
   out=$(cd "$work/ours" && git add -A . && bash "$repo/tests/similarity_scan.sh" "${theirs[@]}" 2>&1) || status=$?
-  listed=$(sed -n 's/ ([0-9]* characters)$//p' <<< "$out" | tr '\n' ' ')
+  listed=$(sed -n 's/ ([0-9]* bytes)$//p' <<< "$out" | tr '\n' ' ')
   [ "$status" = "$2" ] && [ "$listed" = "$3" ] || fail "$1: exit $status with '$listed' listed, not $2 with '$3': $(tail -1 <<< "$out")"
 }
 

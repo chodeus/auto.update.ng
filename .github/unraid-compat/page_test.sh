@@ -213,11 +213,11 @@ visit() {
 }
 global='"global":{"dockerNotify":"yes","dockerStopDelay":"3","dockerUpdateAll":"yes","dockerIgnoreThirdParty":"no"}'
 mkdir -p $old/scripts/stopping $old/scripts/starting && for s in stopping/stop_all stopping/second starting/start_all starting/api; do echo "echo $s" > $old/scripts/$s; done
-# The schedule values are this import's reading of the other plugin: only "disabled" is from a file it wrote
+# Spellings and types as in real files of the other plugin: a capital in the schedule, numbers as text
 mkdir $file.tmp; visit '{"global":{"dockerNotify":"no","dockerStopDelay":"3","dockerUpdateAll":"no","dockerIgnoreThirdParty":"no"},"cron":{"dockerCronFrequency":"Weekly","dockerCronDay":"3","dockerCronDayOfMonth":"1","dockerCronHour":"4","dockerCronMinute":"5","dockerCronCustom":""},"containers":{"second":{"name":"second","update":true},"api":{"name":"api","update":false},"123":{"name":"123","update":true}}}' \
 	'{"notify":"yes","delay":"5","Global":"false","app.plg":"true","old.plg":"false","cron":{"pluginCronFrequency":"monthly","pluginCronDay":"0","pluginCronDayOfMonth":"31","pluginCronHour":"2","pluginCronMinute":"15","pluginCronCustom":""}}'
 retry="The settings of ca.update.applications could not be copied: $file could not be written. The copy is tried again when this page is next opened."
-expect 'settings that cannot be written: each tab says so, and nothing is saved' "$(shown "//form/div[@class='aung-banner']")|$(ls $file $flash/imported.json 2>/dev/null)" "$retry|$retry|"
+expect 'settings that cannot be written: each tab says so, and nothing is saved or copied' "$(shown "//form/div[@class='aung-banner']")|$(ls $file $flash/imported.json $flash/hooks/before-all $flash/hooks/after/api 2>/dev/null)" "$retry|$retry|"
 rmdir $file.tmp; page
 expect 'the next visit copies: the settings' "$(held)" '{"docker":{"schedule":"weekly","hour":4,"minute":5,"weekday":3,"day":1,"cron":"","mode":"selected","selected":["second","123"],"notify":false},"plugins":{"schedule":"custom","hour":0,"minute":30,"weekday":0,"day":1,"cron":"15 2 31 * *","mode":"selected","selected":["app.plg"],"delay":5,"notify":true}}'
 expect 'the page shows them, says that it copied, and has nothing to apply' "$(chosen "$d") $(chosen "$p") $(shown "$notice") $(browse 'return apply()')" "weekly|3|1|4|5||selected custom|0|1|0|30|15 2 31 * *|5|notify|selected $copied|$copied off | off"
@@ -242,6 +242,8 @@ visit "{$global,\"cron\":{\"dockerCronFrequency\":\"daily\",\"dockerCronHour\":\
 expect 'every day, and a day every month has' "$(shown "$d/p[1] | $p/p[1]") $(shown "$notice")" "Saved schedule: every day at 01:00.|Saved schedule: day 28 of every month at 03:45. $copied|$copied"
 visit "{$global,\"cron\":{\"dockerCronFrequency\":\"disabled\"},\"containers\":{}}" '{"notify":"yes","delay":"3","Global":"true"}'
 expect 'no schedule to copy' "$(chosen "$d") $(chosen "$p") $(shown "$notice")" "off|0|1|1|0||notify|all off|0|1|0|30||3|notify|all $copied|$copied"
+visit "{$global,\"containers\":{}}" '{"delay":"400"}'
+expect 'a wait longer than a year' "$(chosen "$p") $(shown "$p$notice//li")" 'off|0|1|0|30||3|notify|selected The wait before a plugin update could not be copied: it is 3 days.'
 # A folder with neither file and no script it can copy: nothing is made, and the page says nothing
 visit '' ''; expect 'nothing to copy' "$(ls $file $flash/imported.json 2>/dev/null)|$(shown "count($notice) + count(//div[@class='aung-banner'])")" '|0'
 rm -r $old $flash/hooks/after/api $flash/hooks/before-all

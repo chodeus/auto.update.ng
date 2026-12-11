@@ -13,8 +13,8 @@ Open the page before you remove the other plugin, in case its removal deletes wh
 ## What is copied
 
 Both schedules, All or Selected with the chosen containers and plugins, the notification switches, the wait before a
-plugin update, and the scripts. It copies once, and only while Auto Update NG has no settings of its own. The page
-says that it copied, and names what it could not copy, until the settings are next saved.
+plugin update, and the scripts. It copies only while Auto Update NG has no settings of its own, as after an install.
+The page says that it copied, and names what it could not copy, until the settings are next saved.
 
 - A monthly schedule on day 29, 30 or 31 becomes a custom cron line for the same day.
 - The scripts in `scripts/stopping` and `scripts/starting` become the `before` and `after` [hooks](hooks.md);

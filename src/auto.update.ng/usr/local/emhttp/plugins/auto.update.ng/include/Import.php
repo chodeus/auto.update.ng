@@ -29,6 +29,7 @@ final class Import
         if ($plugins !== null) {
             $chosen = array_filter($plugins, fn($value, $key) => str_ends_with((string)$key, '.plg') && self::yes($value), ARRAY_FILTER_USE_BOTH);
             $delay = self::number($plugins['delay'] ?? $new['plugins']['delay']);
+            if (!Settings::valid('delay', $delay)) $delay = null;
             if ($delay === null) $notes[] = "The wait before a plugin update could not be copied: it is {$new['plugins']['delay']} days.";
             $new['plugins'] = self::schedule(self::group($plugins, 'cron'), 'pluginCron', 'plugin', $notes) + [
                 'mode' => self::yes($plugins['Global'] ?? null) ? 'all' : 'selected',
@@ -37,14 +38,15 @@ final class Import
                 'delay' => $delay ?? $new['plugins']['delay'],
             ] + $new['plugins'];
         }
-        $copied = self::scripts($notes);
+        $scripts = self::scripts();
         // The folder holds nothing of these: no settings are made, and the page has nothing to tell
-        if ($docker === null && $plugins === null && !$copied && !$notes) return null;
+        if ($docker === null && $plugins === null && !$scripts && !$notes) return null;
         try {
             $saved = Settings::save($new);
         } catch (\RuntimeException $e) {
             return 'The settings of ' . Guard::OTHER . ' could not be copied: ' . $e->getMessage() . '. The copy is tried again when this page is next opened.';
         }
+        self::copy($scripts, $notes);
         $problem = Cron::apply($saved);
         if ($problem !== null) $notes[] = "The copied schedules are saved but could not be set: $problem. Save a change on this page to set them.";
         (new State(self::RECORD))->save(['notes' => $notes]);
@@ -100,19 +102,26 @@ final class Import
         return $new;
     }
 
-    /** Copies the other plugin's scripts to where Hooks looks for them, and returns how many. A hook that is there already is kept */
-    private static function scripts(array &$notes): int
+    /** @return array<string, string> each of the other plugin's scripts => the hook it becomes. A hook that is there already is kept */
+    private static function scripts(): array
     {
-        $copied = 0;
+        $out = [];
         foreach (self::SCRIPTS as $folder => [$kind, $whole]) {
             foreach (glob(self::FROM . "/scripts/$folder/*") ?: [] as $file) {
                 $to = Hooks::DIR . (basename($file) === $whole ? "/$kind-all" : "/$kind/" . basename($file));
-                if (!is_file($file) || file_exists($to)) continue;
-                if ((is_dir(dirname($to)) || @mkdir(dirname($to), 0755, true)) && @copy($file, $to)) $copied++;
-                else $notes[] = "The script $file could not be copied.";
+                if (is_file($file) && !file_exists($to)) $out[$file] = $to;
             }
         }
-        return $copied;
+        return $out;
+    }
+
+    /** Copies each script to its hook; a failed copy is noted */
+    private static function copy(array $scripts, array &$notes): void
+    {
+        foreach ($scripts as $file => $to) {
+            if ((is_dir(dirname($to)) || @mkdir(dirname($to), 0755, true)) && @copy($file, $to)) continue;
+            $notes[] = "The script $file could not be copied.";
+        }
     }
 
     /** The other plugin's ways to write yes and no; null for anything else */

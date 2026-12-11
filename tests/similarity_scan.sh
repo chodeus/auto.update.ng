@@ -15,7 +15,7 @@ find "$@" -name .git -prune -o -type f -print0 2> "$work/errors" | xargs -0 grep
   | awk -v min="$min" 'length($0) >= min' | sort -u > "$work/theirs"
 read_of="$(wc -l < "$work/theirs" | tr -d ' ') lines of $(find "$@" -name .git -prune -o -type f -print 2> /dev/null | wc -l | tr -d ' ') files read"
 # No line to compare with is a tree that was not read, never a pass
-[ -s "$work/theirs" ] || { echo "Nothing to compare with: no line of $min characters or more under $*" >&2; exit 2; }
+[ -s "$work/theirs" ] || { echo "Nothing to compare with: no line of $min bytes or more under $*" >&2; exit 2; }
 
 # similarity_allowed.txt: the lines a file format fixes, which every file of that format has
 cd "$top" && git ls-files -z | xargs -0 grep -IHn '' 2>> "$work/errors" \
@@ -30,7 +30,7 @@ cd "$top" && git ls-files -z | xargs -0 grep -IHn '' 2>> "$work/errors" \
     gsub(/[ \t\r]/, "", line)
     if (length(line) < min || !(line in their)) next
     if (line in format) { passed++; next }
-    print file ":" number " (" length(line) " characters)"; found++
+    print file ":" number " (" length(line) " bytes)"; found++
   }
   END {
     tail = " (" read_of "; " passed + 0 " passed as a line its file format fixes)"

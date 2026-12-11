@@ -48,8 +48,10 @@ final class PluginRun
             if ($why !== null) {
                 $unchecked[$name] = $why;
                 $records[$name] = $this->seen->data[$name] ?? null;
-                continue;
+                // The check put the installed .plg back and named the version it refused: an older one that has waited still installs
+                [$to, $new] = [$to === null ? null : $this->plugins->refused($name), null];
             }
+            if ($to === null) continue;
             $from = (string)$this->plugins->version($file);
             // Unraid's own test on its Plugins page
             if (strcmp($to, $from) > 0) $records[$name] = $this->decide($name, $from, $to, $new, $now);
@@ -87,13 +89,16 @@ final class PluginRun
         return $out;
     }
 
-    /** Updates, waits or warns for one plugin whose newest version, the .plg $new, is newer. @return ?array its record while an update still waits */
-    private function decide(string $name, string $from, string $to, string $new, int $now): ?array
+    /** Updates, waits or warns for one plugin whose newest version, the .plg $new (null when Unraid's check refused it), is newer. @return ?array its record while an update still waits */
+    private function decide(string $name, string $from, string $to, ?string $new, int $now): ?array
     {
         $record = $this->record($name, $from, $to, $new, $now);
+        // A version Unraid's check refuses keeps its wait, and is not installed while the check refuses it
+        $usable = $new === null ? array_filter($record['waiting'], fn($v) => $v['version'] !== $to) : $record['waiting'];
+        if (!$usable) return $record['waiting'] ? $record : null;
         $wait = $this->settings['delay'] * self::DAY;
         // Of the versions that have waited, the newest is the one to install. With none, the oldest is the next
-        $due = self::newestDue($record['waiting'], $wait, $now);
+        $due = self::newestDue($usable, $wait, $now);
         $record['waiting'] = array_slice($record['waiting'], $due ?? 0);
         ['version' => $version, 'seen' => $seen] = $record['waiting'][0];
         // Unraid's check left only the newest in the place its update takes it from
@@ -112,9 +117,15 @@ final class PluginRun
             return $rest ? ['waiting' => $rest, 'since' => $rest[0]['seen'], 'warned' => false] : null;
         }
         $this->report->log("$name: $state: $why");
+        return $this->warned($name, $record, $why . $advice, $wait, $now);
+    }
+
+    /** $record, after one warning once its updates have waited more than twice the wait */
+    private function warned(string $name, array $record, string $why, int $wait, int $now): array
+    {
         $pending = $now - $record['since'];
         if ($record['warned'] || $pending < self::DAY || $pending <= 2 * $wait) return $record;
-        $this->report->add('not updated', $name, 'its updates have waited ' . $this->days($pending) . ": $why$advice");
+        $this->report->add('not updated', $name, 'its updates have waited ' . $this->days($pending) . ": $why");
         $record['warned'] = true;
         return $record;
     }
@@ -129,8 +140,8 @@ final class PluginRun
         return $due;
     }
 
-    /** A plugin's record: each version that waits, from the run that first saw it, and since when its updates wait. Keeps the newest one's .plg */
-    private function record(string $name, string $from, string $to, string $new, int $now): array
+    /** A plugin's record: each version that waits, from the run that first saw it, and since when its updates wait. Keeps the newest one's .plg, unless Unraid's check refused it */
+    private function record(string $name, string $from, string $to, ?string $new, int $now): array
     {
         $old = is_array($this->seen->data[$name] ?? null) ? $this->seen->data[$name] : [];
         $waiting = [];
@@ -140,9 +151,12 @@ final class PluginRun
             // A time ahead of the clock was written while the clock was wrong
             $waiting[] = ['version' => $version, 'seen' => min($seen, $now)];
         }
-        if (!$waiting || end($waiting)['version'] !== $to) $waiting[] = ['version' => $to, 'seen' => $now];
-        // Unraid installs a language pack only from the file its own check downloaded: a newer pack takes the place of one that waits
-        if ($this->settings['delay'] > 0 && !str_ends_with($name, '.xml') && !Kept::keep($name, $to, $new)) $this->unkept = true;
+        // A version Unraid's check refused starts no wait
+        if ($new !== null) {
+            if (!$waiting || end($waiting)['version'] !== $to) $waiting[] = ['version' => $to, 'seen' => $now];
+            // Unraid installs a language pack only from the file its own check downloaded: a newer pack takes the place of one that waits
+            if ($this->settings['delay'] > 0 && !str_ends_with($name, '.xml') && !Kept::keep($name, $to, $new)) $this->unkept = true;
+        }
         return [
             'waiting' => $waiting,
             'since' => is_int($old['since'] ?? null) ? min($old['since'], $now) : $now,

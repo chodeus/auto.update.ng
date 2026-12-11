@@ -45,6 +45,11 @@ grep -qxF "auto.update.ng: stack-db: skipped, Unraid's Docker manager did not ma
 # Docker names the newest user of an image first: from here the third-party container alone runs the old db image
 engine DELETE '/containers/lone?force=1'
 
+# A Repository that pins its image to a digest, a tag before it or not: no update can change the container, so nothing is pulled for it
+pin=$(engine GET "/images/$T/db:latest/json" | grep -o '@sha256:[0-9a-f]*' | head -1); managed pinned "$T/db$pin"; managed both "$T/db:latest$pin"
+run '{"selected": ["pinned", "both"]}'; expect 'pinned containers are not pulled for' "$status $pulls" '0 0'; notified 'pinned containers'
+for c in pinned both; do says 'a pinned container' "$c: skipped, its Repository pins the image to a digest"; engine DELETE "/containers/$c?force=1"; rm "$templates/my-$c.xml"; done
+
 # One selected container on a shared tag is updated; the image it left stays while the other container runs it
 was=$(inspect first Id); old=$(inspect first Image); managed ghost $T/db:latest
 run '{"selected": ["first"]}'; says 'the selected container' 'first: updated'; unsaid 'the one not selected' 'second: '

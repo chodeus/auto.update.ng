@@ -36,11 +36,20 @@ final class Docker
         );
     }
 
-    /** Why Unraid's own update cannot be run for an entry of containers(), or null when it can */
+    /** Why a run leaves an entry of containers() alone: Unraid's own update cannot be run for it, or cannot change its image. Null when neither holds */
     public static function notUpdatable(array $c): ?string
     {
         if ($c['Manager'] !== 'dockerman') return "Unraid's Docker manager did not make it";
-        return $c['Template'] ? null : 'Unraid has no template for it';
+        if (!$c['Template']) return 'Unraid has no template for it';
+        // A digest names one image for good. Unraid lists name:tag@sha256:<hex> as name:<hex>, which is not what the template names
+        return str_contains(self::repository($c['Template']), '@') ? 'its Repository pins the image to a digest' : null;
+    }
+
+    /** The Repository a template names, '' when the template cannot be read */
+    private static function repository(string $template): string
+    {
+        $xml = @simplexml_load_file($template);
+        return $xml === false ? '' : trim((string)$xml->Repository);
     }
 
     /** Docker's own inspect of a container, or null when Docker has none by that name or cannot be asked */
@@ -134,8 +143,7 @@ final class Docker
     /** The full Id of the image a template's Repository names on this server, or null */
     public function templateImage(string $template): ?string
     {
-        $xml = @simplexml_load_file($template);
-        return $xml === false ? null : $this->imageOf(trim((string)$xml->Repository));
+        return $this->imageOf(self::repository($template));
     }
 
     /** The seconds Unraid waits after it autostarts this container ("wait" on the Docker page), 0 when it has none */

@@ -204,13 +204,30 @@ says 'a version that cannot be kept' "Auto Update NG: needs attention: $flash/wa
 notified 'a version that cannot be kept' alert 'Plugins: 1 needs attention'; aged 48; release other 2026.07.02; rm $flash/waiting
 run "$S"; says 'a version that was not kept' 'other.plg: waiting: version 2026.07.02 has waited 0 days of 3 days'; notified 'a version that was not kept'
 
-# A newer version whose file fails Unraid's validation: from 7.4.1 the run says why and keeps the wait; before, Unraid's check shows it up to date
+# A newer version whose file fails Unraid's validation: from Unraid 7.4.0 the run says why and keeps the wait; before, Unraid's check shows it up to date
 have val 2026.01.01; release val 2026.02.01; V='{"selected": ["val.plg"], "delay": 3}'
 run "$V"; says 'a newer version' 'val.plg: waiting: version 2026.02.01 has waited 0 days of 3 days'; broken val 2026.02.01; aged 24; run "$V"
 if grep -q '\.invalid' $docroot/plugins/dynamix.plugin.manager/pre-hooks/pre_plugin_checks; then
 	grep -q "^val.plg: could not check: Unraid's check refused version 2026.02.01: ." <<< "$out" || fail "a version that fails validation: $out"
 	notified 'a version that fails validation' warning 'Plugins: 1 could not check'
 	release val 2026.02.01; run "$V"; says 'the wait was kept' 'val.plg: waiting: version 2026.02.01 has waited 1 day of 3 days'
+	# A newest version that Unraid's check refuses holds no older one: that one installs once it has waited. The refused one keeps its wait, and installs once the check takes it
+	release val 2026.02.02; run "$V"; aged 24; broken val 2026.02.02; run "$V"
+	says 'an older version, the newest refused' 'val.plg: waiting: version 2026.02.01 has waited 2 days of 3 days'
+	grep -q "^val.plg: could not check: Unraid's check refused version 2026.02.02: ." <<< "$out" || fail "the newest refused: $out"
+	notified 'the newest refused' warning 'Plugins: 1 could not check'
+	# A check that gets no .plg leaves the refusal it wrote before: it holds nothing back, and starts nothing
+	mv $web/val.plg /tmp/val.plg; aged 24; run "$V"; says 'a refusal left from before' "val.plg: could not check: Unraid's check got no usable .plg"
+	notified 'a refusal left from before' warning 'Plugins: 1 could not check'; expect 'a refusal left from before' "$(at val)" 2026.01.01
+	mv /tmp/val.plg $web/; run "$V"; says 'an older version that has waited' 'val.plg: updated: from 2026.01.01 to 2026.02.01'
+	notified 'an older version that has waited' warning 'Plugins: 1 updated, 1 could not check'; expect 'an older version that has waited' "$(at val)" 2026.02.01
+	aged 24; run "$V"; unsaid 'a refused version that has waited' 'val.plg: updat'; notified 'a refused version that has waited' warning 'Plugins: 1 could not check'
+	grep -q "^val.plg: could not check: Unraid's check refused version 2026.02.02: ." <<< "$out" || fail "a refused version that has waited: $out"
+	release val 2026.02.02; run "$V"; says 'the refused version kept its wait' 'val.plg: updated: from 2026.02.01 to 2026.02.02'
+	notified 'the refused version kept its wait' normal 'Plugins: 1 updated'
+	# A version refused when first seen starts no wait
+	broken val 2026.02.03; run "$V"; expect 'a version refused when first seen' "$(cat $seen)" '[]'
+	notified 'a version refused when first seen' warning 'Plugins: 1 could not check'
 else
 	unsaid 'Unraid shows it up to date' val.plg; notified 'Unraid shows it up to date'
 fi

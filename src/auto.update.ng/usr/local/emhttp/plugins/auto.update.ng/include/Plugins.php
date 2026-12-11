@@ -83,14 +83,28 @@ final class Plugins
         return $max && version_compare($unraid, $max, '>') ? "is for Unraid $max or older" : null;
     }
 
-    /** Why Unraid's check refused the newest .plg of $name, or null. Only 7.4.1 and later say it: before, the check shows the plugin up to date */
-    public function invalid(string $name): ?string
+    /** What Unraid's check wrote when it refused the newest .plg of $name, or null. Unraid writes it from 7.4.0: before, the check shows the plugin up to date */
+    private static function marker(string $name): ?array
     {
         $marker = json_decode((string)@file_get_contents("/tmp/plugins/$name.invalid"), true);
-        if (!is_array($marker)) return null;
+        return is_array($marker) ? $marker : null;
+    }
+
+    /** Why Unraid's check refused the newest .plg of $name, or null */
+    public function invalid(string $name): ?string
+    {
+        $marker = self::marker($name);
+        if ($marker === null) return null;
         $version = $marker['version'] ?? null;
         $summary = $marker['summary'] ?? null;
         return is_string($version) && is_string($summary) ? "Unraid's check refused version $version: $summary" : "Unraid's check refused its newest version";
+    }
+
+    /** The version Unraid's check refused for $name, or null. The check puts the installed .plg back in the place of the refused one */
+    public function refused(string $name): ?string
+    {
+        $version = self::marker($name)['version'] ?? null;
+        return is_string($version) ? $version : null;
     }
 
     /** What Unraid's own test said against a .plg's downloads, or null: each file it names with a hash still downloads and matches */

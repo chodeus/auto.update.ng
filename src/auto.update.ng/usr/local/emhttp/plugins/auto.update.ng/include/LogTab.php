@@ -26,7 +26,7 @@ final class LogTab
         return ['running' => $running, 'said' => $said, 'lines' => array_values($lines)];
     }
 
-    /** The tab's section for $area; while a run goes, log.js asks Log.php for it again */
+    /** The tab's section for $area; log.js asks Log.php for it again, more often while data-running says a run goes */
     public static function html(string $area): string
     {
         $log = self::read($area);

@@ -1,11 +1,12 @@
-// The Log tab's script: while a run goes, each area asks Log.php again every few seconds, and stops once its run has ended.
+// The Log tab's script: each area asks Log.php again, every 3 seconds while a run goes and every 10 seconds while none does.
 (() => {
-  const EVERY = 3000;
+  const RUNNING = 3000, IDLE = 10000;
   const NO_ANSWER = 'Asking the server for the log failed: asking again.';
 
-  for (const section of document.querySelectorAll('section.aung-log[data-running]')) {
+  for (const section of document.querySelectorAll('section.aung-log')) {
     const said = section.querySelector('p');
     const lines = section.querySelector('pre');
+    let every = section.hasAttribute('data-running') ? RUNNING : IDLE;
     const ask = () => $.getJSON('/plugins/auto.update.ng/include/Log.php', {area: section.dataset.area})
       .done(log => {
         // Follows the end while the reader is there
@@ -13,14 +14,14 @@
         said.textContent = log.said;
         lines.textContent = log.lines.join('\n');
         if (end) lines.scrollTop = lines.scrollHeight;
-        if (log.running) setTimeout(ask, EVERY);
+        every = log.running ? RUNNING : IDLE;
+        setTimeout(ask, every);
       })
-      .fail(() => failed());
-    // The lines shown stay: only the words above them say that the answer failed
-    const failed = () => {
-      said.textContent = NO_ANSWER;
-      setTimeout(ask, EVERY);
-    };
-    setTimeout(ask, EVERY);
+      // The lines shown stay: only the words above them say that the answer failed
+      .fail(() => {
+        said.textContent = NO_ANSWER;
+        setTimeout(ask, every);
+      });
+    setTimeout(ask, every);
   }
 })();

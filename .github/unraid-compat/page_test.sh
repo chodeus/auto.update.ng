@@ -70,8 +70,8 @@ saved() {
 		file_put_contents($argv[2], json_encode($s));' $docroot/plugins/auto.update.ng/include/Settings.php $file "$@" || fail "saved $*"
 	page
 }
-# browse <steps>: the page in a browser, and what the steps answer; browser.js has the names they use. held: the settings file as one line
-browse() { node "$here/browser.js" $web/Settings/AutoUpdateNG "$1" || fail "the browser stopped in: $1"; }
+# browse <steps> [text...]: the page in a browser, and what the steps answer; browser.js has the names they use. held: the settings file as one line
+browse() { node "$here/browser.js" $web/Settings/AutoUpdateNG "$@" || fail "the browser stopped in: $1"; }
 held() { php -n -r 'echo json_encode(json_decode(file_get_contents($argv[1]), true));' $file; }
 
 # A fresh install: both tabs with their defaults in each theme; then, in the last theme, nothing run yet and nothing to apply
@@ -219,8 +219,8 @@ echo '{"docker": {"hour": 24}}' > $file
 expect 'settings that cannot be used: Apply is on' "$(browse 'const out = [apply()]; press(d); await answered(); return out.concat(reloads()).join(" / ")')" 'on "Unsaved changes" | on "Unsaved changes" / 1'
 expect 'settings that cannot be used: the defaults are saved' "$(held)" "$(php -n -r 'require $argv[1]; echo json_encode(AutoUpdateNG\Settings::DEFAULTS);' $docroot/plugins/auto.update.ng/include/Settings.php)"
 
-# A run as it goes, held in its after-all hook: the tab shows its lines, as text, and asks again until the run has ended, also after
-# an answer that failed; then it shows the log the run kept and asks no more. A hook's line that is not UTF-8 is shown as such
+# A run as it goes, held in its after-all hook: the tab shows its lines, as text, and asks again every 3 seconds until the run has
+# ended, also after an answer that failed; then it shows the log the run kept and asks every 10 seconds. A line that is not UTF-8 is shown as such
 remote $T/web:latest web2; saved '{"selected": ["second"]}' '{}'; printf 'echo "<b>no</b> caf\351"; exit 3\n' > $flash/hooks/before-all
 echo 'touch /tmp/waiting; while [ ! -e /tmp/go ]; do sleep 0.1; done' > $flash/hooks/after-all
 $docroot/plugins/auto.update.ng/scripts/update_containers > /tmp/run.out 2>&1 & run=$!
@@ -232,10 +232,18 @@ mv $docroot/plugins/auto.update.ng/include/Log.php /tmp/Log.php
 # The browser asks for a static file, which the web server logs, once it has seen the failed answer; the run ends a minute later at most
 (for _ in $(seq 600); do grep -qF 'GET /robots.txt?put-back' /var/log/web.log && break; sleep 0.1; done; mv /tmp/Log.php $docroot/plugins/auto.update.ng/include/; sleep 1; touch /tmp/go) &
 ended=$(browse 'const out = [logged("docker")]; await until("docker", "Asking the server for the log failed"); out.push(logged("docker")); window.$.get("/robots.txt?put-back");
-	await until("docker", "The last run"); out.push(logged("docker")); const asks = asked(); await pause(7000); return out.concat(asked() - asks).join(" / ")')
+	await until("docker", "The last run"); out.push(logged("docker")); const asks = asked("docker"); await pause(7000); return out.concat(asked("docker") - asks).join(" / ")')
 wait $run; when=$(date -u -d "@$(php -n -r 'echo json_decode(file_get_contents($argv[1]), true)["time"];' $flash/last-run-docker.json)" '+%A %-d %B %Y, %H:%M')
 expect 'a run as it goes, an answer that failed, then the log it kept' "$ended" "A run is going. Its lines so far: $lines / Asking the server for the log failed: asking again. $lines / The last run, on $when: $lines|after-all hook: done|Docker: 1 not updated / 0"
-expect 'a page that opens while no run goes asks nothing' "$(browse 'await pause(4000); return asked()')" 0
+first=$when
+# A page opened while no run goes shows a run that starts after its first answer, once it asks again
+rm /tmp/go /tmp/waiting
+(for _ in $(seq 600); do grep -qF 'GET /robots.txt?start' /var/log/web.log && break; sleep 0.1; done; $docroot/plugins/auto.update.ng/scripts/update_containers > /tmp/run.out 2>&1) & run=$!
+(for _ in $(seq 600); do grep -qF 'GET /robots.txt?seen' /var/log/web.log && break; sleep 0.1; done; touch /tmp/go) &
+later=$(browse 'const out = [logged("docker")]; while (!asked("docker")) await pause(100); await pause(1000); window.$.get("/robots.txt?start"); await until("docker", "A run is going. Its lines so far: " + texts[0]); out.push(logged("docker"));
+	window.$.get("/robots.txt?seen"); await until("docker", "The last run"); return out.concat(logged("docker")).join(" / ")' "$lines")
+wait $run; when=$(date -u -d "@$(php -n -r 'echo json_decode(file_get_contents($argv[1]), true)["time"];' $flash/last-run-docker.json)" '+%A %-d %B %Y, %H:%M')
+expect 'a page opened while no run goes, then a run' "$later" "The last run, on $first: $lines|after-all hook: done|Docker: 1 not updated / A run is going. Its lines so far: $lines / The last run, on $when: $lines|after-all hook: done|Docker: 1 not updated"
 rm /tmp/go /tmp/waiting $flash/hooks/before-all; echo true > $flash/hooks/after-all
 
 # Never both: while Unraid lists ca.update.applications as installed, both tabs say that runs are paused and tell no schedule; Apply is as for any saved settings

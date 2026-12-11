@@ -9,7 +9,7 @@
   flex-direction: column;
   gap: 20px;
 }
-/* The sections side by side: three in a wide window, then two, then one */
+/* The sections side by side as the width allows, three at most, then one under another */
 .aung-columns {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
@@ -52,7 +52,7 @@
   font-weight: 600;
   text-align: right;
 }
-/* A label with help: Unraid's button look is taken off it */
+/* A label with help: Unraid's button look is taken off it, but for the hover shade azure and gray force */
 .aung-row > button:first-child {
   all: unset;
   display: flex;

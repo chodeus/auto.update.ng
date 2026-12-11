@@ -208,12 +208,12 @@ echo '{"docker": {"hour": 24}}' > $file
 expect 'settings that cannot be used: Apply is on' "$(browse 'const out = [apply()]; press(d); await answered(); return out.concat(reloads()).join(" / ")')" 'on "Unsaved changes" | on "Unsaved changes" / 1'
 expect 'settings that cannot be used: the defaults are saved' "$(held)" "$(php -n -r 'require $argv[1]; echo json_encode(AutoUpdateNG\Settings::DEFAULTS);' $docroot/plugins/auto.update.ng/include/Settings.php)"
 
-# Never both: while Unraid lists ca.update.applications as installed, both tabs say that runs are paused; Apply is as for any saved settings
+# Never both: while Unraid lists ca.update.applications as installed, both tabs say that runs are paused and tell no schedule; Apply is as for any saved settings
 ln -s /boot/config/plugins/ca.update.applications.plg /var/log/plugins/ca.update.applications.plg || fail 'no link for the other plugin'
 paused='Auto Update NG is paused. ca.update.applications is still installed, and only one of the two may run updates. Remove it on the Plugins page to switch over. Your settings here are kept.'
-page; expect 'the other plugin is installed' "$(shown "//form/div[@class='aung-banner'] | //form/div[@class='aung-banner']/a/@href")" "$paused|/Plugins|$paused|/Plugins"
+page; expect 'the other plugin is installed' "$(shown "//form/div[@class='aung-banner'] | //form/div[@class='aung-banner']/a/@href")|$(shown "count($lead)")" "$paused|/Plugins|$paused|/Plugins|0"
 expect 'the other plugin is installed: nothing to apply' "$(browse 'return apply()')" "$none"
-rm /var/log/plugins/ca.update.applications.plg; page; expect 'the other plugin is gone' "$(shown "count(//div[@class='aung-banner'])")" 0
+rm /var/log/plugins/ca.update.applications.plg; page; expect 'the other plugin is gone' "$(shown "count(//div[@class='aung-banner'])")|$(shown "count($lead)")" '0|2'
 
 # The one-time import: with no settings of its own, a visit copies what ca.update.applications left on the flash. Its folder is only read
 old=/boot/config/plugins/ca.update.applications; notice="//div[@class='aung-notice']"

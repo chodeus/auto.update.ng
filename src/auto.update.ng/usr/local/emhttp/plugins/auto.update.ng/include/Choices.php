@@ -92,26 +92,29 @@ final class Choices
             return "$title</h3> <p class=\"aung-problem\">$this->problem</p>$kept</section>";
         }
         $all = $this->settings['mode'] === 'all';
-        $items = '';
-        foreach ($this->rows as $row) {
-            $chosen = in_array($row['name'], $this->settings['selected'], true);
-            $name = Page::esc($row['name']);
-            // A row that cannot be updated keeps a live switch only while it is selected: to take it out
-            $switch = ($all ? $row['can'] : $chosen) ? ' checked' : '';
-            if ($all || !($row['can'] || $chosen)) $switch .= ' disabled';
-            if ($chosen) $switch .= ' data-chosen';
-            $items .= '<li' . ($row['can'] ? '' : ' class="aung-not"') . "><label><input type=\"checkbox\" role=\"switch\" name=\"selected\" value=\"$name\" aria-label=\"Update $name\"$switch>"
-                . '<span class="aung-initial" aria-hidden="true">' . Page::esc(mb_substr($row['name'], 0, 1)) . "</span></label> <div><div><strong>$name</strong>";
-            if ($row['state'] !== '') $items .= ' <span class="aung-state">' . (self::STATES[$row['state']] ?? '') . "{$row['state']}</span>";
-            $items .= '</div>';
-            if ($row['detail'] !== '') $items .= ' <span class="aung-detail">' . Page::esc($row['detail']) . '</span>';
-            foreach ($row['notes'] as $note) $items .= ' <span class="aung-note">' . Page::esc($note) . '.</span>';
-            $items .= '</div></li>';
-        }
+        $items = implode('', array_map(fn(array $row): string => $this->row($row, $all), $this->rows));
         [$every, $of] = ["All $this->can that can be updated", " of $this->here selected"];
         // settings.js keeps the count in step from the two texts. The class lock keeps Unraid's own script off the filter
         $title .= " <span class=\"aung-count\" role=\"status\" data-all=\"$every\" data-of=\"$of\">" . ($all ? $every : $this->on . $of) . '</span></h3>';
         if ($this->rows) $title .= '<div class="aung-find">' . Page::icon('search') . "<input type=\"text\" class=\"aung-filter lock\" placeholder=\"Filter by $in\" aria-label=\"Filter by $in\"></div>";
         return "$title<ul>$items</ul><p class=\"aung-none\" hidden>No $one matches that filter.</p></section>";
+    }
+
+    /** One row: its switch and initial, then its name, state, detail and notes */
+    private function row(array $row, bool $all): string
+    {
+        $chosen = in_array($row['name'], $this->settings['selected'], true);
+        $name = Page::esc($row['name']);
+        // A row that cannot be updated keeps a live switch only while it is selected: to take it out
+        $switch = ($all ? $row['can'] : $chosen) ? ' checked' : '';
+        if ($all || !($row['can'] || $chosen)) $switch .= ' disabled';
+        if ($chosen) $switch .= ' data-chosen';
+        $out = '<li' . ($row['can'] ? '' : ' class="aung-not"') . "><label><input type=\"checkbox\" role=\"switch\" name=\"selected\" value=\"$name\" aria-label=\"Update $name\"$switch>"
+            . '<span class="aung-initial" aria-hidden="true">' . Page::esc(mb_substr($row['name'], 0, 1)) . "</span></label> <div><div><strong>$name</strong>";
+        if ($row['state'] !== '') $out .= ' <span class="aung-state">' . (self::STATES[$row['state']] ?? '') . "{$row['state']}</span>";
+        $out .= '</div>';
+        if ($row['detail'] !== '') $out .= ' <span class="aung-detail">' . Page::esc($row['detail']) . '</span>';
+        foreach ($row['notes'] as $note) $out .= ' <span class="aung-note">' . Page::esc($note) . '.</span>';
+        return "$out</div></li>";
     }
 }

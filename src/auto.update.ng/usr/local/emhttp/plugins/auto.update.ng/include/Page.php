@@ -77,10 +77,10 @@ final class Page
             . ' <div class="aung-run">' . $this->lastRun() . '</div></section>';
     }
 
-    /** What the saved settings update, and when. Nothing when the settings file cannot be read: it holds no schedule to tell */
+    /** What the saved settings update, and when. Nothing when the settings file cannot be read, nor while paused (the banner says why): no run follows them */
     private function headline(Choices $list): string
     {
-        if ($this->unread !== null) return '';
+        if ($this->unread !== null || Guard::paused()) return '';
         $s = $this->settings;
         [$things, $one, $whose, $more] = $this->area === 'docker'
             ? ['containers', 'container', 'Docker', 'One container at a time. A stopped container stays stopped.']

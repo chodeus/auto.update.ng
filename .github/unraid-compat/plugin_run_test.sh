@@ -104,13 +104,16 @@ aged 48; run "$D"; says 'seen before its day' "dated.plg: waiting: version $(ago
 aged 24; run "$D"; says 'seen three days ago' "dated.plg: updated: from $(ago 3).2145 to $(ago 1)a1"; notified 'seen three days ago' normal 'Plugins: 1 updated'
 have odd 2000.01.01; release odd 2001.02.30; run '{"selected": ["odd.plg"], "delay": 3}'
 says 'a day that does not exist' 'odd.plg: waiting: version 2001.02.30 has waited 0 days of 3 days'; notified 'a day that does not exist'
+# A third digit after the day is a counter, not a day
+have count 2000.01.01; release count 2001.02.101; run '{"selected": ["count.plg"], "delay": 3}'
+says 'a counter after the day' 'count.plg: waiting: version 2001.02.101 has waited 0 days of 3 days'; notified 'a counter after the day'
 # Its updates have waited since that day: a version for another Unraid numbered long ago is reported on the first run
 have far 2000.01.01; release far 2026.1.5 'max="6.0"'; run '{"selected": ["far.plg"], "delay": 3}'
 days=$(( ($(date +%s) - $(TZ=$zone date -d 2026-01-05 +%s)) / 86400 ))
 says 'numbered long ago, for another Unraid' "far.plg: not updated: its updates have waited $days days: version 2026.1.5 is for Unraid 6.0 or older"
 notified 'numbered long ago, for another Unraid' warning 'Plugins: 1 not updated'
 ln -sf /usr/share/zoneinfo/Etc/UTC /etc/localtime
-for p in dated odd far; do $unraid remove $p.plg > /dev/null 2>&1 || fail "Unraid's remove of $p"; done
+for p in dated odd count far; do $unraid remove $p.plg > /dev/null 2>&1 || fail "Unraid's remove of $p"; done
 
 # No wait, every plugin: language packs too, our own plugin goes last, and the OS is never ours to update
 have auto.update.ng 2099.01.01; have zz 2099.01.01; have unRAIDServer 2099.01.01

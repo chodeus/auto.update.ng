@@ -85,7 +85,7 @@ final class PluginRun
     /** The server's midnight $after days past the day a version number names as year.month.day, as most plugins number a release, or null */
     private static function day(string $version, int $after = 0): ?int
     {
-        if (!preg_match('/^(\d{4})\.(\d{1,2})\.(\d{1,2})/', $version, $m) || !checkdate((int)$m[2], (int)$m[3], (int)$m[1])) return null;
+        if (!preg_match('/^(\d{4})\.(\d{1,2})\.(\d{1,2})(?!\d)/', $version, $m) || !checkdate((int)$m[2], (int)$m[3], (int)$m[1])) return null;
         return mktime(0, 0, 0, (int)$m[2], (int)$m[3] + $after, (int)$m[1]);
     }
 

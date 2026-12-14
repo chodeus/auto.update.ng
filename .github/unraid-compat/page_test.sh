@@ -159,6 +159,13 @@ saved '{"selected": ["second", "api", "<i>gone</i>"]}' '{"selected": ["app.plg",
 two=$(( $(date +%s) - 7200 )); echo '{"time": '$two', "counts": {}, "lines": ["second: updated", "first: not updated: it is paused", "lost: needs attention: it failed", "plain: could not check: pull failed: check the Log tab", "<i>gone</i>: updated", "rider"], "ended": ""}' > $flash/last-run-docker.json; page
 expect 'the containers' "$(listed "$d")" "Containers 1 of 6 selected|api started $T/web:latest $not (Compose project <b>stack</b>). Compose|first paused $T/web:latest Not updated, 2 hours ago: it is paused not available|lost stopped $T/web:latest Not updated here: Unraid has no template for it. Needs attention, 2 hours ago: it failed not available|plain stopped $T/web:latest $not. Could not check, 2 hours ago: pull failed: check the Log tab 3rd Party|rider stopped $T/web:latest Uses the network of first. not available|second stopped $T/web:latest Own script before its update. Own script after its update. Updated, 2 hours ago not available"
 expect 'the colour of each result' "$(shown "$d//li/div/div[starts-with(@class, 'aung-result')]/@class")" 'aung-result|aung-result aung-alert|aung-result aung-warn|aung-result aung-good'
+# How long ago: minutes, then hours, then days by the server's calendar
+was=$(cat $flash/last-run-docker.json)
+for t in "$(( $(date +%s) - 300 ))|5 minutes ago" "$(date -d 'yesterday 00:00' +%s)|yesterday" "$(date -d "$(date -d '3 days ago' +%F) 00:00" +%s)|3 days ago"; do
+	echo '{"time": '"${t%%|*}"', "counts": {}, "lines": ["second: updated"], "ended": ""}' > $flash/last-run-docker.json; page
+	expect "a result ${t#*|}" "$(shown "$d//li[.//input/@value='second']//div[starts-with(@class, 'aung-result')]")" "Updated, ${t#*|}"
+done
+echo "$was" > $flash/last-run-docker.json; page
 expect 'the selected containers are on' "$(switches "$d" checked) $(switches "$d" data-chosen)" 'api|second api|second'
 expect 'a switch is off for what cannot be updated and is not selected' "$(switches "$d" disabled) $(shown "$d//li[@class='aung-not']//input/@value")" 'lost|plain api|lost|plain'
 expect "a state has the icon Unraid's Docker page draws, and missing none" "$(shown "$d//span[@class='aung-state']/i/@class")" \

@@ -174,10 +174,17 @@ expect "each switch says what it updates; Unraid's generic picture where it has 
 # Unraid's flag for the image, read again once Unraid's cache of it is gone, and the icon Unraid cached for a container
 row="$d//li[.//input/@value='second']"; info=$docroot/state/plugins/dynamix.docker.manager; mkdir -p $info/images && : > $info/images/second-icon.png
 sed -i 's#</Network>#</Network><Icon>http://example.test/second.png</Icon>#' $templates/my-second.xml
-for s in 'sha256:2:update ready' 'sha256:1:up-to-date'; do
-	printf '{"%s": {"local": "sha256:1", "remote": "%s"}}' "$T/web:latest" "${s%:*}" > /var/lib/docker/unraid-update-status.json; rm -f $info/docker.json; page
-	expect "Unraid's flag: ${s##*:}" "$(shown "$row/div[@class='aung-side'] | $row/div[@class='aung-side']/span/@class | $row/div[@class='aung-side']//i/@class")" "${s##*:}|$([ "${s##*:}" = up-to-date ] && echo 'green-text|fa fa-check' || echo 'orange-text|fa fa-flash') fa-fw"
-done
+flagged() { printf '{"%s": {"local": "sha256:1", "remote": "%s"}}' "$T/web:latest" "$1" > /var/lib/docker/unraid-update-status.json; rm -f $info/docker.json; page; }
+side="$row/div[@class='aung-side']"; flagged sha256:2
+expect "Unraid's flag: update ready, with Unraid's apply update under it" "$(shown "$side | $side/span/@class | $side/span/i/@class | $side/a/@data-name")" 'update ready apply update|orange-text|fa fa-flash fa-fw|second'
+lost="$d//li[.//input/@value='lost']/div[@class='aung-side']"
+expect "update ready with no apply update where Unraid's update cannot run: no template" "$(shown "$lost" "count($lost/a)")" 'update ready|0'
+# Apply update asks Unraid's question, then runs Unraid's own update, whose window reloads the page; with unsaved changes it asks to apply them first
+calls='const calls = []; window.swal = (o, then) => { calls.push(o.title + " / " + o.text); then?.(true); }; for (const f of ["openDocker", "openPlugin"]) window[f] = (...a) => calls.push(f + " " + a.join(" | "));'
+expect 'apply update' "$(browse "$calls"' const link = d.querySelector(".aung-apply[data-name=second]"); link.click(); set(d, "hour", "5"); link.click(); return calls.join(" / ")')" \
+	'Are you sure? / Update container: second / openDocker update_container second | Update container: second |  | refresh / Unsaved changes / Apply or undo them first: an update reloads this page.'
+flagged sha256:1
+expect "Unraid's flag: up-to-date, with no apply update" "$(shown "$side | $side/span/@class | $side/span/i/@class" "count($side/a)")" 'up-to-date|green-text|fa fa-check fa-fw|0'
 expect "the icon Unraid cached" "$(shown "$row/img/@src")" /state/plugins/dynamix.docker.manager/images/second-icon.png
 rm /var/lib/docker/unraid-update-status.json $info/images/second-icon.png $info/docker.json; sed -i 's#<Icon>[^<]*</Icon>##' $templates/my-second.xml; page
 # A Repository that pins the image to a digest: no update can change the container, and its row says so
@@ -206,11 +213,20 @@ echo '{"app.plg": {"waiting": [{"version": "2026.02.02", "seen": 1796778000}, {"
 # The last run shows each plugin by its title, kept with the run; a title that is not text leaves the file name
 two=$(( $(date +%s) - 7200 )); echo '{"time": '$two', "counts": {"updated": 1, "not updated": 1}, "lines": ["app.plg: not updated: version 2026.02.05 did not install: check the Log tab", "gone.plg: updated"], "titles": {"app.plg": "Zed App", "gone.plg": 5}, "ended": "Plugins: 1 updated, 1 not updated"}' > $flash/last-run-plugins.json; page
 expect 'the last plugin run, by title' "$(ran "$p")" "Last run $(date -d "@$two" '+%A %-d %B %Y, %H:%M')|1 Updated|1 Not updated|0 Needs attention|0 Could not check|Zed App: not updated: version 2026.02.05 did not install: check the Log tab|gone.plg: updated|Its log ended with: Plugins: 1 updated, 1 not updated"
-expect 'the plugins' "$(listed "$p")" 'Plugins 1 of 6 selected|a<b>c a<b>c.plg 1 not available|Auto Update NG auto.update.ng.plg Goes last when it is updated. 2026.12.12.1 up-to-date|local9 local9.plg Not updated here: its .plg names no address to check for updates. 1 not available|Local10 Local10.plg Not updated here: its .plg names no address to check for updates. unknown not available|new new.plg 1 update incompatible|Zed App app.plg Version 2026.02.02 waits: due at the next run. Version 2026.02.05 waits: due at the next run. Version beta2 waits: due in 2 days. Not updated, 2 hours ago: version 2026.02.05 did not install: check the Log tab 2026.01.01 update ready'
+expect 'the plugins' "$(listed "$p")" 'Plugins 1 of 6 selected|a<b>c a<b>c.plg 1 not available|Auto Update NG auto.update.ng.plg Goes last when it is updated. 2026.12.12.1 up-to-date|local9 local9.plg Not updated here: its .plg names no address to check for updates. 1 not available|Local10 Local10.plg Not updated here: its .plg names no address to check for updates. unknown not available|new new.plg 1 update incompatible|Zed App app.plg Version 2026.02.02 waits: due at the next run. Version 2026.02.05 waits: due at the next run. Version beta2 waits: due in 2 days. Not updated, 2 hours ago: version 2026.02.05 did not install: check the Log tab 2026.01.01 update ready apply update'
 # Unraid 7.4's check refused a newer version: its flag says so, and that version waits for no run
 echo '{"version": "2026.02.05", "summary": "no space"}' > /tmp/plugins/app.plg.invalid; page
 expect "a version Unraid's check refused" "$(shown "$p//li[.//input/@value='app.plg']")" "Zed App app.plg Version 2026.02.02 waits: due at the next run. Version 2026.02.05 waits: Unraid's check refused it. Version beta2 waits: due in 2 days. Not updated, 2 hours ago: version 2026.02.05 did not install: check the Log tab 2026.01.01 update validation failed"
 rm /tmp/plugins/app.plg.invalid; page
+expect 'apply update of a plugin' "$(browse "$calls"' p.querySelector(".aung-apply").click(); return calls.join(" / ")')" \
+	'Are you sure? / Update plugin: Zed App / openPlugin plugin update app.plg | Update plugin: Zed App | app:update | refresh'
+# The new version's alert, from the .plg Unraid's check downloaded, comes first as text: Proceed runs the update, Cancel does not
+echo '<?xml version="1.0"?><PLUGIN name="app" version="2026.02.05"><ALERT><![CDATA[ Back up <b>first</b>. ]]></ALERT></PLUGIN>' > /tmp/plugins/app.plg
+expect "apply update of a plugin: the new version's alert first" "$(browse "$calls"' p.querySelector(".aung-apply").click(); return calls.join(" / ")')" \
+	'Are you sure? / Update plugin: Zed App / Alert Message / <pre>Back up &lt;b&gt;first&lt;/b&gt;.</pre> / openPlugin plugin update app.plg | Update plugin: Zed App | app:update | refresh'
+expect "apply update of a plugin: its alert cancelled" "$(browse "$calls"' const ask = window.swal; window.swal = (o, then) => ask(o, o.title === "Alert Message" ? () => then(false) : then); p.querySelector(".aung-apply").click(); return calls.join(" / ")')" \
+	'Are you sure? / Update plugin: Zed App / Alert Message / <pre>Back up &lt;b&gt;first&lt;/b&gt;.</pre>'
+plg /tmp/plugins/app.plg 'name="app" version="2026.02.05"'
 expect "each plugin's picture, as Unraid's Plugins page finds it" "$(shown "$p//li/img/@src | $p//li/i/@class")" \
 	'/plugins/dynamix.plugin.manager/images/dynamix.plugin.manager.png|/plugins/auto.update.ng/images/pic.png|/plugins/local9/local9.png|aung-pic icon-hardware|/webGui/images/plg.png|aung-pic fa fa-wrench'
 expect 'the selected plugins are on' "$(switches "$p" checked) $(switches "$p" disabled)" 'app.plg local9.plg|Local10.plg'

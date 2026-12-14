@@ -98,6 +98,22 @@
     });
   }
 
+  /** Unraid's own update of one container or plugin, after Unraid's own question; its window's Close reloads the page (refresh) */
+  function update(link) {
+    if (all() !== loaded) return swal({title: 'Unsaved changes', text: 'Apply or undo them first: an update reloads this page.', type: 'warning'});
+    const {kind, name, title, alert} = link.dataset;
+    const what = (kind === 'docker' ? 'Update container: ' : 'Update plugin: ') + title;
+    swal({title: 'Are you sure?', text: what, type: 'warning', showCancelButton: true, closeOnConfirm: false, confirmButtonText: 'Yes, update it!', cancelButtonText: 'Cancel'}, () => {
+      if (kind === 'docker') return openDocker('update_container ' + encodeURIComponent(name), what, '', 'refresh');
+      const install = () => openPlugin('plugin update ' + name, what, name.replace(/\.plg$/, '') + ':update', 'refresh');
+      if (!alert) return install();
+      // The new version's alert first, with Proceed or Cancel, as Unraid's Update button shows it (openAlert)
+      const text = document.createElement('pre');
+      text.textContent = alert;
+      swal({title: 'Alert Message', text: text.outerHTML, html: true, showCancelButton: true, closeOnConfirm: false, confirmButtonText: 'Proceed', cancelButtonText: 'Cancel'}, proceed => proceed && install());
+    });
+  }
+
   for (const form of forms) {
     form.querySelector('.aung-dismiss button')?.addEventListener('click', event => dismiss(event.target));
     for (const type of ['input', 'change']) {
@@ -108,6 +124,12 @@
       });
     }
     form.elements.apply.addEventListener('click', save);
+    form.addEventListener('click', event => {
+      const link = event.target.closest('.aung-apply');
+      if (!link) return;
+      event.preventDefault();
+      update(link);
+    });
     // A label with help shows and hides it, as Unraid's own labels do
     form.addEventListener('click', event => {
       const label = event.target.closest('.aung-row > button');

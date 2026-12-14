@@ -62,19 +62,19 @@ final class Choices
             }
             $state = $c['Running'] ? ($c['Paused'] ? 'paused' : 'started') : 'stopped';
             $rows[] = ['name' => $name, 'title' => $name, 'state' => $state, 'detail' => (string)$c['Image'], 'can' => $why === null, 'notes' => $notes,
-                'picture' => self::picture($c['Picture'], self::QUESTION), 'status' => self::dockerStatus($c)];
+                'picture' => self::picture($c['Picture'], self::QUESTION), 'status' => self::dockerStatus($c, $why === null)];
         }
         return new self('Containers', $settings, $rows, '', Report::results('docker'));
     }
 
-    /** Unraid's own update status of a container, as its Docker page words it (DockerContainers.php) */
-    private static function dockerStatus(array $c): string
+    /** Unraid's own update status of a container, as its Docker page words it (DockerContainers.php); apply update only where $can: Unraid's update could change it */
+    private static function dockerStatus(array $c, bool $can): string
     {
         if (str_ends_with((string)$c['NetworkMode'], ':???')) return self::flag('orange-text', 'flash', 'rebuild ready');
         if ($c['Manager'] !== 'dockerman') return self::flag('', 'docker', isset($c['ComposeProject']) ? 'Compose' : '3rd Party');
         return match ($c['Updated']) {
             'true' => self::flag('green-text', 'check', 'up-to-date'),
-            'false' => self::flag('orange-text', 'flash', 'update ready'),
+            'false' => self::flag('orange-text', 'flash', 'update ready') . ($can ? self::update('docker', (string)$c['Name'], (string)$c['Name']) : ''),
             default => self::flag('orange-text', 'unlink', 'not available'),
         };
     }
@@ -82,6 +82,13 @@ final class Choices
     private static function flag(string $colour, string $icon, string $words): string
     {
         return "<span class=\"$colour\"><i class=\"fa fa-$icon fa-fw\" aria-hidden=\"true\"></i> $words</span>";
+    }
+
+    /** Unraid's "apply update" link under its update-ready flag (DockerContainers.php): settings.js asks Unraid's question, shows $alert, then runs Unraid's update */
+    private static function update(string $kind, string $name, string $title, string $alert = ''): string
+    {
+        return "<a class=\"exec aung-apply\" href=\"#\" data-kind=\"$kind\" data-name=\"" . Page::esc($name) . '" data-title="' . Page::esc($title)
+            . ($alert === '' ? '' : '" data-alert="' . Page::esc($alert)) . '"><i class="fa fa-cloud-download fa-fw" aria-hidden="true"></i> apply update</a>';
     }
 
     /** The picture Unraid's own page shows beside a name: its .png, else its icon font, else $generic */
@@ -109,9 +116,11 @@ final class Choices
                 $notes[] = "Version {$v['version']} waits: " . ($v['version'] === $plugins->refused($name) ? "Unraid's check refused it" : 'due ' . Page::until(PluginRun::due($v, $settings['delay'])));
             }
             [$colour, $icon] = self::PLUGIN_FLAGS[$status = $plugins->status($name, $plg)];
-            $rows[] = ['name' => $name, 'title' => Plugins::title($plugin), 'state' => '', 'detail' => $name, 'can' => $can, 'notes' => $notes,
+            $title = Plugins::title($plugin);
+            $rows[] = ['name' => $name, 'title' => $title, 'state' => '', 'detail' => $name, 'can' => $can, 'notes' => $notes,
                 'picture' => self::picture(Plugins::icon($plugin, $plg['icon'] ?? ''), Plugins::GENERIC),
-                'status' => '<span class="aung-version">' . Page::esc(($plg['version'] ?? '') ?: 'unknown') . '</span>' . self::flag($colour, $icon, $status)];
+                'status' => '<span class="aung-version">' . Page::esc(($plg['version'] ?? '') ?: 'unknown') . '</span>' . self::flag($colour, $icon, $status)
+                    . ($status === 'update ready' ? self::update('plugin', $name, $title, Plugins::alert($plg)) : '')];
         }
         usort($rows, fn(array $a, array $b) => strnatcasecmp($a['title'], $b['title']));
         return new self('Plugins', $settings, $rows, '', Report::results('plugins'));

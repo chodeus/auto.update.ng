@@ -399,6 +399,7 @@ i.aung-pic {
   white-space: nowrap;
 }
 .aung-version { font-variant-numeric: tabular-nums; }
+.aung-apply { white-space: nowrap; cursor: pointer; }
 .aung-choices li strong {
   font-size: 1.4rem;
   overflow-wrap: anywhere;

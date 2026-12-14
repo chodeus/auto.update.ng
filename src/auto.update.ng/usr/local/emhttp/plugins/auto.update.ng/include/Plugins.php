@@ -8,6 +8,9 @@ final class Plugins
     // Unraid's script leaves these two out of its own check: the OS is not a plugin to update
     private const OS = ['unRAIDServer.plg', 'unRAIDServer-.plg'];
     private const OUTPUT = Lock::DIR . '/plugin.out';
+    private const DOCROOT = '/usr/local/emhttp';
+    /** Unraid's Plugins page's picture for a .png icon it cannot find (ShowPlugins.php) */
+    public const GENERIC = '/plugins/dynamix.plugin.manager/images/dynamix.plugin.manager.png';
 
     /** Has Unraid download the newest file of every installed plugin, and of every pack when asked. False when a script ended with an error. */
     public function check(bool $packs): bool
@@ -28,6 +31,58 @@ final class Plugins
             if ($file !== false && !in_array(basename($link), self::OS, true)) $out[basename($link)] = $file;
         }
         return $out;
+    }
+
+    /** The attributes of a .plg's PLUGIN element, read once as Unraid's Plugins page reads them from 7.4 (PluginHelpers.php); none when it cannot be read */
+    public static function attributes(string $file): array
+    {
+        $xml = @simplexml_load_file($file, null, LIBXML_NOCDATA);
+        return $xml === false ? [] : array_map('strval', iterator_to_array($xml->attributes()));
+    }
+
+    /** The name Unraid's Plugins page gives an installed name.plg, from its attributes, for its folder: the .plg's own name, else the file's */
+    public static function folder(array $plg, string $name): string
+    {
+        return ($plg['name'] ?? '') ?: basename($name, '.plg');
+    }
+
+    /** The name Unraid's Plugins page shows for an installed name.plg read from $file; a pack keeps its file name */
+    public static function shown(string $file, string $name): string
+    {
+        return str_ends_with($name, '.plg') ? self::title(self::folder(self::attributes($file), $name)) : $name;
+    }
+
+    /** The name Unraid's Plugins page shows for the plugin whose folder is $name: its README's first line without its markup, else $name */
+    public static function title(string $name): string
+    {
+        $line = strtok((string)@file_get_contents(self::DOCROOT . "/plugins/$name/README.md"), "\n");
+        $title = trim(str_replace(['**', '__'], '', (string)$line), " \t\r#*");
+        return $title === '' ? $name : $title;
+    }
+
+    /** The picture Unraid's Plugins page shows for the plugin $name: a .png path from the docroot, or an icon font's name (ShowPlugins.php, icon() of PluginHelpers.php) */
+    public static function icon(string $name, string $icon): string
+    {
+        if ($icon !== '' && !str_ends_with($icon, '.png')) return $icon;
+        $image = preg_split('/[\._\- ]/', $name)[0];
+        $paths = $icon !== '' ? ["plugins/$name/images/$icon", "plugins/$name/$icon"] : ["plugins/$name/images/$name.png", "plugins/$name/$name.png", "plugins/$name/images/$image.png", "plugins/$name/$image.png"];
+        foreach ($paths as $path) {
+            if (is_file(self::DOCROOT . "/$path")) return "/$path";
+        }
+        return $icon !== '' ? self::GENERIC : '/webGui/images/plg.png';
+    }
+
+    /** Unraid's own update status of an installed name.plg, as its Plugins page judges it from its last check (ShowPlugins.php): update validation failed, up-to-date, update ready, update incompatible, need check or not available */
+    public function status(string $name, array $attributes): string
+    {
+        // Unraid 7.4's check refused a newer version and put the installed .plg back
+        if (strcmp((string)(self::marker($name)['version'] ?? ''), $attributes['version'] ?? '') > 0) return 'update validation failed';
+        $url = $attributes['pluginURL'] ?? '';
+        $new = '/tmp/plugins/' . basename($url);
+        if ($url === '' || !is_file($new)) return 'not available';
+        if (strcmp((string)(self::attributes($new)['version'] ?? ''), $attributes['version'] ?? '') > 0) return $this->refusal($new) === null ? 'update ready' : 'update incompatible';
+        // Unraid takes a check older than a day as out of date
+        return filectime($new) > time() - 86400 ? 'up-to-date' : 'need check';
     }
 
     /** Whether Unraid lists $name (name.plg) as installed */

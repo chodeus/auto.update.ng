@@ -73,9 +73,9 @@ unsaid 'a plugin that is not selected' other.plg; notified 'a wait is not news'
 aged 69; file=$(stat -c %i $seen); run "$S"; says 'two days on' 'app.plg: waiting: version 2099.02.01 has waited 2 days of 3 days'
 expect 'the record is written only when it changes' "$(stat -c %i $seen)" "$file"
 # A daily run can start a little early, and a day can have 23 hours
-aged 1; run "$S"; says 'after the wait' 'app.plg: updated: from 2099.01.01 to 2099.02.01'; told 'after the wait' '1 updated.' 'Updated<br>• app.plg: from 2099.01.01 to 2099.02.01'; notified 'after the wait' normal 'Plugins: 1 updated'
+aged 1; run "$S"; says 'after the wait' 'app.plg: updated: from 2099.01.01 to 2099.02.01'; told 'after the wait' '1 updated.' 'Updated<br>• app: from 2099.01.01 to 2099.02.01'; notified 'after the wait' normal 'Plugins: 1 updated'
 expect 'after the wait' "$status $(at app) $(at other) $(cat $seen)" '0 2099.02.01 2099.01.01 []'
-expect 'the run left for the page' "$(kept plugins)" '{"counts":{"updated":1,"not updated":0,"needs attention":0,"could not check":0},"lines":["app.plg: updated: from 2099.01.01 to 2099.02.01"],"ended":"Plugins: 1 updated"}'
+expect 'the run left for the page' "$(kept plugins)" '{"counts":{"updated":1,"not updated":0,"needs attention":0,"could not check":0},"lines":["app.plg: updated: from 2099.01.01 to 2099.02.01"],"titles":{"app.plg":"app"},"ended":"Plugins: 1 updated"}'
 expect "the run's log as it went, and as kept" "$(cat $live)|$(logged plugins)" "$(printf '%s\n' 'removed.plg: skipped, it is not an installed plugin' 'lang-xx_XX.xml: skipped, it is not an installed plugin' \
 	'local.plg: skipped, its .plg names no address to check for updates' 'app.plg: updating from 2099.01.01 to 2099.02.01' 'app.plg: updated: from 2099.01.01 to 2099.02.01' 'Plugins: 1 updated')|$out"
 # A record keeps the last 1,000 lines of a run. A live log that cannot be written is told, and the run goes on
@@ -124,7 +124,7 @@ sed -i 's|<TemplateURL>|<max>6.0</max><TemplateURL>|' $web/lang-xx_XX.xml
 run '{"mode": "all", "delay": 0}'
 expect 'the order of the updates' "$(grep -o '^[^:]*: updating' <<< "$out" | tr '\n' ' ')" 'other.plg: updating zz.plg: updating lang-xx_XX.xml: updating auto.update.ng.plg: updating '
 expect 'every plugin' "$(at other) $(at zz) $(at auto.update.ng) $(at unRAIDServer) $(packed)" '2099.02.01 2099.03.01 2099.03.01 2099.01.01 2099.02.01'
-told 'every plugin' 'All 4 updated.' 'Updated<br>• other.plg: from 2099.01.01 to 2099.02.01<br>• zz.plg: from 2099.01.01 to 2099.03.01<br>• lang-xx_XX.xml: from 2099.01.01 to 2099.02.01<br>• auto.update.ng.plg: from 2099.01.01 to 2099.03.01'
+told 'every plugin' 'All 4 updated.' 'Updated<br>• other: from 2099.01.01 to 2099.02.01<br>• zz: from 2099.01.01 to 2099.03.01<br>• lang-xx_XX.xml: from 2099.01.01 to 2099.02.01<br>• Auto Update NG: from 2099.01.01 to 2099.03.01'
 unsaid 'the OS' unRAIDServer; notified 'every plugin' normal 'Plugins: 4 updated'
 
 # A language pack waits its days too. Unraid installs one only from the file its check downloaded: a newer pack takes the place of the one that waits
@@ -157,7 +157,7 @@ release app 2099.04.01 '' 'exit 1'
 for n in first second; do
 	run '{"selected": ["app.plg"], "delay": 0}'
 	says "a failed install, $n run" "app.plg: not updated: version 2099.04.01 did not install: Unraid's installer said: run failed: '/bin/bash' returned 1"
-	told "a failed install, $n run" '1 was not updated.' 'Not updated<br>• app.plg: version 2099.04.01 did not install: check the Log tab'
+	told "a failed install, $n run" '1 was not updated.' 'Not updated<br>• app: version 2099.04.01 did not install: check the Log tab'
 	notified "a failed install, $n run" warning 'Plugins: 1 not updated'
 done
 expect 'a failed install' "$(at app)" 2099.02.01
@@ -186,7 +186,7 @@ expect 'the newer ones wait on, and Unraid still offers the newest' "$(at app) $
 
 # Unraid's check gets nothing for a plugin, or a page that is no .plg: the run says so, and a waiting update is not forgotten
 mv $web/app.plg /tmp/app.plg; cp $web/other.plg /tmp/other.plg; echo '<html>' > $web/other.plg
-run "$S"; says 'no download' "app.plg: could not check: Unraid's check got no usable .plg"; told 'no download' '2 could not be checked.' "Could not check<br>• app.plg: Unraid's check got no usable .plg<br>• other.plg: Unraid's check got no usable .plg"; notified 'no download' warning 'Plugins: 2 could not check'
+run "$S"; says 'no download' "app.plg: could not check: Unraid's check got no usable .plg"; told 'no download' '2 could not be checked.' "Could not check<br>• app: Unraid's check got no usable .plg<br>• other: Unraid's check got no usable .plg"; notified 'no download' warning 'Plugins: 2 could not check'
 says 'a page that is no .plg' "other.plg: could not check: Unraid's check got no usable .plg"
 expect 'no download leaves what is kept' "$(find $flash/waiting -type f | wc -l)" 2
 mv /tmp/app.plg /tmp/other.plg $web/; aged 48; release app 2099.06.04 '' 'touch /tmp/ran-four'; packaged app four.txz
@@ -203,7 +203,7 @@ says 'files that are gone' "app.plg: skipped: version 2099.06.04 did not pass Un
 expect 'files that are gone' "$(at app) $([ -e /tmp/ran-four ] || echo 'its install did not start')" '2099.06.03 its install did not start'
 aged 66; run "$S"; advice='shorten the wait in the Auto Update NG settings, or update it on the Plugins page'
 says 'six days of waiting' "app.plg: not updated: its updates have waited 6 days: version 2099.06.05 did not pass Unraid's download test: $advice: five.txz $fault"
-told 'six days of waiting' '1 was not updated.' "Not updated<br>• app.plg: its updates have waited 6 days: version 2099.06.05 did not pass Unraid's download test: $advice: check the Log tab"
+told 'six days of waiting' '1 was not updated.' "Not updated<br>• app: its updates have waited 6 days: version 2099.06.05 did not pass Unraid's download test: $advice: check the Log tab"
 notified 'six days of waiting' warning 'Plugins: 1 not updated'
 # The warning comes once; a run the settings page cannot show says so, in its notification too
 mkdir $flash/last-run-plugins.json.tmp; run "$S"; rmdir $flash/last-run-plugins.json.tmp; unkept="$flash/last-run-plugins.json could not be written, so the settings page does not show this run: check the flash drive"

@@ -151,9 +151,11 @@ final class Page
             $out .= '<div' . ($outcome === 'needs attention' && $count > 0 ? ' class="aung-alert"' : '') . "><strong>$count</strong> <span>" . ucfirst($outcome) . '</span></div> ';
         }
         $out .= '</div> <ul>';
+        $titles = is_array($run['titles'] ?? null) ? $run['titles'] : [];
         foreach (array_filter($run['lines'], 'is_string') as $line) {
             [$name, $rest] = explode(': ', $line, 2) + [1 => ''];
-            $out .= '<li' . (Report::parse($line)[1] === 'needs attention' ? ' class="aung-alert"' : '') . '><strong>' . self::esc($name) . '</strong>' . ($rest === '' ? '' : ': ' . self::esc($rest)) . '</li> ';
+            $title = is_string($titles[$name] ?? null) ? $titles[$name] : $name;
+            $out .= '<li' . (Report::parse($line)[1] === 'needs attention' ? ' class="aung-alert"' : '') . '><strong>' . self::esc($title) . '</strong>' . ($rest === '' ? '' : ': ' . self::esc($rest)) . '</li> ';
         }
         return "$out</ul><p>Its log ended with: " . self::esc($run['ended']) . '</p>';
     }
@@ -164,9 +166,23 @@ final class Page
         $seconds = time() - $time;
         if ($seconds < 3600) return self::count(max(1, intdiv($seconds, 60)), 'minute') . ' ago';
         if ($seconds < 86400) return self::count(intdiv($seconds, 3600), 'hour') . ' ago';
-        $day = (new \DateTimeImmutable("@$time"))->setTimezone(new \DateTimeZone(date_default_timezone_get()))->setTime(0, 0);
-        $days = $day->diff(new \DateTimeImmutable('today'))->days;
+        $days = self::days($time, time());
         return $days === 1 ? 'yesterday' : "$days days ago";
+    }
+
+    /** When $time comes: today, tomorrow or in N days by the server's calendar, or at the next run once it has passed */
+    public static function until(int $time): string
+    {
+        if ($time <= time()) return 'at the next run';
+        $days = self::days(time(), $time);
+        return match ($days) { 0 => 'today', 1 => 'tomorrow', default => "in $days days" };
+    }
+
+    /** Whole days from the server's calendar day of $from to that of $to */
+    private static function days(int $from, int $to): int
+    {
+        $day = fn(int $time) => (new \DateTimeImmutable("@$time"))->setTimezone(new \DateTimeZone(date_default_timezone_get()))->setTime(0, 0);
+        return $day($from)->diff($day($to))->days;
     }
 
     private static function count(int $n, string $unit): string

@@ -27,7 +27,7 @@ final class Import
         }
         $plugins = self::read('AutoUpdateSettings.json', $notes);
         if ($plugins !== null) {
-            $chosen = array_filter($plugins, fn($value, $key) => str_ends_with((string)$key, '.plg') && self::yes($value), ARRAY_FILTER_USE_BOTH);
+            $chosen = array_filter($plugins, fn($value, $key) => str_ends_with((string)$key, '.plg') && $key !== Guard::OTHER . '.plg' && self::yes($value), ARRAY_FILTER_USE_BOTH);
             $delay = self::number($plugins['delay'] ?? $new['plugins']['delay']);
             if (!Settings::valid('delay', $delay)) $delay = null;
             if ($delay === null) $notes[] = "The wait before a plugin update could not be copied: it is {$new['plugins']['delay']} days.";

@@ -41,6 +41,7 @@ final class PluginRun
         if ($this->seen->unreadable) $this->report->log("{$this->seen->file} could not be read: every wait for a plugin update starts again");
         $records = $unchecked = [];
         foreach ($this->chosen() as $name => $file) {
+            $this->report->title($name, Plugins::shown($file, $name));
             $new = $this->plugins->checked($name);
             // A download that is not a .plg or a pack's .xml has no version
             $to = $new === null ? null : $this->plugins->version($new);

@@ -17,6 +17,8 @@ final class Report
     public const LOG_LINES = 1000;
     /** @var array<string, list<array{string, string}>> outcome => each name and its reason as the page and the notification show it */
     private array $lines = [];
+    /** @var array<string, string> name => the name the page and the notification show for it, where it differs */
+    private array $titles = [];
     private int $started;
     /** @var list<string> every line the run logged */
     private array $logged = [];
@@ -61,6 +63,12 @@ final class Report
         $shown = self::join($reason, $detail === '' ? '' : self::LOOK);
         $this->lines[$outcome][] = [self::join($name), $shown];
         $this->log(self::join($name, $outcome, $reason, $detail));
+    }
+
+    /** Shows $title for $name in the notification and the Last run panel; the log and each row keep $name */
+    public function title(string $name, string $title): void
+    {
+        if ($title !== $name) $this->titles[$name] = $title;
     }
 
     /** The parts that are not empty, one space for each run of white space, ": " between them */
@@ -108,13 +116,13 @@ final class Report
         return [$name, null, $rest];
     }
 
-    /** Leaves the run for the settings page: when it started, each outcome's count, the outcome lines, its last log line and its log. @return bool false when it could not be written */
+    /** Leaves the run for the settings page: when it started, each outcome's count, the outcome lines and the titles they show, its last log line and its log. @return bool false when it could not be written */
     public function keep(State $file): bool
     {
         $counts = [];
         foreach (self::OUTCOMES as $outcome) $counts[$outcome] = count($this->lines[$outcome] ?? []);
-        $run = ['time' => $this->started, 'counts' => $counts, 'lines' => $this->outcomeLines(),
-            'ended' => (string)end($this->logged), 'log' => array_slice($this->logged, -self::LOG_LINES)];
+        $run = ['time' => $this->started, 'counts' => $counts, 'lines' => $this->outcomeLines()] + ($this->titles ? ['titles' => $this->titles] : [])
+            + ['ended' => (string)end($this->logged), 'log' => array_slice($this->logged, -self::LOG_LINES)];
         return $file->save($run);
     }
 
@@ -172,7 +180,7 @@ final class Report
         foreach ([...array_keys(self::PROBLEMS), 'updated'] as $outcome) {
             if (empty($this->lines[$outcome])) continue;
             $group = ucfirst($outcome);
-            foreach ($this->lines[$outcome] as [$name, $shown]) $group .= '\n• ' . self::join($name, $shown);
+            foreach ($this->lines[$outcome] as [$name, $shown]) $group .= '\n• ' . self::join($this->titles[$name] ?? $name, $shown);
             $groups[] = $group;
         }
         return implode('\n\n', $groups);

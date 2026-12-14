@@ -177,6 +177,8 @@ sed -i 's#</Network>#</Network><Icon>http://example.test/second.png</Icon>#' $te
 flagged() { printf '{"%s": {"local": "sha256:1", "remote": "%s"}}' "$T/web:latest" "$1" > /var/lib/docker/unraid-update-status.json; rm -f $info/docker.json; page; }
 side="$row/div[@class='aung-side']"; flagged sha256:2
 expect "Unraid's flag: update ready, with Unraid's apply update under it" "$(shown "$side | $side/span/@class | $side/span/i/@class | $side/a/@data-name")" 'update ready apply update|orange-text|fa fa-flash fa-fw|second'
+lost="$d//li[.//input/@value='lost']/div[@class='aung-side']"
+expect "update ready with no apply update where Unraid's update cannot run: no template" "$(shown "$lost" "count($lost/a)")" 'update ready|0'
 # Apply update asks Unraid's question, then runs Unraid's own update, whose window reloads the page; with unsaved changes it asks to apply them first
 calls='const calls = []; window.swal = (o, then) => { calls.push(o.title + " / " + o.text); then?.(true); }; for (const f of ["openDocker", "openPlugin"]) window[f] = (...a) => calls.push(f + " " + a.join(" | "));'
 expect 'apply update' "$(browse "$calls"' const link = d.querySelector(".aung-apply[data-name=second]"); link.click(); set(d, "hour", "5"); link.click(); return calls.join(" / ")')" \

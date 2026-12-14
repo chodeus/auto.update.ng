@@ -62,19 +62,19 @@ final class Choices
             }
             $state = $c['Running'] ? ($c['Paused'] ? 'paused' : 'started') : 'stopped';
             $rows[] = ['name' => $name, 'title' => $name, 'state' => $state, 'detail' => (string)$c['Image'], 'can' => $why === null, 'notes' => $notes,
-                'picture' => self::picture($c['Picture'], self::QUESTION), 'status' => self::dockerStatus($c)];
+                'picture' => self::picture($c['Picture'], self::QUESTION), 'status' => self::dockerStatus($c, $why === null)];
         }
         return new self('Containers', $settings, $rows, '', Report::results('docker'));
     }
 
-    /** Unraid's own update status of a container, as its Docker page words it (DockerContainers.php) */
-    private static function dockerStatus(array $c): string
+    /** Unraid's own update status of a container, as its Docker page words it (DockerContainers.php); apply update only where $can: Unraid's update could change it */
+    private static function dockerStatus(array $c, bool $can): string
     {
         if (str_ends_with((string)$c['NetworkMode'], ':???')) return self::flag('orange-text', 'flash', 'rebuild ready');
         if ($c['Manager'] !== 'dockerman') return self::flag('', 'docker', isset($c['ComposeProject']) ? 'Compose' : '3rd Party');
         return match ($c['Updated']) {
             'true' => self::flag('green-text', 'check', 'up-to-date'),
-            'false' => self::flag('orange-text', 'flash', 'update ready') . self::update('docker', (string)$c['Name'], (string)$c['Name']),
+            'false' => self::flag('orange-text', 'flash', 'update ready') . ($can ? self::update('docker', (string)$c['Name'], (string)$c['Name']) : ''),
             default => self::flag('orange-text', 'unlink', 'not available'),
         };
     }

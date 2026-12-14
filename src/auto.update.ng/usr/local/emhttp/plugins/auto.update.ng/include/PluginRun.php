@@ -63,11 +63,30 @@ final class PluginRun
         return $records;
     }
 
-    /** @return list<array{version: string, seen: int}> the versions that wait in one plugin's record, oldest first */
+    /** @return list<array{version: string, seen: int}> the versions that wait in one plugin's record, oldest first, each with the run that first saw it */
     public static function waiting(mixed $record): array
     {
         $list = is_array($record) && is_array($record['waiting'] ?? null) ? $record['waiting'] : [];
         return array_values(array_filter($list, fn($v) => is_array($v) && is_string($v['version'] ?? null) && is_int($v['seen'] ?? null)));
+    }
+
+    /** When a version's wait began: the day its number names, or the run that first saw it when that is earlier or it names no day */
+    public static function start(array $v): int
+    {
+        return min($v['seen'], self::day($v['version']) ?? $v['seen']);
+    }
+
+    /** When a version has waited $days: whole days from the day its number names, or days from the run that first saw it, whichever ends first */
+    public static function due(array $v, int $days): int
+    {
+        return min($v['seen'] + $days * self::DAY - self::SLACK, self::day($v['version'], $days) ?? PHP_INT_MAX);
+    }
+
+    /** The server's midnight $after days past the day a version number names as year.month.day, as most plugins number a release, or null */
+    private static function day(string $version, int $after = 0): ?int
+    {
+        if (!preg_match('/^(\d{4})\.(\d{1,2})\.(\d{1,2})(?!\d)/', $version, $m) || !checkdate((int)$m[2], (int)$m[3], (int)$m[1])) return null;
+        return mktime(0, 0, 0, (int)$m[2], (int)$m[3] + $after, (int)$m[1]);
     }
 
     /** @return array<string, string> name.plg or lang-<name>.xml => the file it is installed from, for each chosen one Unraid can check */
@@ -98,14 +117,14 @@ final class PluginRun
         if (!$usable) return $record['waiting'] ? $record : null;
         $wait = $this->settings['delay'] * self::DAY;
         // Of the versions that have waited, the newest is the one to install. With none, the oldest is the next
-        $due = self::newestDue($usable, $wait, $now);
+        $due = self::newestDue($usable, $this->settings['delay'], $now);
         $record['waiting'] = array_slice($record['waiting'], $due ?? 0);
-        ['version' => $version, 'seen' => $seen] = $record['waiting'][0];
+        $version = $record['waiting'][0]['version'];
         // Unraid's check left only the newest in the place its update takes it from
         $older = $version === $to ? null : Kept::file($name, $version);
         $advice = '. Shorten the wait in the Auto Update NG settings, or update it ' . (str_ends_with($name, '.xml') ? 'under Tools > Language' : 'on the Plugins page');
         if ($due === null) {
-            [$state, $why] = ['waiting', "version $version has waited " . $this->days($now - $seen) . ' of ' . $this->days($wait)];
+            [$state, $why] = ['waiting', "version $version has waited " . $this->days($now - self::start($record['waiting'][0])) . ' of ' . $this->days($wait)];
         } elseif (($refused = $this->plugins->refusal($older ?? $new)) !== null) {
             [$state, $why, $advice] = ['skipped', "version $version $refused", ''];
         } elseif ($older !== null && ($fault = $this->plugins->fault($older)) !== null) {
@@ -130,12 +149,12 @@ final class PluginRun
         return $record;
     }
 
-    /** @param list<array{version: string, seen: int}> $waiting @return ?int the place of the newest version that has waited $wait, or null */
-    private static function newestDue(array $waiting, int $wait, int $now): ?int
+    /** @param list<array{version: string, seen: int}> $waiting @return ?int the place of the newest version that has waited $days, or null */
+    private static function newestDue(array $waiting, int $days, int $now): ?int
     {
         $due = null;
         foreach ($waiting as $i => $v) {
-            if ($now - $v['seen'] >= $wait - self::SLACK) $due = $i;
+            if ($now >= self::due($v, $days)) $due = $i;
         }
         return $due;
     }
@@ -159,7 +178,8 @@ final class PluginRun
         }
         return [
             'waiting' => $waiting,
-            'since' => is_int($old['since'] ?? null) ? min($old['since'], $now) : $now,
+            // Its updates have waited at least since each waiting version's wait began
+            'since' => min(is_int($old['since'] ?? null) ? $old['since'] : $now, $now, ...array_map(self::start(...), $waiting)),
             'warned' => ($old['warned'] ?? false) === true,
         ];
     }

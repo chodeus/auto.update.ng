@@ -60,10 +60,10 @@ final class Import
         return is_array($notes) ? $notes : null;
     }
 
-    /** The settings were saved after the copy: its notice ends */
-    public static function forget(): void
+    /** The notice ends: the user dismissed it or saved. False when its record is still there */
+    public static function forget(): bool
     {
-        @unlink(self::RECORD);
+        return @unlink(self::RECORD) || !file_exists(self::RECORD);
     }
 
     /** One of the other plugin's two files. Null when it is not there, or cannot be read, which is noted */

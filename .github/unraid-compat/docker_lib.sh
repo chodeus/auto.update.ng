@@ -51,9 +51,14 @@ expect() { [ "$2" = "$3" ] || fail "$1: got '$2', not '$3'"; } # expect <what> <
 out='' # a test's run() leaves here what the run printed
 says() { grep -qxF -- "$2" <<< "$out" || fail "$1: no line '$2' in: $out"; } # says <what> <whole line>
 unsaid() { ! grep -qF -- "$2" <<< "$out" || fail "$1: '$2' in: $out"; }      # unsaid <what> <text>
-# notified <what> [<level> <subject>]: the run left this one notification, or none; then they are cleared. Unraid quotes the values from 7.2
+# told <what> <description> <message>: the run's notification as Unraid archives it (its \\n as <br>); call it before notified
+told() {
+	local f; f=$(cat /tmp/notifications/archive/*.notify 2>/dev/null)
+	expect "$1" "$(sed -nE 's/^description=//p' <<< "$f" | sed -E 's/^"(.*)"$/\1/') | $(sed -nE 's/^message=//p' <<< "$f" | sed -E 's/^"(.*)"$/\1/')" "$2 | $3"
+}
+# notified <what> [<level> <subject>]: the run left this one notification, linked to the settings page, or none; then they are cleared. Unraid quotes the values from 7.2
 notified() {
-	expect "$1" "$(cat /tmp/notifications/unread/*.notify 2>/dev/null | grep -E '^(importance|subject)=' | sort | tr -d '"' | tr '\n' ' ')" "${2:+importance=$2 subject=$3 }"
+	expect "$1" "$(cat /tmp/notifications/unread/*.notify 2>/dev/null | grep -E '^(importance|link|subject)=' | sort | tr -d '"' | tr '\n' ' ')" "${2:+importance=$2 link=/Settings/AutoUpdateNG subject=$3 }"
 	rm -f /tmp/notifications/*/*.notify
 }
 # kept <docker|plugins>: what that area's last run left for the settings page; its time is checked here and left out, its log is logged's

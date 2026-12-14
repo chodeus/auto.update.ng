@@ -32,7 +32,7 @@ final class PluginRun
         } elseif ($this->unkept) {
             $this->report->add('needs attention', 'Auto Update NG', Kept::DIR . ' cannot be written, so a version that waits is passed over once a newer one is out: check the flash drive');
         }
-        $this->report->send($this->settings['notify']);
+        $this->report->end($this->settings['notify']);
     }
 
     /** Updates what is due. @return array<string, array> name.plg or lang-<name>.xml => the record of its update that still waits */
@@ -44,7 +44,7 @@ final class PluginRun
             $new = $this->plugins->checked($name);
             // A download that is not a .plg or a pack's .xml has no version
             $to = $new === null ? null : $this->plugins->version($new);
-            $why = $to === null ? "Unraid's check got no usable ." . pathinfo($name, PATHINFO_EXTENSION) : $this->plugins->invalid($name);
+            $why = $to === null ? ["Unraid's check got no usable ." . pathinfo($name, PATHINFO_EXTENSION), ''] : $this->plugins->invalid($name);
             if ($why !== null) {
                 $unchecked[$name] = $why;
                 $records[$name] = $this->seen->data[$name] ?? null;
@@ -56,7 +56,7 @@ final class PluginRun
             // Unraid's own test on its Plugins page
             if (strcmp($to, $from) > 0) $records[$name] = $this->decide($name, $from, $to, $new, $now);
         }
-        foreach ($unchecked as $name => $why) $this->report->add('could not check', $name, $why);
+        foreach ($unchecked as $name => [$why, $detail]) $this->report->add('could not check', $name, $why, $detail);
         $records = array_filter($records);
         ksort($records);
         Kept::sweep(array_map(fn($record) => array_column(self::waiting($record), 'version'), $records));
@@ -122,29 +122,30 @@ final class PluginRun
         $version = $record['waiting'][0]['version'];
         // Unraid's check left only the newest in the place its update takes it from
         $older = $version === $to ? null : Kept::file($name, $version);
-        $advice = '. Shorten the wait in the Auto Update NG settings, or update it ' . (str_ends_with($name, '.xml') ? 'under Tools > Language' : 'on the Plugins page');
+        $advice = 'shorten the wait in the Auto Update NG settings, or update it ' . (str_ends_with($name, '.xml') ? 'under Tools > Language' : 'on the Plugins page');
+        $fault = null;
         if ($due === null) {
             [$state, $why] = ['waiting', "version $version has waited " . $this->days($now - self::start($record['waiting'][0])) . ' of ' . $this->days($wait)];
         } elseif (($refused = $this->plugins->refusal($older ?? $new)) !== null) {
             [$state, $why, $advice] = ['skipped', "version $version $refused", ''];
         } elseif ($older !== null && ($fault = $this->plugins->fault($older)) !== null) {
-            [$state, $why] = ['skipped', "version $version did not pass Unraid's download test: $fault"];
+            [$state, $why] = ['skipped', "version $version did not pass Unraid's download test"];
         } elseif (!$this->install($name, $from, $version, $older)) {
             return $record;
         } else {
             $rest = array_slice($record['waiting'], 1);
             return $rest ? ['waiting' => $rest, 'since' => $rest[0]['seen'], 'warned' => false] : null;
         }
-        $this->report->log("$name: $state: $why");
-        return $this->warned($name, $record, $why . $advice, $wait, $now);
+        $this->report->log("$name: $state: $why" . ($fault === null ? '' : ": $fault"));
+        return $this->warned($name, $record, implode(': ', array_filter([$why, $advice])), (string)$fault, $wait, $now);
     }
 
-    /** $record, after one warning once its updates have waited more than twice the wait */
-    private function warned(string $name, array $record, string $why, int $wait, int $now): array
+    /** $record, after one warning once its updates have waited more than twice the wait. $detail goes to the log only */
+    private function warned(string $name, array $record, string $why, string $detail, int $wait, int $now): array
     {
         $pending = $now - $record['since'];
         if ($record['warned'] || $pending < self::DAY || $pending <= 2 * $wait) return $record;
-        $this->report->add('not updated', $name, 'its updates have waited ' . $this->days($pending) . ": $why");
+        $this->report->add('not updated', $name, 'its updates have waited ' . $this->days($pending) . ": $why", $detail);
         $record['warned'] = true;
         return $record;
     }
@@ -194,10 +195,10 @@ final class PluginRun
             $this->report->add('updated', $name, "from $from to $to");
             return true;
         }
-        $why = "version $to did not install" . ($said === '' ? '' : ": Unraid's installer said: $said");
-        if ($file !== null) $this->report->add('not updated', $name, $why);
+        $said = $said === '' ? '' : "Unraid's installer said: $said";
+        if ($file !== null) $this->report->add('not updated', $name, "version $to did not install", $said);
         // Unraid no longer lists it: for a pack, its old version did not install again either
-        else $this->report->add('needs attention', $name, "$why, and Unraid no longer lists it" . (str_ends_with($name, '.xml') ? ': install it again under Tools > Language' : ''));
+        else $this->report->add('needs attention', $name, "version $to did not install, and Unraid no longer lists it" . (str_ends_with($name, '.xml') ? ': install it again under Tools > Language' : ''), $said);
         return false;
     }
 

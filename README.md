@@ -24,8 +24,11 @@ Inspired by Squid's CA Auto Update Applications. Written from scratch: it shares
 - **All or Selected**: each tab updates everything it can, and what is added later, or only what you switch on in
   its list.
 - **Hooks**: your own scripts run before and after container updates. See [Hooks](docs/hooks.md).
-- **Report**: one Unraid notification per run, a summary such as "Docker: 2 updated, 1 needs attention". Its details
-  give each container's result and reason, and the system log has every line.
+- **Report**: one Unraid notification per run, a summary such as "Docker: 2 updated, 1 needs attention", with the counts
+  as its description and each container or plugin as a line of its message, problems first. The Log tab has the full
+  detail of each problem. Unraid's bell shows the counts and opens the settings page, whose Last run lists each one. Discord shows the
+  message; for Pushover, Telegram, ntfy and the other agents, tick
+  **Content** in that agent's Notification Message under Settings, Notifications.
 - **Log tab**: for plugins and for Docker, a run's lines while it goes, else the last run's log (its last 1,000 lines).
 - **Never both**: while CA Auto Update Applications (`ca.update.applications`) is installed, this plugin is paused:
   its runs update nothing, and its settings page says so. Remove that plugin on Unraid's Plugins page to switch over.

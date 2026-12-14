@@ -22,7 +22,7 @@ final class Docker
         return $status === 0;
     }
 
-    /** Docker's live containers as Unraid lists them, each with Unraid's Template path and Updated flag; null when the list cannot be read */
+    /** Docker's live containers as Unraid lists them, each with Unraid's Template path, Updated flag and Picture (the icon Unraid's Docker page shows: its own Icon is the label); null when the list cannot be read */
     public function containers(): ?array
     {
         $this->client->flushCaches();
@@ -31,7 +31,7 @@ final class Docker
         if ($code !== true) return null;
         $info = $this->templates->getAllInfo();
         return array_map(
-            fn(array $c) => $c + ['Template' => $info[$c['Name']]['template'] ?? null, 'Updated' => $info[$c['Name']]['updated'] ?? null],
+            fn(array $c) => $c + ['Template' => $info[$c['Name']]['template'] ?? null, 'Updated' => $info[$c['Name']]['updated'] ?? null, 'Picture' => (string)($info[$c['Name']]['icon'] ?? '')],
             array_values($this->client->getDockerContainers())
         );
     }

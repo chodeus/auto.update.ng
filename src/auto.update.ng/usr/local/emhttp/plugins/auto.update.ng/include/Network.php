@@ -165,9 +165,9 @@ final class Network
             $off = "its rebuild did not put it on the network of $owner";
             $check = 'check Network Type and Extra Parameters in its template';
             $this->report->add('needs attention', $name, $refused === null ? "$off, so it was stopped: $check"
-                : "$off, and it did not stop ($refused): stop it on the Docker page and $check");
+                : "$off, and it did not stop: stop it on the Docker page and $check", (string)$refused);
         } elseif (($refused = $this->docker->setRunning($name, $verb === 'start', !empty($after['State']['Running']))) !== null) {
-            $this->report->add('needs attention', $name, "it was rebuilt on the network of $owner, but it did not $verb ($refused): $verb it on the Docker page");
+            $this->report->add('needs attention', $name, "it was rebuilt on the network of $owner, but it did not $verb: $verb it on the Docker page", $refused);
         } else {
             $this->report->log("$name: rebuilt: uses the network of $owner, which this run $how");
         }

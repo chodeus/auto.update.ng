@@ -54,15 +54,16 @@ final class Page
             . 'Remove it on the <a href="/Plugins">Plugins page</a> to switch over. Your settings here are kept.</div>';
     }
 
-    /** The one-time import: why it saved nothing, or that it copied and what it could not copy, until the settings are next saved */
+    /** The one-time import: why it saved nothing, or that it copied and what it could not copy, until it is dismissed or the settings are next saved */
     public function imported(): string
     {
         if ($this->uncopied !== null) return '<div class="aung-banner">' . self::esc($this->uncopied) . '</div>';
         $notes = Import::notes();
         if ($notes === null) return '';
-        $out = '<div class="aung-notice">Schedules, choices and scripts were copied once from ' . Guard::OTHER . '. Its own folder was not changed.';
+        $out = '<div class="aung-notice"><div>Schedules, choices and scripts were copied once from ' . Guard::OTHER . '. Its own folder was not changed.';
         if ($notes) $out .= '<ul><li>' . implode('</li><li>', array_map(self::esc(...), array_filter($notes, 'is_string'))) . '</li></ul>';
-        return "$out</div>";
+        // settings.js posts the button to Dismiss.php
+        return "$out</div><p class=\"aung-dismiss\"><button type=\"button\">Dismiss</button> <span role=\"status\"></span></p></div>";
     }
 
     /** Why the page shows the defaults, when the settings file cannot be read */
@@ -150,12 +151,27 @@ final class Page
             $out .= '<div' . ($outcome === 'needs attention' && $count > 0 ? ' class="aung-alert"' : '') . "><strong>$count</strong> <span>" . ucfirst($outcome) . '</span></div> ';
         }
         $out .= '</div> <ul>';
-        // A line is "name: outcome", as Report::add() writes it
         foreach (array_filter($run['lines'], 'is_string') as $line) {
             [$name, $rest] = explode(': ', $line, 2) + [1 => ''];
-            $out .= '<li' . (str_starts_with($rest, 'needs attention') ? ' class="aung-alert"' : '') . '><strong>' . self::esc($name) . '</strong>' . ($rest === '' ? '' : ': ' . self::esc($rest)) . '</li> ';
+            $out .= '<li' . (Report::parse($line)[1] === 'needs attention' ? ' class="aung-alert"' : '') . '><strong>' . self::esc($name) . '</strong>' . ($rest === '' ? '' : ': ' . self::esc($rest)) . '</li> ';
         }
         return "$out</ul><p>Its log ended with: " . self::esc($run['ended']) . '</p>';
+    }
+
+    /** How long ago $time was: minutes, then hours, then days by the server's calendar */
+    public static function ago(int $time): string
+    {
+        $seconds = time() - $time;
+        if ($seconds < 3600) return self::count(max(1, intdiv($seconds, 60)), 'minute') . ' ago';
+        if ($seconds < 86400) return self::count(intdiv($seconds, 3600), 'hour') . ' ago';
+        $day = (new \DateTimeImmutable("@$time"))->setTimezone(new \DateTimeZone(date_default_timezone_get()))->setTime(0, 0);
+        $days = $day->diff(new \DateTimeImmutable('today'))->days;
+        return $days === 1 ? 'yesterday' : "$days days ago";
+    }
+
+    private static function count(int $n, string $unit): string
+    {
+        return $n === 1 ? "1 $unit" : "$n {$unit}s";
     }
 
     /** One of the Docker run's own hook scripts: its file, or that there is none */

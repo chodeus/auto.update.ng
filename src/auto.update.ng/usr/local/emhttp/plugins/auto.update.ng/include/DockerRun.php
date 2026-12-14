@@ -26,7 +26,7 @@ final class DockerRun
         $candidates = $this->candidates();
         $failed = $this->pull($candidates);
         $this->update($this->pending($candidates, $failed));
-        $this->report->send($this->settings['notify']);
+        $this->report->end($this->settings['notify']);
     }
 
     /** @return list<array{Name: string, Image: string, Unknown: bool}> the containers to pull for */
@@ -79,7 +79,7 @@ final class DockerRun
         $out = [];
         foreach ($candidates as $c) {
             if (isset($failed[$c['Image']])) {
-                $this->report->add($c['Unknown'] ? 'could not check' : 'not updated', $c['Name'], "pull failed: {$failed[$c['Image']]}");
+                $this->report->add($c['Unknown'] ? 'could not check' : 'not updated', $c['Name'], 'pull failed', $failed[$c['Image']]);
             } elseif ($this->onItsTag($c['Name'], $c['Image'])) {
                 $this->report->log("{$c['Name']}: already runs the newest image");
             } else {

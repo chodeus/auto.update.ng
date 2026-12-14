@@ -74,7 +74,7 @@ final class Choices
         if ($c['Manager'] !== 'dockerman') return self::flag('', 'docker', isset($c['ComposeProject']) ? 'Compose' : '3rd Party');
         return match ($c['Updated']) {
             'true' => self::flag('green-text', 'check', 'up-to-date'),
-            'false' => self::flag('orange-text', 'flash', 'update ready'),
+            'false' => self::flag('orange-text', 'flash', 'update ready') . self::update('docker', (string)$c['Name'], (string)$c['Name']),
             default => self::flag('orange-text', 'unlink', 'not available'),
         };
     }
@@ -82,6 +82,13 @@ final class Choices
     private static function flag(string $colour, string $icon, string $words): string
     {
         return "<span class=\"$colour\"><i class=\"fa fa-$icon fa-fw\" aria-hidden=\"true\"></i> $words</span>";
+    }
+
+    /** Unraid's "apply update" link under its update-ready flag (DockerContainers.php): settings.js asks Unraid's question, then runs Unraid's update */
+    private static function update(string $kind, string $name, string $title): string
+    {
+        return "<a class=\"exec aung-apply\" href=\"#\" data-kind=\"$kind\" data-name=\"" . Page::esc($name) . '" data-title="' . Page::esc($title)
+            . '"><i class="fa fa-cloud-download fa-fw" aria-hidden="true"></i> apply update</a>';
     }
 
     /** The picture Unraid's own page shows beside a name: its .png, else its icon font, else $generic */
@@ -109,9 +116,11 @@ final class Choices
                 $notes[] = "Version {$v['version']} waits: " . ($v['version'] === $plugins->refused($name) ? "Unraid's check refused it" : 'due ' . Page::until(PluginRun::due($v, $settings['delay'])));
             }
             [$colour, $icon] = self::PLUGIN_FLAGS[$status = $plugins->status($name, $plg)];
-            $rows[] = ['name' => $name, 'title' => Plugins::title($plugin), 'state' => '', 'detail' => $name, 'can' => $can, 'notes' => $notes,
+            $title = Plugins::title($plugin);
+            $rows[] = ['name' => $name, 'title' => $title, 'state' => '', 'detail' => $name, 'can' => $can, 'notes' => $notes,
                 'picture' => self::picture(Plugins::icon($plugin, $plg['icon'] ?? ''), Plugins::GENERIC),
-                'status' => '<span class="aung-version">' . Page::esc(($plg['version'] ?? '') ?: 'unknown') . '</span>' . self::flag($colour, $icon, $status)];
+                'status' => '<span class="aung-version">' . Page::esc(($plg['version'] ?? '') ?: 'unknown') . '</span>' . self::flag($colour, $icon, $status)
+                    . ($status === 'update ready' ? self::update('plugin', $name, $title) : '')];
         }
         usort($rows, fn(array $a, array $b) => strnatcasecmp($a['title'], $b['title']));
         return new self('Plugins', $settings, $rows, '', Report::results('plugins'));

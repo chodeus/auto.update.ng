@@ -101,15 +101,16 @@
   /** Unraid's own update of one container or plugin, after Unraid's own question; its window's Close reloads the page (refresh) */
   function update(link) {
     if (all() !== loaded) return swal({title: 'Unsaved changes', text: 'Apply or undo them first: an update reloads this page.', type: 'warning'});
-    const {kind, name, title} = link.dataset;
+    const {kind, name, title, alert} = link.dataset;
     const what = (kind === 'docker' ? 'Update container: ' : 'Update plugin: ') + title;
     swal({title: 'Are you sure?', text: what, type: 'warning', showCancelButton: true, closeOnConfirm: false, confirmButtonText: 'Yes, update it!', cancelButtonText: 'Cancel'}, () => {
       if (kind === 'docker') return openDocker('update_container ' + encodeURIComponent(name), what, '', 'refresh');
-      // As Unraid's Update button (Plugins.page openInstall): plugin authors' alerts first; openAlert calls Proceed's function by its global name
-      window.aungPluginUpdate = () => openPlugin('plugin update ' + name, what, name.replace(/\.plg$/, '') + ':update', 'refresh');
-      $.get('/plugins/dynamix.plugin.manager/include/ShowPlugins.php', {cmd: 'alert'})
-        .done(data => String(data).trim() === '0' ? window.aungPluginUpdate() : openAlert('showchanges /tmp/plugins/my_alerts.txt', 'Alert Message', 'aungPluginUpdate'))
-        .fail(() => swal({title: 'Unraid did not answer', text: 'Try again, or update it on the Plugins page.', type: 'error'}));
+      const install = () => openPlugin('plugin update ' + name, what, name.replace(/\.plg$/, '') + ':update', 'refresh');
+      if (!alert) return install();
+      // The new version's alert first, with Proceed or Cancel, as Unraid's Update button shows it (openAlert)
+      const text = document.createElement('pre');
+      text.textContent = alert;
+      swal({title: 'Alert Message', text: text.outerHTML, html: true, showCancelButton: true, closeOnConfirm: false, confirmButtonText: 'Proceed', cancelButtonText: 'Cancel'}, proceed => proceed && install());
     });
   }
 

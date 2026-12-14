@@ -85,6 +85,13 @@ final class Plugins
         return filectime($new) > time() - 86400 ? 'up-to-date' : 'need check';
     }
 
+    /** The alert of the newer .plg Unraid's check downloaded, read as Unraid's `plugin alert` reads it (scripts/plugin); '' for none */
+    public static function alert(array $attributes): string
+    {
+        $xml = @simplexml_load_file('/tmp/plugins/' . basename($attributes['pluginURL'] ?? ''), null, LIBXML_NOCDATA);
+        return $xml === false ? '' : trim((string)$xml->ALERT);
+    }
+
     /** Whether Unraid lists $name (name.plg) as installed */
     public static function has(string $name): bool
     {

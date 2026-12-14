@@ -178,7 +178,7 @@ flagged() { printf '{"%s": {"local": "sha256:1", "remote": "%s"}}' "$T/web:lates
 side="$row/div[@class='aung-side']"; flagged sha256:2
 expect "Unraid's flag: update ready, with Unraid's apply update under it" "$(shown "$side | $side/span/@class | $side/span/i/@class | $side/a/@data-name")" 'update ready apply update|orange-text|fa fa-flash fa-fw|second'
 # Apply update asks Unraid's question, then runs Unraid's own update, whose window reloads the page; with unsaved changes it asks to apply them first
-calls='const calls = []; window.swal = (o, then) => { calls.push(o.title + " / " + o.text); then?.(); }; for (const f of ["openDocker", "openPlugin", "openAlert"]) window[f] = (...a) => calls.push(f + " " + a.join(" | ")); const settle = async n => { for (let i = 0; i < 150 && calls.length < n; i++) await new Promise(done => setTimeout(done, 20)); };'
+calls='const calls = []; window.swal = (o, then) => { calls.push(o.title + " / " + o.text); then?.(true); }; for (const f of ["openDocker", "openPlugin"]) window[f] = (...a) => calls.push(f + " " + a.join(" | "));'
 expect 'apply update' "$(browse "$calls"' const link = d.querySelector(".aung-apply[data-name=second]"); link.click(); set(d, "hour", "5"); link.click(); return calls.join(" / ")')" \
 	'Are you sure? / Update container: second / openDocker update_container second | Update container: second |  | refresh / Unsaved changes / Apply or undo them first: an update reloads this page.'
 flagged sha256:1
@@ -216,16 +216,15 @@ expect 'the plugins' "$(listed "$p")" 'Plugins 1 of 6 selected|a<b>c a<b>c.plg 1
 echo '{"version": "2026.02.05", "summary": "no space"}' > /tmp/plugins/app.plg.invalid; page
 expect "a version Unraid's check refused" "$(shown "$p//li[.//input/@value='app.plg']")" "Zed App app.plg Version 2026.02.02 waits: due at the next run. Version 2026.02.05 waits: Unraid's check refused it. Version beta2 waits: due in 2 days. Not updated, 2 hours ago: version 2026.02.05 did not install: check the Log tab 2026.01.01 update validation failed"
 rm /tmp/plugins/app.plg.invalid; page
-# A plugin's update asks Unraid first for its authors' alerts, as Unraid's Update button does: Proceed then runs it
-alerted='p.querySelector(".aung-apply").click(); await settle(2); window.aungPluginUpdate?.(); return calls.join(" / ")'
-expect 'apply update of a plugin' "$(browse "$calls"' p.querySelector(".aung-apply").click(); await settle(2); return calls.join(" / ")')" \
+expect 'apply update of a plugin' "$(browse "$calls"' p.querySelector(".aung-apply").click(); return calls.join(" / ")')" \
 	'Are you sure? / Update plugin: Zed App / openPlugin plugin update app.plg | Update plugin: Zed App | app:update | refresh'
-echo '## Zed App' > /tmp/plugins/my_alerts.txt
-expect "apply update of a plugin: its authors' alert first" "$(browse "$calls$alerted")" \
-	'Are you sure? / Update plugin: Zed App / openAlert showchanges /tmp/plugins/my_alerts.txt | Alert Message | aungPluginUpdate / openPlugin plugin update app.plg | Update plugin: Zed App | app:update | refresh'
-rm /tmp/plugins/my_alerts.txt
-expect 'apply update of a plugin: no answer from Unraid' "$(browse "$calls"' window.$.get = () => window.$.Deferred().reject().promise(); p.querySelector(".aung-apply").click(); await settle(2); return calls.join(" / ")')" \
-	'Are you sure? / Update plugin: Zed App / Unraid did not answer / Try again, or update it on the Plugins page.'
+# The new version's alert, from the .plg Unraid's check downloaded, comes first as text: Proceed runs the update, Cancel does not
+echo '<?xml version="1.0"?><PLUGIN name="app" version="2026.02.05"><ALERT><![CDATA[ Back up <b>first</b>. ]]></ALERT></PLUGIN>' > /tmp/plugins/app.plg
+expect "apply update of a plugin: the new version's alert first" "$(browse "$calls"' p.querySelector(".aung-apply").click(); return calls.join(" / ")')" \
+	'Are you sure? / Update plugin: Zed App / Alert Message / <pre>Back up &lt;b&gt;first&lt;/b&gt;.</pre> / openPlugin plugin update app.plg | Update plugin: Zed App | app:update | refresh'
+expect "apply update of a plugin: its alert cancelled" "$(browse "$calls"' const ask = window.swal; window.swal = (o, then) => ask(o, o.title === "Alert Message" ? () => then(false) : then); p.querySelector(".aung-apply").click(); return calls.join(" / ")')" \
+	'Are you sure? / Update plugin: Zed App / Alert Message / <pre>Back up &lt;b&gt;first&lt;/b&gt;.</pre>'
+plg /tmp/plugins/app.plg 'name="app" version="2026.02.05"'
 expect "each plugin's picture, as Unraid's Plugins page finds it" "$(shown "$p//li/img/@src | $p//li/i/@class")" \
 	'/plugins/dynamix.plugin.manager/images/dynamix.plugin.manager.png|/plugins/auto.update.ng/images/pic.png|/plugins/local9/local9.png|aung-pic icon-hardware|/webGui/images/plg.png|aung-pic fa fa-wrench'
 expect 'the selected plugins are on' "$(switches "$p" checked) $(switches "$p" disabled)" 'app.plg local9.plg|Local10.plg'

@@ -14,13 +14,16 @@ final class Choices
     ];
     /** Unraid's own picture for a container with none (DockerContainers.php) */
     private const QUESTION = '/plugins/dynamix.docker.manager/images/question.png';
+    /** Plugins::status() as Unraid's Plugins page colours it (ShowPlugins.php) */
+    private const PLUGIN_FLAGS = ['up-to-date' => ['green-text', 'check'], 'update ready' => ['orange-text', 'flash'], 'need check' => ['orange-text', 'flash'],
+        'update incompatible' => ['warning', 'exclamation-triangle'], 'update validation failed' => ['warning', 'exclamation-triangle'], 'not available' => ['orange-text', 'unlink']];
     /** How many rows a run can update, how many it updates as saved, and how many this server has */
     private int $can = 0;
     private int $on = 0;
     private int $here = 0;
 
     /**
-     * @param ?list<array{name: string, state: string, detail: string, can: bool, notes: list<string>, picture: string, status: string}> $rows null with $problem: there is no list
+     * @param ?list<array{name: string, title: string, state: string, detail: string, can: bool, notes: list<string>, picture: string, status: string}> $rows null with $problem: there is no list
      * @param array<string, array{string, string, int}> $results Report::results() of the last run
      */
     private function __construct(private string $title, private array $settings, private ?array $rows, private string $problem = '', private array $results = [])
@@ -58,7 +61,7 @@ final class Choices
                 if (is_file(Hooks::DIR . "/$kind/$name")) $notes[] = "Own script $kind its update";
             }
             $state = $c['Running'] ? ($c['Paused'] ? 'paused' : 'started') : 'stopped';
-            $rows[] = ['name' => $name, 'state' => $state, 'detail' => (string)$c['Image'], 'can' => $why === null, 'notes' => $notes,
+            $rows[] = ['name' => $name, 'title' => $name, 'state' => $state, 'detail' => (string)$c['Image'], 'can' => $why === null, 'notes' => $notes,
                 'picture' => self::picture($c['Picture'], self::QUESTION), 'status' => self::dockerStatus($c)];
         }
         return new self('Containers', $settings, $rows, '', Report::results('docker'));
@@ -90,21 +93,27 @@ final class Choices
         return '<i class="aung-pic ' . Page::esc($class) . '" aria-hidden="true"></i>';
     }
 
-    /** The installed plugins by name, sorted as getDockerContainers() sorts the containers, with what the plugin run does not update and each newer version a run saw and did not install */
+    /** The installed plugins in A to Z order of the names Unraid's Plugins page shows, with what the plugin run does not update and each newer version that waits */
     public static function plugins(Plugins $plugins, State $seen, array $settings): self
     {
         $rows = [];
-        $installed = $plugins->installed(false);
-        ksort($installed, SORT_NATURAL | SORT_FLAG_CASE);
-        foreach ($installed as $name => $file) {
+        foreach ($plugins->installed(false) as $name => $file) {
+            $plg = Plugins::attributes($file);
+            $plugin = Plugins::folder($plg, $name);
             $can = $plugins->checkable($file);
             $notes = $can ? [] : ['Not updated here: ' . Plugins::NO_ADDRESS];
             if ($name === PluginRun::OURS) $notes[] = 'Goes last when it is updated';
-            foreach (PluginRun::waiting($seen->data[$name] ?? null) as $v) {
-                $notes[] = "A run saw version {$v['version']} on " . date('j F Y', $v['seen']) . ' and did not install it';
+            // Only a run that updates the plugin installs what waits; never a version Unraid's check refuses now
+            $updated = $can && ($settings['mode'] === 'all' || in_array($name, $settings['selected'], true));
+            foreach ($updated ? PluginRun::waiting($seen->data[$name] ?? null) : [] as $v) {
+                $notes[] = "Version {$v['version']} waits: " . ($v['version'] === $plugins->refused($name) ? "Unraid's check refused it" : 'due ' . Page::until(PluginRun::due($v, $settings['delay'])));
             }
-            $rows[] = ['name' => $name, 'state' => '', 'detail' => '', 'can' => $can, 'notes' => $notes, 'picture' => '', 'status' => ''];
+            [$colour, $icon] = self::PLUGIN_FLAGS[$status = $plugins->status($name, $plg)];
+            $rows[] = ['name' => $name, 'title' => Plugins::title($plugin), 'state' => '', 'detail' => $name, 'can' => $can, 'notes' => $notes,
+                'picture' => self::picture(Plugins::icon($plugin, $plg['icon'] ?? ''), Plugins::GENERIC),
+                'status' => '<span class="aung-version">' . Page::esc(($plg['version'] ?? '') ?: 'unknown') . '</span>' . self::flag($colour, $icon, $status)];
         }
+        usort($rows, fn(array $a, array $b) => strnatcasecmp($a['title'], $b['title']));
         return new self('Plugins', $settings, $rows, '', Report::results('plugins'));
     }
 
@@ -126,17 +135,17 @@ final class Choices
         return "$title<ul>$items</ul><p class=\"aung-none\" hidden>No $one matches that filter.</p>$kept</section>";
     }
 
-    /** One row: its switch and picture, its name, state, detail, notes and last result, then Unraid's update status */
+    /** One row: its switch and picture, its title, state, detail, notes and last result, then Unraid's update status */
     private function row(array $row, bool $all): string
     {
         $chosen = in_array($row['name'], $this->settings['selected'], true);
-        $name = Page::esc($row['name']);
+        [$name, $title] = [Page::esc($row['name']), Page::esc($row['title'])];
         // A row that cannot be updated keeps a live switch only while it is selected: to take it out
         $switch = ($all ? $row['can'] : $chosen) ? ' checked' : '';
         if ($all || !($row['can'] || $chosen)) $switch .= ' disabled';
         if ($chosen) $switch .= ' data-chosen';
-        $out = '<li' . ($row['can'] ? '' : ' class="aung-not"') . "><label><input type=\"checkbox\" role=\"switch\" name=\"selected\" value=\"$name\" aria-label=\"Update $name\"$switch></label>"
-            . "{$row['picture']} <div class=\"aung-main\"><strong>$name</strong>";
+        $out = '<li' . ($row['can'] ? '' : ' class="aung-not"') . "><label><input type=\"checkbox\" role=\"switch\" name=\"selected\" value=\"$name\" aria-label=\"Update $title\"$switch></label>"
+            . "{$row['picture']} <div class=\"aung-main\"><strong>$title</strong>";
         if ($row['state'] !== '') $out .= ' <span class="aung-state">' . self::STATES[$row['state']] . "{$row['state']}</span>";
         if ($row['detail'] !== '') $out .= ' <div class="aung-facts"><span>' . Page::esc($row['detail']) . '</span></div>';
         foreach ($row['notes'] as $note) $out .= ' <div class="aung-note">' . Page::esc($note) . '.</div>';

@@ -185,18 +185,40 @@ pin=$(engine GET "/images/$T/web:latest/json" | grep -o '@sha256:[0-9a-f]*' | he
 expect 'a pinned container' "$(shown "$d$list//li/div[starts-with(normalize-space(.), 'pinned ')]") $(switches "$d" disabled)" \
 	"pinned stopped $T/web:${pin#@sha256:} Not updated here: its Repository pins the image to a digest. lost|pinned|plain"
 engine DELETE '/containers/pinned?force=1' >/dev/null; rm $templates/my-pinned.xml
-# Every plugin Unraid lists, by name (natural, no case), the OS and the language packs left out; one with no address to check; each newer version a run saw; a selected plugin that is not installed
-mkdir -p /var/log/plugins && for n in app.plg auto.update.ng.plg 'a<b>c.plg' local9.plg Local10.plg unRAIDServer.plg lang-xx_XX.xml; do ln -s "/boot/config/plugins/$n" "/var/log/plugins/$n" || fail 'no plugin'; done
-for n in app.plg auto.update.ng.plg 'a<b>c.plg' unRAIDServer.plg; do echo '<?xml version="1.0"?><PLUGIN name="x" version="1" pluginURL="http://example.test/x.plg"/>' > "/boot/config/plugins/$n"; done
-for n in local9.plg Local10.plg; do echo '<?xml version="1.0"?><PLUGIN name="local" version="1"/>' > /boot/config/plugins/$n; done
-echo '{"app.plg": {"waiting": [{"version": "2026.02.02", "seen": 1796778000}, {"version": "2026.02.05", "seen": 1796864400}], "since": 1796778000, "warned": false}, "a<b>c.plg": {"waiting": [{"version": 7, "seen": 1796778000}]}}' > $flash/plugins-seen.json; page
-expect 'the plugins' "$(listed "$p")" 'Plugins 1 of 5 selected|a<b>c.plg|app.plg A run saw version 2026.02.02 on 9 December 2026 and did not install it. A run saw version 2026.02.05 on 10 December 2026 and did not install it.|auto.update.ng.plg Goes last when it is updated.|local9.plg Not updated here: its .plg names no address to check for updates.|Local10.plg Not updated here: its .plg names no address to check for updates.'
+# Every plugin Unraid lists, in A to Z order of its title, the OS and the language packs left out: its picture, title, .plg, version and Unraid's status;
+# one with no address to check; each newer version that waits, on a plugin a run updates; a selected plugin that is not installed
+mkdir -p /var/log/plugins /tmp/plugins && for n in app.plg auto.update.ng.plg 'a<b>c.plg' local9.plg Local10.plg new.plg unRAIDServer.plg lang-xx_XX.xml; do ln -s "/boot/config/plugins/$n" "/var/log/plugins/$n" || fail 'no plugin'; done
+plg() { echo "<?xml version=\"1.0\"?><PLUGIN $2/>" > "$1"; }
+plg /boot/config/plugins/app.plg 'name="app" version="2026.01.01" icon="wrench" pluginURL="http://example.test/app.plg"'
+plg /tmp/plugins/app.plg 'name="app" version="2026.02.05"'
+plg /boot/config/plugins/auto.update.ng.plg 'name="auto.update.ng" version="2026.12.12.1" icon="pic.png" pluginURL="http://example.test/aung.plg"'
+plg /tmp/plugins/aung.plg 'name="auto.update.ng" version="2026.12.12.1"'
+plg '/boot/config/plugins/a<b>c.plg' 'name="a&lt;b&gt;c" version="1" icon="gone.png" pluginURL="http://example.test/x.plg"'
+plg /boot/config/plugins/local9.plg 'name="local9" version="1"'
+plg /boot/config/plugins/Local10.plg 'name="Local10" icon="icon-hardware"'
+plg /boot/config/plugins/new.plg 'name="new" version="1" pluginURL="http://example.test/new.plg"'
+plg /tmp/plugins/new.plg 'name="new" version="2" max="6.12.0"'
+plg /boot/config/plugins/unRAIDServer.plg 'name="unRAIDServer" version="1" pluginURL="http://example.test/os.plg"'
+mkdir -p $docroot/plugins/app $docroot/plugins/local9 $docroot/plugins/auto.update.ng/images && echo '**Zed App**' > $docroot/plugins/app/README.md
+: > $docroot/plugins/local9/local9.png; : > $docroot/plugins/auto.update.ng/images/pic.png
+soon=$(php -r 'echo strtotime("today 12:00") - 86400 + 7200;')
+echo '{"app.plg": {"waiting": [{"version": "2026.02.02", "seen": 1796778000}, {"version": "2026.02.05", "seen": 1796864400}, {"version": "beta2", "seen": '"$soon"'}], "since": 1796778000, "warned": false}, "a<b>c.plg": {"waiting": [{"version": 7, "seen": 1796778000}, {"version": "beta2", "seen": '"$soon"'}]}}' > "$flash/plugins-seen.json"
+# The last run shows each plugin by its title, kept with the run; a title that is not text leaves the file name
+two=$(( $(date +%s) - 7200 )); echo '{"time": '$two', "counts": {"updated": 1, "not updated": 1}, "lines": ["app.plg: not updated: version 2026.02.05 did not install: check the Log tab", "gone.plg: updated"], "titles": {"app.plg": "Zed App", "gone.plg": 5}, "ended": "Plugins: 1 updated, 1 not updated"}' > $flash/last-run-plugins.json; page
+expect 'the last plugin run, by title' "$(ran "$p")" "Last run $(date -d "@$two" '+%A %-d %B %Y, %H:%M')|1 Updated|1 Not updated|0 Needs attention|0 Could not check|Zed App: not updated: version 2026.02.05 did not install: check the Log tab|gone.plg: updated|Its log ended with: Plugins: 1 updated, 1 not updated"
+expect 'the plugins' "$(listed "$p")" 'Plugins 1 of 6 selected|a<b>c a<b>c.plg 1 not available|Auto Update NG auto.update.ng.plg Goes last when it is updated. 2026.12.12.1 up-to-date|local9 local9.plg Not updated here: its .plg names no address to check for updates. 1 not available|Local10 Local10.plg Not updated here: its .plg names no address to check for updates. unknown not available|new new.plg 1 update incompatible|Zed App app.plg Version 2026.02.02 waits: due at the next run. Version 2026.02.05 waits: due at the next run. Version beta2 waits: due in 2 days. Not updated, 2 hours ago: version 2026.02.05 did not install: check the Log tab 2026.01.01 update ready'
+# Unraid 7.4's check refused a newer version: its flag says so, and that version waits for no run
+echo '{"version": "2026.02.05", "summary": "no space"}' > /tmp/plugins/app.plg.invalid; page
+expect "a version Unraid's check refused" "$(shown "$p//li[.//input/@value='app.plg']")" "Zed App app.plg Version 2026.02.02 waits: due at the next run. Version 2026.02.05 waits: Unraid's check refused it. Version beta2 waits: due in 2 days. Not updated, 2 hours ago: version 2026.02.05 did not install: check the Log tab 2026.01.01 update validation failed"
+rm /tmp/plugins/app.plg.invalid; page
+expect "each plugin's picture, as Unraid's Plugins page finds it" "$(shown "$p//li/img/@src | $p//li/i/@class")" \
+	'/plugins/dynamix.plugin.manager/images/dynamix.plugin.manager.png|/plugins/auto.update.ng/images/pic.png|/plugins/local9/local9.png|aung-pic icon-hardware|/webGui/images/plg.png|aung-pic fa fa-wrench'
 expect 'the selected plugins are on' "$(switches "$p" checked) $(switches "$p" disabled)" 'app.plg local9.plg|Local10.plg'
 # Under All every switch is locked: on for what can be updated, with the saved choice kept. The owner of a network is gone
 engine DELETE '/containers/first?force=1' >/dev/null; saved '{"mode": "all", "selected": ["second", "api", "<i>gone</i>"]}' '{"mode": "all", "selected": ["app.plg", "old.plg"]}'
 expect 'all containers' "$(shown "$d$list/h3 | $d//li[contains(., 'rider')]/div")" "Containers All 2 that can be updated|rider stopped $T/web:latest Uses the network of a container that is gone.|rebuild ready"
 expect 'all containers: the switches' "$(switches "$d" checked) $(switches "$d" disabled) $(switches "$d" data-chosen)" 'rider|second api|lost|plain|rider|second api|second'
-expect 'all plugins' "$(shown "$p$list/h3") $(switches "$p" checked) $(switches "$p" disabled)" 'Plugins All 3 that can be updated a<b>c.plg|app.plg|auto.update.ng.plg a<b>c.plg|app.plg|auto.update.ng.plg|local9.plg|Local10.plg'
+expect 'all plugins' "$(shown "$p$list/h3") $(switches "$p" checked) $(switches "$p" disabled)" 'Plugins All 4 that can be updated a<b>c.plg|auto.update.ng.plg|new.plg|app.plg a<b>c.plg|auto.update.ng.plg|local9.plg|Local10.plg|new.plg|app.plg'
 
 # In a browser: a tab shows the rows of its schedule alone. A change in one tab lets both apply, and taking it back lets neither
 saved '{"selected": ["second", "api", "<i>gone</i>"]}' '{"selected": ["app.plg", "old.plg"]}'
@@ -222,7 +244,7 @@ expect 'a save of both tabs' "$(browse 'set(d, "schedule", "weekly"); set(d, "we
 	set(p, "schedule", "custom"); set(p, "cron", "  5   4 * * 0 "); set(p, "delay", "5"); set(p, "mode", "all"); press(p);
 	flip(d, "api"); const during = apply() + " / api " + d.querySelector("[value=api]").checked; await answered(); return during + " / " + reloads()')" 'off "Unsaved changes" | off "Unsaved changes" / api true / 1'
 expect 'a save of both tabs: the settings, a saved name with no row kept' "$(held)" '{"docker":{"schedule":"weekly","hour":4,"minute":5,"weekday":3,"day":1,"cron":"","mode":"selected","selected":["api","rider","second","<i>gone<\/i>"],"notify":false},"plugins":{"schedule":"custom","hour":0,"minute":30,"weekday":0,"day":1,"cron":"5 4 * * 0","mode":"all","selected":["app.plg","old.plg"],"delay":5,"notify":true}}'
-page; expect 'a save of both tabs: the page after it, and cron' "$(shown "$lead/h2") $(grep -c /scripts/update_ /etc/cron.d/root)" 'Updates 3 of 5 plugins on the cron line 5 4 * * 0, after a 5 day wait.|Updates 2 of 5 containers every Wednesday at 04:05. 2'
+page; expect 'a save of both tabs: the page after it, and cron' "$(shown "$lead/h2") $(grep -c /scripts/update_ /etc/cron.d/root)" 'Updates 4 of 6 plugins on the cron line 5 4 * * 0, after a 5 day wait.|Updates 2 of 5 containers every Wednesday at 04:05. 2'
 # What the server refuses is told as it answers, in both tabs; so is an answer that confirms nothing, as when Unraid turns the token away. Nothing is saved
 no='has a value that is not allowed"!'; lost='"The save was not confirmed. Reload the page to see what is saved."!'
 expect 'a cron line the server refuses, then no number of days' "$(browse 'set(d, "schedule", "custom"); set(d, "cron", "61 * * * *"); press(d); await answered(); const out = [apply()];
@@ -289,9 +311,9 @@ visit() {
 }
 global='"global":{"dockerNotify":"yes","dockerStopDelay":"3","dockerUpdateAll":"yes","dockerIgnoreThirdParty":"no"}'
 mkdir -p $old/scripts/stopping $old/scripts/starting && for s in stopping/stop_all stopping/second starting/start_all starting/api; do echo "echo $s" > $old/scripts/$s; done
-# Spellings and types as in real files of the other plugin: a capital in the schedule, numbers as text
+# Spellings and types as in real files of the other plugin: a capital in the schedule, numbers as text; its own .plg is not copied
 mkdir $file.tmp; visit '{"global":{"dockerNotify":"no","dockerStopDelay":"3","dockerUpdateAll":"no","dockerIgnoreThirdParty":"no"},"cron":{"dockerCronFrequency":"Weekly","dockerCronDay":"3","dockerCronDayOfMonth":"1","dockerCronHour":"4","dockerCronMinute":"5","dockerCronCustom":""},"containers":{"second":{"name":"second","update":true},"api":{"name":"api","update":false},"123":{"name":"123","update":true}}}' \
-	'{"notify":"yes","delay":"5","Global":"false","app.plg":"true","old.plg":"false","cron":{"pluginCronFrequency":"monthly","pluginCronDay":"0","pluginCronDayOfMonth":"31","pluginCronHour":"2","pluginCronMinute":"15","pluginCronCustom":""}}'
+	'{"notify":"yes","delay":"5","Global":"false","app.plg":"true","old.plg":"false","ca.update.applications.plg":"true","cron":{"pluginCronFrequency":"monthly","pluginCronDay":"0","pluginCronDayOfMonth":"31","pluginCronHour":"2","pluginCronMinute":"15","pluginCronCustom":""}}'
 retry="The settings of ca.update.applications could not be copied: $file could not be written. The copy is tried again when this page is next opened."
 expect 'settings that cannot be written: each tab says so, and nothing is saved or copied' "$(shown "//form/div[@class='aung-banner']")|$(ls $file $flash/imported.json $flash/hooks/before-all $flash/hooks/after/api 2>/dev/null)" "$retry|$retry|"
 rmdir $file.tmp; page
@@ -322,7 +344,7 @@ expect 'a custom line, and an hour that is not one' "$(chosen "$d") $(chosen "$p
 visit "{$global,\"cron\":{\"dockerCronFrequency\":\"custom\",\"dockerCronCustom\":\"0 1 * * mon\"}}" '{"cron":{"pluginCronFrequency":"custom","pluginCronCustom":""}}'
 expect 'a cron line with a name in it, and none' "$(shown "$lead/h2") $(shown "$d$notice//li")" 'Plugin updates are off.|Docker updates are off. The Docker schedule could not be copied: set it on this page.|The plugin schedule could not be copied: set it on this page.'
 visit "{$global,\"cron\":{\"dockerCronFrequency\":\"daily\",\"dockerCronHour\":\"1\",\"dockerCronMinute\":\"0\"},\"containers\":{}}" '{"notify":"yes","delay":"3","Global":"true","cron":{"pluginCronFrequency":"monthly","pluginCronDayOfMonth":"28","pluginCronHour":"3","pluginCronMinute":"45"}}'
-expect 'every day, and a day every month has' "$(shown "$lead/h2") $(shown "$notice")" "Updates 3 of 5 plugins on day 28 of each month at 03:45, after a 3 day wait.|Updates 2 of 5 containers every day at 01:00. $copied|$copied"
+expect 'every day, and a day every month has' "$(shown "$lead/h2") $(shown "$notice")" "Updates 4 of 6 plugins on day 28 of each month at 03:45, after a 3 day wait.|Updates 2 of 5 containers every day at 01:00. $copied|$copied"
 visit "{$global,\"cron\":{\"dockerCronFrequency\":\"disabled\"},\"containers\":{}}" '{"notify":"yes","delay":"3","Global":"true"}'
 expect 'no schedule to copy' "$(chosen "$d") $(chosen "$p") $(shown "$notice")" "off|0|1|1|0||notify|all off|0|1|0|30||3|notify|all $copied|$copied"
 visit "{$global,\"containers\":{}}" '{"delay":"400"}'

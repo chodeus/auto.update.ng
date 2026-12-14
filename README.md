@@ -22,7 +22,8 @@ Inspired by Squid's CA Auto Update Applications. Written from scratch: it shares
 - **Settings page** (Settings, User Utilities, Auto Update NG): a tab for plugins and one for Docker, each with its own schedule
   (every day, week or month, or a custom cron line). **Apply** in either tab saves both.
 - **All or Selected**: each tab updates everything it can, and what is added later, or only what you switch on in
-  its list.
+  its list. Each row shows what Unraid's own Docker and Plugins pages show (its icon, name, image or version, and
+  Unraid's update status) and the last run's result.
 - **Hooks**: your own scripts run before and after container updates. See [Hooks](docs/hooks.md).
 - **Report**: one Unraid notification per run, a summary such as "Docker: 2 updated, 1 needs attention", with the counts
   as its description and each container or plugin as a line of its message, problems first. The Log tab has the full

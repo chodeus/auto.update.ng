@@ -2,10 +2,12 @@
 
 ## Unreleased
 
-- fix: a plugin's wait counts from the date in its version number, not from the first run that saw it (#30)
-- feat: notifications list each item on its own line; Docker rows show Unraid's icon, status and last result (#32)
-- feat: plugin rows show the icon, name, version and update status Unraid's Plugins page shows (#33)
-- feat: apply update under Unraid's update-ready flag, for a container or a plugin (#34)
+- A new plugin version's wait counts from the date in its version number
+- Notifications list the counts, then each container or plugin, problems first
+- Docker rows show Unraid's icon, state, image, update status and last result
+- Plugin rows show the name, icon, version and status of Unraid's Plugins page
+- A plugin version that waits says when it is due
+- "apply update" under "update ready" runs Unraid's own update for that row
 
 ## 2026.12.12.1 (beta) - First release
 

@@ -26,7 +26,8 @@ final class Entry
                 }
                 $notify = Settings::load()[$group]['notify'];
                 $report->add('could not check', $report->area, 'an earlier run started ' . intdiv($age, 60) . " minutes ago and is still going: $stuck");
-                $report->send($notify);
+                $report->end($notify);
+                $report->notify();
                 return 0;
             }
             $report->tee(Report::live($group));
@@ -34,12 +35,16 @@ final class Entry
             $notify = $settings['notify'];
             $run($settings);
         } catch (\Throwable $e) {
-            $report->add('could not check', $report->area, 'the run stopped: ' . $e->getMessage() . ($e instanceof \RuntimeException ? '' : " ({$e->getFile()}:{$e->getLine()})"));
-            $report->send($notify);
+            // A RuntimeException's message is the plugin's own words; any other error's goes to the log only
+            $own = $e instanceof \RuntimeException;
+            $report->add('could not check', $report->area, 'the run stopped' . ($own ? ': ' . $e->getMessage() : ''), $own ? '' : "{$e->getMessage()} ({$e->getFile()}:{$e->getLine()})");
+            $report->end($notify);
             $status = 1;
         }
         // A second start leaves the last run to the run that is going
-        if (!$second) $report->keep(Report::kept($group));
+        $kept = Report::kept($group);
+        if (!$second && !$report->keep($kept)) $report->add('needs attention', 'Auto Update NG', "$kept->file could not be written, so the settings page does not show this run: check the flash drive");
+        $report->notify();
         return $status;
     }
 }

@@ -90,6 +90,7 @@ remote $T/web:latest web5 unchecked
 run '{"selected": ["first"]}'; says 'an unknown flag, settled by the pull' 'first: updated'; notified 'an unknown flag' normal 'Docker: 1 updated'
 remote $T/web:latest web6 unchecked; remote $T/web:latest error 404 "pull access denied for $T/web"
 run '{"mode": "all"}'; says 'an unknown flag and a refused pull' "first: could not check: pull failed: pull access denied for $T/web"
+told 'an unknown flag and a refused pull' '2 could not be checked.' 'Could not check<br>• first: pull failed: check the Log tab<br>• second: pull failed: check the Log tab'
 notified 'an unknown flag and a refused pull' warning 'Docker: 2 could not check'
 remote $T/web:latest web6; remote $T/web:latest error 200 'toomanyrequests: rate limit'
 run '{"mode": "all", "notify": false}'; says 'a known update and a failed pull' 'second: not updated: pull failed: toomanyrequests: rate limit'
@@ -121,6 +122,7 @@ echo 'exit 1' > $hooks/after-all; remote $T/web:latest web7; was=$(inspect first
 run '{"mode": "all"}'; says 'a failing before hook' 'before hook first: ended with status 3: no backup'
 says 'a failing before hook' 'first: not updated: its before hook failed'; expect 'a container whose before hook failed' "$(inspect first Id)" "$was"
 says 'the other container' 'second: updated'; says 'a failing after-all hook' 'after-all hook: needs attention: it failed'
+told 'failing hooks' '1 needs attention, 1 was not updated.' 'Needs attention<br>• after-all hook: it failed<br><br>Not updated<br>• first: its before hook failed<br><br>Updated<br>• second'
 notified 'failing hooks' alert 'Docker: 1 updated, 1 not updated, 1 needs attention'
 
 # A template that names another tag than the container: Unraid makes it again from the template, and that is no update
@@ -267,14 +269,14 @@ expect 'a rebuild onto another network' "$(inspect app State Status)" exited; no
 rm /var/lib/docker/unraid-autostart; again vpn9b; offnet; echo app > /var/lib/docker/unraid-autostart
 php "$here/fake/docker.php" answer POST '/containers/app/stop?t=10' 500 'fake: busy'
 run '{"selected": ["vpn"]}'; php "$here/fake/docker.php" answer POST '/containers/app/stop?t=10'; onnet
-says 'a rebuild onto another network that does not stop' "app: needs attention: its rebuild did not put it on the network of vpn, and it did not stop (Server error): stop it on the Docker page and $check"
+says 'a rebuild onto another network that does not stop' "app: needs attention: its rebuild did not put it on the network of vpn, and it did not stop: stop it on the Docker page and $check: Server error"
 notified 'a rebuild onto another network that does not stop' alert 'Docker: 1 updated, 1 needs attention'; rm /var/lib/docker/unraid-autostart
 # A template whose Extra Parameters pull on every run: a rebuild could move it to a newer image
 again vpn9c; sed -i 's#</Network>#</Network><ExtraParams>--pull=always</ExtraParams>#' $templates/my-app.xml; was=$(inspect app Id)
 run '{"selected": ["vpn"]}'; says 'a sharer whose template pulls' "app: needs attention: it uses the network of vpn, which this run updated, but a rebuild could change its image (its Extra Parameters ask Docker to pull the image on every run), so it is left as it is. To rebuild it: $page app"
 expect 'a sharer whose template pulls' "$(inspect app Id)" "$was"; notified 'a sharer whose template pulls' alert 'Docker: 1 updated, 1 needs attention'
 again vpn10; php "$here/fake/docker.php" fail app request 'port is already allocated'
-run '{"selected": ["vpn"]}'; says 'a rebuilt sharer that does not start' 'app: needs attention: it was rebuilt on the network of vpn, but it did not start (Server error): start it on the Docker page'
+run '{"selected": ["vpn"]}'; says 'a rebuilt sharer that does not start' 'app: needs attention: it was rebuilt on the network of vpn, but it did not start: start it on the Docker page: Server error'
 expect 'a rebuilt sharer that does not start' "$(inspect app HostConfig NetworkMode) $(inspect app State Status)" "container:$(inspect vpn Id) exited"
 notified 'a rebuilt sharer that does not start' alert 'Docker: 1 updated, 1 needs attention'
 

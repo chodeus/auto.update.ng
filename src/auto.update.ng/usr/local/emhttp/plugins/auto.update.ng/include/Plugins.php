@@ -90,14 +90,14 @@ final class Plugins
         return is_array($marker) ? $marker : null;
     }
 
-    /** Why Unraid's check refused the newest .plg of $name, or null */
-    public function invalid(string $name): ?string
+    /** @return ?array{string, string} why Unraid's check refused the newest .plg of $name and its own words, or null */
+    public function invalid(string $name): ?array
     {
         $marker = self::marker($name);
         if ($marker === null) return null;
         $version = $marker['version'] ?? null;
         $summary = $marker['summary'] ?? null;
-        return is_string($version) && is_string($summary) ? "Unraid's check refused version $version: $summary" : "Unraid's check refused its newest version";
+        return is_string($version) && is_string($summary) ? ["Unraid's check refused version $version", $summary] : ["Unraid's check refused its newest version", ''];
     }
 
     /** The version Unraid's check refused for $name, or null. The check puts the installed .plg back in the place of the refused one */

@@ -54,7 +54,7 @@ shown() {
 # chosen <form>: that tab's schedule, day, day of month, hour and minute, its cron line, its wait if it has one, its notifications when on, and what it updates
 chosen() { shown "$1//select/option[@selected]/@value | $1//input[@name='cron' or @name='delay']/@value" "$1//input[@name='notify'][@checked]/@name" "$1//input[@name='mode'][@checked]/@value"; }
 # listed <form>: that tab's list as its title and count, why it has no rows, and each row; switches <form> <attribute>: the rows whose switch has it
-list="//section[@class='aung-choices']"; listed() { shown "$1$list/h3 | $1$list/p[not(@hidden)] | $1$list//li/div"; }
+list="//section[@class='aung-choices']"; listed() { shown "$1$list/h3 | $1$list/p[not(@hidden)] | $1$list//li"; }
 # ran <form>: that tab's last run as its time, each count, each line, and how its log ended. $lead/h2 is what a tab says it updates, and when
 lead="//div[@class='aung-lead']"; ran() { local r="$1//div[@class='aung-run']"; shown "$r/div[@class='aung-last'] | $r/div[@class='aung-counts']/div | $r//li | $r/p"; }
 switches() { shown "$1//li//input[@role='switch'][@name='selected'][@$2]/@value"; }
@@ -148,19 +148,31 @@ for t in '30:30 seconds' '1:1 second' ':not set'; do
 done
 expect 'the scripts' "$(row "$d" 'Before the run')|$(row "$d" 'After the run')" "No script|$flash/hooks/after-all"
 
-# Docker's containers by name: what the run cannot update says why, and a selected name Docker lacks has a row. What a label or the settings file names is shown as text
+# Docker's containers by name: what the run cannot update says why, Unraid's status beside it; a selected name Docker lacks has no row. What a label or the settings file names is shown as text
 T=registry.test/app; image $T/web:latest web1; managed first $T/web:latest; start first; engine POST /containers/first/pause >/dev/null
 managed second $T/web:latest; managed rider $T/web:latest container:first; managed lost $T/web:latest; rm $templates/my-lost.xml
 docker run -d --name=api -l net.unraid.docker.managed=composeman -l 'com.docker.compose.project=<b>stack</b>' $T/web:latest >/dev/null && docker create --name=plain $T/web:latest >/dev/null || fail 'no container of another tool'
 mkdir -p $flash/hooks/before $flash/hooks/after && echo true > $flash/hooks/before/second && echo true > $flash/hooks/after/second
 not="Not updated here: Unraid's Docker manager did not make it"
 saved '{"selected": ["second", "api", "<i>gone</i>"]}' '{"selected": ["app.plg", "old.plg"]}'
-expect 'the containers' "$(listed "$d")" "Containers 1 of 6 selected|api started $T/web:latest $not (Compose project <b>stack</b>).|first paused $T/web:latest|lost stopped $T/web:latest Not updated here: Unraid has no template for it.|plain stopped $T/web:latest $not.|rider stopped $T/web:latest Uses the network of first.|second stopped $T/web:latest Own script before its update. Own script after its update.|<i>gone</i> missing Not on this server now: your choice is kept."
-expect 'the selected containers are on' "$(switches "$d" checked) $(switches "$d" data-chosen)" 'api|second|<i>gone</i> api|second|<i>gone</i>'
-expect 'a switch is off for what cannot be updated and is not selected' "$(switches "$d" disabled) $(shown "$d//li[@class='aung-not']//input/@value")" 'lost|plain api|lost|plain|<i>gone</i>'
+# The last run's word on a row, how long ago and in the colour of its outcome; a name it has no row for is left out
+two=$(( $(date +%s) - 7200 )); echo '{"time": '$two', "counts": {}, "lines": ["second: updated", "first: not updated: it is paused", "lost: needs attention: it failed", "plain: could not check: pull failed: check the Log tab", "<i>gone</i>: updated", "rider"], "ended": ""}' > $flash/last-run-docker.json; page
+expect 'the containers' "$(listed "$d")" "Containers 1 of 6 selected|api started $T/web:latest $not (Compose project <b>stack</b>). Compose|first paused $T/web:latest Not updated, 2 hours ago: it is paused not available|lost stopped $T/web:latest Not updated here: Unraid has no template for it. Needs attention, 2 hours ago: it failed not available|plain stopped $T/web:latest $not. Could not check, 2 hours ago: pull failed: check the Log tab 3rd Party|rider stopped $T/web:latest Uses the network of first. not available|second stopped $T/web:latest Own script before its update. Own script after its update. Updated, 2 hours ago not available"
+expect 'the colour of each result' "$(shown "$d//li/div/div[starts-with(@class, 'aung-result')]/@class")" 'aung-result|aung-result aung-alert|aung-result aung-warn|aung-result aung-good'
+expect 'the selected containers are on' "$(switches "$d" checked) $(switches "$d" data-chosen)" 'api|second api|second'
+expect 'a switch is off for what cannot be updated and is not selected' "$(switches "$d" disabled) $(shown "$d//li[@class='aung-not']//input/@value")" 'lost|plain api|lost|plain'
 expect "a state has the icon Unraid's Docker page draws, and missing none" "$(shown "$d//span[@class='aung-state']/i/@class")" \
 	'fa fa-play started green-text|fa fa-pause paused orange-text|fa fa-square stopped red-text|fa fa-square stopped red-text|fa fa-square stopped red-text|fa fa-square stopped red-text'
-expect 'each switch says what it updates, beside its initial' "$(shown "$d//li//input/@aria-label | $d//li//span[@class='aung-initial']")" 'Update api|a|Update first|f|Update lost|l|Update plain|p|Update rider|r|Update second|s|Update <i>gone</i>|<'
+expect "each switch says what it updates; Unraid's generic picture where it has none" "$(shown "$d//li//input/@aria-label" "count($d//li/img[@src='/plugins/dynamix.docker.manager/images/question.png'])")" 'Update api|Update first|Update lost|Update plain|Update rider|Update second|6'
+# Unraid's flag for the image, read again once Unraid's cache of it is gone, and the icon Unraid cached for a container
+row="$d//li[.//input/@value='second']"; info=$docroot/state/plugins/dynamix.docker.manager; mkdir -p $info/images && : > $info/images/second-icon.png
+sed -i 's#</Network>#</Network><Icon>http://example.test/second.png</Icon>#' $templates/my-second.xml
+for s in 'sha256:2:update ready' 'sha256:1:up-to-date'; do
+	printf '{"%s": {"local": "sha256:1", "remote": "%s"}}' "$T/web:latest" "${s%:*}" > /var/lib/docker/unraid-update-status.json; rm -f $info/docker.json; page
+	expect "Unraid's flag: ${s##*:}" "$(shown "$row/div[@class='aung-side'] | $row/div[@class='aung-side']/span/@class | $row/div[@class='aung-side']//i/@class")" "${s##*:}|$([ "${s##*:}" = up-to-date ] && echo 'green-text|fa fa-check' || echo 'orange-text|fa fa-flash') fa-fw"
+done
+expect "the icon Unraid cached" "$(shown "$row/img/@src")" /state/plugins/dynamix.docker.manager/images/second-icon.png
+rm /var/lib/docker/unraid-update-status.json $info/images/second-icon.png $info/docker.json; sed -i 's#<Icon>[^<]*</Icon>##' $templates/my-second.xml; page
 # A Repository that pins the image to a digest: no update can change the container, and its row says so
 pin=$(engine GET "/images/$T/web:latest/json" | grep -o '@sha256:[0-9a-f]*' | head -1); managed pinned "$T/web:latest$pin"; page
 expect 'a pinned container' "$(shown "$d$list//li/div[starts-with(normalize-space(.), 'pinned ')]") $(switches "$d" disabled)" \
@@ -171,17 +183,17 @@ mkdir -p /var/log/plugins && for n in app.plg auto.update.ng.plg 'a<b>c.plg' loc
 for n in app.plg auto.update.ng.plg 'a<b>c.plg' unRAIDServer.plg; do echo '<?xml version="1.0"?><PLUGIN name="x" version="1" pluginURL="http://example.test/x.plg"/>' > "/boot/config/plugins/$n"; done
 for n in local9.plg Local10.plg; do echo '<?xml version="1.0"?><PLUGIN name="local" version="1"/>' > /boot/config/plugins/$n; done
 echo '{"app.plg": {"waiting": [{"version": "2026.02.02", "seen": 1796778000}, {"version": "2026.02.05", "seen": 1796864400}], "since": 1796778000, "warned": false}, "a<b>c.plg": {"waiting": [{"version": 7, "seen": 1796778000}]}}' > $flash/plugins-seen.json; page
-expect 'the plugins' "$(listed "$p")" 'Plugins 1 of 5 selected|a<b>c.plg|app.plg A run saw version 2026.02.02 on 9 December 2026 and did not install it. A run saw version 2026.02.05 on 10 December 2026 and did not install it.|auto.update.ng.plg Goes last when it is updated.|local9.plg Not updated here: its .plg names no address to check for updates.|Local10.plg Not updated here: its .plg names no address to check for updates.|old.plg missing Not on this server now: your choice is kept.'
-expect 'the selected plugins are on' "$(switches "$p" checked) $(switches "$p" disabled)" 'app.plg|old.plg local9.plg|Local10.plg'
+expect 'the plugins' "$(listed "$p")" 'Plugins 1 of 5 selected|a<b>c.plg|app.plg A run saw version 2026.02.02 on 9 December 2026 and did not install it. A run saw version 2026.02.05 on 10 December 2026 and did not install it.|auto.update.ng.plg Goes last when it is updated.|local9.plg Not updated here: its .plg names no address to check for updates.|Local10.plg Not updated here: its .plg names no address to check for updates.'
+expect 'the selected plugins are on' "$(switches "$p" checked) $(switches "$p" disabled)" 'app.plg local9.plg|Local10.plg'
 # Under All every switch is locked: on for what can be updated, with the saved choice kept. The owner of a network is gone
 engine DELETE '/containers/first?force=1' >/dev/null; saved '{"mode": "all", "selected": ["second", "api", "<i>gone</i>"]}' '{"mode": "all", "selected": ["app.plg", "old.plg"]}'
-expect 'all containers' "$(shown "$d$list/h3 | $d//li[contains(., 'rider')]/div")" "Containers All 2 that can be updated|rider stopped $T/web:latest Uses the network of a container that is gone."
-expect 'all containers: the switches' "$(switches "$d" checked) $(switches "$d" disabled) $(switches "$d" data-chosen)" 'rider|second api|lost|plain|rider|second|<i>gone</i> api|second|<i>gone</i>'
-expect 'all plugins' "$(shown "$p$list/h3") $(switches "$p" checked) $(switches "$p" disabled)" 'Plugins All 3 that can be updated a<b>c.plg|app.plg|auto.update.ng.plg a<b>c.plg|app.plg|auto.update.ng.plg|local9.plg|Local10.plg|old.plg'
+expect 'all containers' "$(shown "$d$list/h3 | $d//li[contains(., 'rider')]/div")" "Containers All 2 that can be updated|rider stopped $T/web:latest Uses the network of a container that is gone.|rebuild ready"
+expect 'all containers: the switches' "$(switches "$d" checked) $(switches "$d" disabled) $(switches "$d" data-chosen)" 'rider|second api|lost|plain|rider|second api|second'
+expect 'all plugins' "$(shown "$p$list/h3") $(switches "$p" checked) $(switches "$p" disabled)" 'Plugins All 3 that can be updated a<b>c.plg|app.plg|auto.update.ng.plg a<b>c.plg|app.plg|auto.update.ng.plg|local9.plg|Local10.plg'
 
 # In a browser: a tab shows the rows of its schedule alone. A change in one tab lets both apply, and taking it back lets neither
 saved '{"selected": ["second", "api", "<i>gone</i>"]}' '{"selected": ["app.plg", "old.plg"]}'
-own='Update|Notifications|Stop timeout|Before the run|After the run'; all='api|lost|plain|rider|second|<i>gone</i>'; none='off "No changes" | off "No changes"'
+own='Update|Notifications|Stop timeout|Before the run|After the run'; all='api|lost|plain|rider|second'; none='off "No changes" | off "No changes"'
 expect 'no schedule, and nothing to apply' "$(browse 'return [rows(d), rows(p), apply()].join(" / ")')" "Run|$own / Run|Update|Wait before installing|Notifications / $none"
 expect 'the rows of each schedule' "$(browse 'const out = []; for (const s of ["daily", "weekly", "monthly", "custom"]) { set(d, "schedule", s); out.push(rows(d)); } return out.join(" / ")')" \
 	"Run|Time|$own / Run|Day|Time|$own / Run|Day of month|Time|$own / Run|Cron line|$own"
@@ -193,16 +205,16 @@ expect "a label's help, and Unraid's Help button" "$(browse 'const out = [helps(
 sheets=$(shown "//link[@rel='stylesheet'][contains(@href, '/webGui/styles/')]/@href")
 expect "Unraid's own sheets close help" "$(for css in ${sheets//|/ }; do curl -s "$web$css"; done | tr -d '\n' | grep -cE '(^|[},/])\s*\.inline_help\s*\{[^}]*display:\s*none')" 1
 # All locks every switch, on for what can be updated, and Selected brings the choice back. A switch that is off for what cannot be updated is locked
-was="1 of 5 selected / on api|second|<i>gone</i> / locked lost|plain"
+was="1 of 5 selected / on api|second / locked lost|plain"
 expect 'All, then Selected again' "$(browse 'const out = [list(d)]; set(d, "mode", "all"); out.push(list(d)); set(d, "mode", "selected"); return out.concat(list(d)).join(" // ")')" "$was // All 2 that can be updated / on rider|second / locked $all // $was"
-expect 'the switches and the count' "$(browse 'for (const name of ["rider", "api", "api", "lost"]) flip(d, name); return list(d)')" '2 of 5 selected / on rider|second|<i>gone</i> / locked api|lost|plain'
+expect 'the switches and the count' "$(browse 'for (const name of ["rider", "api", "api", "lost"]) flip(d, name); return list(d)')" '2 of 5 selected / on rider|second / locked api|lost|plain'
 expect 'the filter looks in names and images, in any case' "$(browse 'const out = []; for (const text of ["SEC", "registry", "stopped", "kept", ""]) { find(d, text); out.push(shown(d)); } find(p, "zz"); return out.concat(shown(p)).join(" / ")')" \
 	"second / api|lost|plain|rider|second /  (No container matches that filter.) /  (No container matches that filter.) / $all /  (No plugin matches that filter.)"
 # Apply in one tab saves both, no control changes while the save waits, and the page loads again
-expect 'a save of both tabs' "$(browse 'set(d, "schedule", "weekly"); set(d, "weekday", "3"); set(d, "hour", "4"); set(d, "minute", "5"); d.elements.notify.click(); flip(d, "rider"); flip(d, "<i>gone</i>");
+expect 'a save of both tabs' "$(browse 'set(d, "schedule", "weekly"); set(d, "weekday", "3"); set(d, "hour", "4"); set(d, "minute", "5"); d.elements.notify.click(); flip(d, "rider");
 	set(p, "schedule", "custom"); set(p, "cron", "  5   4 * * 0 "); set(p, "delay", "5"); set(p, "mode", "all"); press(p);
 	flip(d, "api"); const during = apply() + " / api " + d.querySelector("[value=api]").checked; await answered(); return during + " / " + reloads()')" 'off "Unsaved changes" | off "Unsaved changes" / api true / 1'
-expect 'a save of both tabs: the settings' "$(held)" '{"docker":{"schedule":"weekly","hour":4,"minute":5,"weekday":3,"day":1,"cron":"","mode":"selected","selected":["api","rider","second"],"notify":false},"plugins":{"schedule":"custom","hour":0,"minute":30,"weekday":0,"day":1,"cron":"5 4 * * 0","mode":"all","selected":["app.plg","old.plg"],"delay":5,"notify":true}}'
+expect 'a save of both tabs: the settings, a saved name with no row kept' "$(held)" '{"docker":{"schedule":"weekly","hour":4,"minute":5,"weekday":3,"day":1,"cron":"","mode":"selected","selected":["api","rider","second","<i>gone<\/i>"],"notify":false},"plugins":{"schedule":"custom","hour":0,"minute":30,"weekday":0,"day":1,"cron":"5 4 * * 0","mode":"all","selected":["app.plg","old.plg"],"delay":5,"notify":true}}'
 page; expect 'a save of both tabs: the page after it, and cron' "$(shown "$lead/h2") $(grep -c /scripts/update_ /etc/cron.d/root)" 'Updates 3 of 5 plugins on the cron line 5 4 * * 0, after a 5 day wait.|Updates 2 of 5 containers every Wednesday at 04:05. 2'
 # What the server refuses is told as it answers, in both tabs; so is an answer that confirms nothing, as when Unraid turns the token away. Nothing is saved
 no='has a value that is not allowed"!'; lost='"The save was not confirmed. Reload the page to see what is saved."!'
@@ -259,7 +271,7 @@ expect 'the other plugin is installed: nothing to apply' "$(browse 'return apply
 rm /var/log/plugins/ca.update.applications.plg; page; expect 'the other plugin is gone' "$(shown "count(//div[@class='aung-banner'])")|$(shown "count($lead)")" '0|2'
 
 # The one-time import: with no settings of its own, a visit copies what ca.update.applications left on the flash. Its folder is only read
-old=/boot/config/plugins/ca.update.applications; notice="//div[@class='aung-notice']"
+old=/boot/config/plugins/ca.update.applications; notice="//div[@class='aung-notice']/div"
 copied='Schedules, choices and scripts were copied once from ca.update.applications. Its own folder was not changed.'
 # visit <Docker's file> <the plugins' file>: a first visit with those two files of the other plugin; an empty one is no file
 visit() {
@@ -284,6 +296,13 @@ expect 'the scripts are hooks, and a hook that was there is kept' "$(cd $flash/h
 visit "{$global,\"containers\":{}}" ''; echo '{"docker": {"notify": false}}' > $file; page
 expect 'settings of its own are kept' "$(chosen "$d")|$(shown "count($notice)")" 'off|0|1|1|0||selected|2'
 expect 'a save ends the notice' "$(browse 'set(d, "hour", "6"); press(d); await answered(); return reloads()') $(page; shown "count($notice)")$(find $flash -name imported.json)" '1 0'
+# Dismiss ends the notice in both tabs for good; with no answer it says so and stays. Dismiss.php answers only a POST
+dismissed='d.querySelector(".aung-dismiss button").click(); const all = () => window.document.querySelectorAll(".aung-notice"), said = () => d.querySelector(".aung-dismiss [role=status]")?.textContent;
+	for (let i = 0; i < 100 && all().length && !said(); i++) await pause(50); return all().length + (all().length ? " " + said() : "")'
+visit "{$global,\"containers\":{}}" ''; mv $docroot/plugins/auto.update.ng/include/Dismiss.php /tmp/
+expect 'Dismiss with no answer' "$(browse "$dismissed") $(find $flash -name imported.json | wc -l)" '2 It could not be dismissed. Try again, or apply a change. 1'
+mv /tmp/Dismiss.php $docroot/plugins/auto.update.ng/include/
+expect 'Dismiss' "$(browse "$dismissed") $(page; shown "count($notice)")$(find $flash -name imported.json) $(curl -s -o /dev/null -w '%{http_code}' $web/plugins/auto.update.ng/include/Dismiss.php)" '0 0 405'
 # What cannot be copied is named: a schedule this plugin does not take, a file that cannot be read, a script with no place to go
 rm -r $flash/hooks/after && : > $flash/hooks/after
 visit "{$global,\"cron\":{\"dockerCronFrequency\":\"hourly\"},\"containers\":{}}" '{"notify"'

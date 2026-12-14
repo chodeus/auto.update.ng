@@ -46,7 +46,7 @@
     if (!filter) return;
     const rows = [...form.querySelectorAll('.aung-choices li')];
     for (const row of rows) {
-      const text = row.querySelector('strong').textContent + ' ' + (row.querySelector('.aung-detail')?.textContent ?? '');
+      const text = row.querySelector('strong').textContent + ' ' + (row.querySelector('.aung-facts')?.textContent ?? '');
       row.hidden = !text.toLowerCase().includes(filter.value.trim().toLowerCase());
     }
     form.querySelector('.aung-none').hidden = rows.some(row => !row.hidden);
@@ -88,7 +88,18 @@
     state(answer?.error || UNCONFIRMED);
   }
 
+  /** The import's notice ends for good in both tabs once dismissed, or says it did not */
+  function dismiss(button) {
+    button.disabled = true;
+    $.post('/plugins/auto.update.ng/include/Dismiss.php', {}, null, 'json').always(answer => {
+      if (answer?.dismissed === true) return document.querySelectorAll('.aung-notice').forEach(notice => notice.remove());
+      button.disabled = false;
+      button.nextElementSibling.textContent = 'It could not be dismissed. Try again, or apply a change.';
+    });
+  }
+
   for (const form of forms) {
+    form.querySelector('.aung-dismiss button')?.addEventListener('click', event => dismiss(event.target));
     for (const type of ['input', 'change']) {
       form.addEventListener(type, event => {
         if (event.target.name === 'selected') event.target.toggleAttribute('data-chosen', event.target.checked);

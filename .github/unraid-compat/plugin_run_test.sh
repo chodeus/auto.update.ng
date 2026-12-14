@@ -73,7 +73,7 @@ unsaid 'a plugin that is not selected' other.plg; notified 'a wait is not news'
 aged 69; file=$(stat -c %i $seen); run "$S"; says 'two days on' 'app.plg: waiting: version 2099.02.01 has waited 2 days of 3 days'
 expect 'the record is written only when it changes' "$(stat -c %i $seen)" "$file"
 # A daily run can start a little early, and a day can have 23 hours
-aged 1; run "$S"; says 'after the wait' 'app.plg: updated: from 2099.01.01 to 2099.02.01'; notified 'after the wait' normal 'Plugins: 1 updated'
+aged 1; run "$S"; says 'after the wait' 'app.plg: updated: from 2099.01.01 to 2099.02.01'; told 'after the wait' '1 updated.' 'Updated<br>• app.plg: from 2099.01.01 to 2099.02.01'; notified 'after the wait' normal 'Plugins: 1 updated'
 expect 'after the wait' "$status $(at app) $(at other) $(cat $seen)" '0 2099.02.01 2099.01.01 []'
 expect 'the run left for the page' "$(kept plugins)" '{"counts":{"updated":1,"not updated":0,"needs attention":0,"could not check":0},"lines":["app.plg: updated: from 2099.01.01 to 2099.02.01"],"ended":"Plugins: 1 updated"}'
 expect "the run's log as it went, and as kept" "$(cat $live)|$(logged plugins)" "$(printf '%s\n' 'removed.plg: skipped, it is not an installed plugin' 'lang-xx_XX.xml: skipped, it is not an installed plugin' \
@@ -124,13 +124,14 @@ sed -i 's|<TemplateURL>|<max>6.0</max><TemplateURL>|' $web/lang-xx_XX.xml
 run '{"mode": "all", "delay": 0}'
 expect 'the order of the updates' "$(grep -o '^[^:]*: updating' <<< "$out" | tr '\n' ' ')" 'other.plg: updating zz.plg: updating lang-xx_XX.xml: updating auto.update.ng.plg: updating '
 expect 'every plugin' "$(at other) $(at zz) $(at auto.update.ng) $(at unRAIDServer) $(packed)" '2099.02.01 2099.03.01 2099.03.01 2099.01.01 2099.02.01'
+told 'every plugin' 'All 4 updated.' 'Updated<br>• other.plg: from 2099.01.01 to 2099.02.01<br>• zz.plg: from 2099.01.01 to 2099.03.01<br>• lang-xx_XX.xml: from 2099.01.01 to 2099.02.01<br>• auto.update.ng.plg: from 2099.01.01 to 2099.03.01'
 unsaid 'the OS' unRAIDServer; notified 'every plugin' normal 'Plugins: 4 updated'
 
 # A language pack waits its days too. Unraid installs one only from the file its check downloaded: a newer pack takes the place of the one that waits
 A='{"mode": "all", "delay": 3}'
 pack 2099.02.02; run "$A"; aged 48; pack 2099.02.03; run "$A"; says 'a newer pack' 'lang-xx_XX.xml: waiting: version 2099.02.03 has waited 0 days of 3 days'
 aged 62; pack 2099.02.04; run "$A"; notified 'packs faster than the wait'; aged 36; run "$A"; notified 'six days without a pack' warning 'Plugins: 1 not updated'
-says 'six days without a pack' 'lang-xx_XX.xml: not updated: its updates have waited 6 days: version 2099.02.04 has waited 1 day of 3 days. Shorten the wait in the Auto Update NG settings, or update it under Tools > Language'
+says 'six days without a pack' 'lang-xx_XX.xml: not updated: its updates have waited 6 days: version 2099.02.04 has waited 1 day of 3 days: shorten the wait in the Auto Update NG settings, or update it under Tools > Language'
 aged 36; run "$A"; says 'a pack after its wait' 'lang-xx_XX.xml: updated: from 2099.02.01 to 2099.02.04'; notified 'a pack after its wait' normal 'Plugins: 1 updated'
 
 # A language pack whose update fails: Unraid has unlisted it by then, and its own boot command lists the old one again, or cannot
@@ -141,7 +142,8 @@ expect 'the old pack is listed again' "$(packed)" 2099.02.04
 mv $web/lang-xx_XX.xml /tmp/; run '{"mode": "all", "delay": 0}'; mv /tmp/lang-xx_XX.xml $web/
 says 'a pack with no download' "lang-xx_XX.xml: could not check: Unraid's check got no usable .xml"; notified 'a pack with no download' warning 'Plugins: 1 could not check'
 rm $web/lang-xx_XX.zip; run '{"mode": "all", "delay": 0}'
-says 'a pack that cannot come back' "lang-xx_XX.xml: needs attention: $why, and Unraid no longer lists it: install it again under Tools > Language"
+says 'a pack that cannot come back' "lang-xx_XX.xml: needs attention: version 2099.03.01 did not install, and Unraid no longer lists it: install it again under Tools > Language: ${why#*: }"
+told 'a pack that cannot come back' '1 needs attention.' 'Needs attention<br>• lang-xx_XX.xml: version 2099.03.01 did not install, and Unraid no longer lists it: install it again under Tools > Language: check the Log tab'
 notified 'a pack that cannot come back' alert 'Plugins: 1 needs attention'
 run '{"mode": "all", "delay": 0}'; notified 'a pack Unraid no longer lists is not asked about'
 
@@ -155,6 +157,7 @@ release app 2099.04.01 '' 'exit 1'
 for n in first second; do
 	run '{"selected": ["app.plg"], "delay": 0}'
 	says "a failed install, $n run" "app.plg: not updated: version 2099.04.01 did not install: Unraid's installer said: run failed: '/bin/bash' returned 1"
+	told "a failed install, $n run" '1 was not updated.' 'Not updated<br>• app.plg: version 2099.04.01 did not install: check the Log tab'
 	notified "a failed install, $n run" warning 'Plugins: 1 not updated'
 done
 expect 'a failed install' "$(at app)" 2099.02.01
@@ -183,7 +186,7 @@ expect 'the newer ones wait on, and Unraid still offers the newest' "$(at app) $
 
 # Unraid's check gets nothing for a plugin, or a page that is no .plg: the run says so, and a waiting update is not forgotten
 mv $web/app.plg /tmp/app.plg; cp $web/other.plg /tmp/other.plg; echo '<html>' > $web/other.plg
-run "$S"; says 'no download' "app.plg: could not check: Unraid's check got no usable .plg"; notified 'no download' warning 'Plugins: 2 could not check'
+run "$S"; says 'no download' "app.plg: could not check: Unraid's check got no usable .plg"; told 'no download' '2 could not be checked.' "Could not check<br>• app.plg: Unraid's check got no usable .plg<br>• other.plg: Unraid's check got no usable .plg"; notified 'no download' warning 'Plugins: 2 could not check'
 says 'a page that is no .plg' "other.plg: could not check: Unraid's check got no usable .plg"
 expect 'no download leaves what is kept' "$(find $flash/waiting -type f | wc -l)" 2
 mv /tmp/app.plg /tmp/other.plg $web/; aged 48; release app 2099.06.04 '' 'touch /tmp/ran-four'; packaged app four.txz
@@ -198,11 +201,14 @@ aged 12; run "$S"; says 'seven days of releases' 'app.plg: waiting: version 2099
 rm $web/four.txz $web/five.txz; aged 44; release app 2099.06.06; run "$S"; fault='download failure: Invalid URL / Server error response'
 says 'files that are gone' "app.plg: skipped: version 2099.06.04 did not pass Unraid's download test: four.txz $fault"; notified 'files that are gone'
 expect 'files that are gone' "$(at app) $([ -e /tmp/ran-four ] || echo 'its install did not start')" '2099.06.03 its install did not start'
-aged 66; run "$S"; notified 'six days of waiting' warning 'Plugins: 1 not updated'
-advice='Shorten the wait in the Auto Update NG settings, or update it on the Plugins page'
-says 'six days of waiting' "app.plg: not updated: its updates have waited 6 days: version 2099.06.05 did not pass Unraid's download test: five.txz $fault. $advice"
-mkdir $flash/last-run-plugins.json.tmp; run "$S"; rmdir $flash/last-run-plugins.json.tmp; notified 'the warning comes once'
-says 'a last run that cannot be kept' "$flash/last-run-plugins.json could not be written: the settings page does not show this run"
+aged 66; run "$S"; advice='shorten the wait in the Auto Update NG settings, or update it on the Plugins page'
+says 'six days of waiting' "app.plg: not updated: its updates have waited 6 days: version 2099.06.05 did not pass Unraid's download test: $advice: five.txz $fault"
+told 'six days of waiting' '1 was not updated.' "Not updated<br>• app.plg: its updates have waited 6 days: version 2099.06.05 did not pass Unraid's download test: $advice: check the Log tab"
+notified 'six days of waiting' warning 'Plugins: 1 not updated'
+# The warning comes once; a run the settings page cannot show says so, in its notification too
+mkdir $flash/last-run-plugins.json.tmp; run "$S"; rmdir $flash/last-run-plugins.json.tmp; unkept="$flash/last-run-plugins.json could not be written, so the settings page does not show this run: check the flash drive"
+says 'a last run that cannot be kept' "Auto Update NG: needs attention: $unkept"; told 'a last run that cannot be kept' '1 needs attention.' "Needs attention<br>• Auto Update NG: $unkept"
+notified 'a last run that cannot be kept' alert 'Plugins: 1 needs attention'
 aged 5; run "$S"; says 'the next version that has waited' 'app.plg: updated: from 2099.06.03 to 2099.06.06'; notified 'the next version that has waited' normal 'Plugins: 1 updated'
 
 # A version its author took back during its wait is not installed

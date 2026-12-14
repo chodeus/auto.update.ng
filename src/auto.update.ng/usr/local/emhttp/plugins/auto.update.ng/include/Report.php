@@ -5,16 +5,25 @@ namespace AutoUpdateNG;
 final class Report
 {
     public const OUTCOMES = ['updated', 'not updated', 'needs attention', 'could not check'];
+    /** What a notification counts of each outcome but updated, for one and for more, in the order it lists them */
+    private const PROBLEMS = ['needs attention' => ['needs attention', 'need attention'], 'not updated' => ['was not updated', 'were not updated'],
+        'could not check' => ['could not be checked', 'could not be checked']];
+    /** Where the page and the notification send the user for a tool's own words, which only the log keeps */
+    public const LOOK = 'check the Log tab';
+    /** The settings page, where the Last run panel lists each name: Unraid's bell shows the description alone, and opens this */
+    private const LINK = '/Settings/AutoUpdateNG';
     private const NOTIFY = '/usr/local/emhttp/webGui/scripts/notify';
     /** The most lines of a run that its record keeps for the Log tab: the last ones */
     public const LOG_LINES = 1000;
-    /** @var array<string, list<string>> outcome => its lines */
+    /** @var array<string, list<array{string, string}>> outcome => each name and its reason as the page and the notification show it */
     private array $lines = [];
     private int $started;
     /** @var list<string> every line the run logged */
     private array $logged = [];
     /** Where each line also goes while the run holds its lock, or null */
     private ?string $live = null;
+    /** Whether end() asked for a notification */
+    private bool $wanted = false;
 
     public function __construct(public readonly string $area)
     {
@@ -46,12 +55,28 @@ final class Report
         else $this->log("$file could not be written: the Log tab shows this run once it ends");
     }
 
-    /** Records one of OUTCOMES for a container or plugin, and logs it */
-    public function add(string $outcome, string $name, string $reason = ''): void
+    /** Records one of OUTCOMES for a container or plugin, and logs it. $detail is a tool's own words: the log keeps them, the rest points to the log */
+    public function add(string $outcome, string $name, string $reason = '', string $detail = ''): void
     {
-        $line = trim((string)preg_replace('/\s+/', ' ', "$name: $outcome" . ($reason === '' ? '' : ": $reason")));
-        $this->lines[$outcome][] = $line;
-        $this->log($line);
+        $shown = self::join($reason, $detail === '' ? '' : self::LOOK);
+        $this->lines[$outcome][] = [self::join($name), $shown];
+        $this->log(self::join($name, $outcome, $reason, $detail));
+    }
+
+    /** The parts that are not empty, one space for each run of white space, ": " between them */
+    private static function join(string ...$parts): string
+    {
+        return trim((string)preg_replace('/\s+/', ' ', implode(': ', array_filter($parts, fn(string $part) => trim($part) !== ''))));
+    }
+
+    /** @return list<string> each outcome line as "name: outcome" or "name: outcome: reason" */
+    private function outcomeLines(): array
+    {
+        $out = [];
+        foreach ($this->lines as $outcome => $lines) {
+            foreach ($lines as [$name, $shown]) $out[] = self::join($name, $outcome, $shown);
+        }
+        return $out;
     }
 
     /** The file a run of $group ('docker' or 'plugins') leaves for the settings page */
@@ -60,35 +85,96 @@ final class Report
         return new State(State::DIR . "/last-run-$group.json");
     }
 
-    /** Leaves the run for the settings page: when it started, each outcome's count, the outcome lines, its last log line and its log */
-    public function keep(State $file): void
+    /** @return array<string, array{string, string, int}> each name in the last kept run of $group => its outcome, its reason and when the run started; empty when there is none to read */
+    public static function results(string $group): array
+    {
+        $run = self::kept($group)->data;
+        if (!is_int($run['time'] ?? null) || !is_array($run['lines'] ?? null)) return [];
+        $out = [];
+        foreach (array_filter($run['lines'], 'is_string') as $line) {
+            [$name, $outcome, $reason] = self::parse($line);
+            if ($outcome !== null) $out[$name] = [$outcome, $reason, $run['time']];
+        }
+        return $out;
+    }
+
+    /** @return array{string, ?string, string} a kept outcome line's name, its outcome (null when it names none) and the rest */
+    public static function parse(string $line): array
+    {
+        [$name, $rest] = explode(': ', $line, 2) + [1 => ''];
+        foreach (self::OUTCOMES as $outcome) {
+            if ($rest === $outcome || str_starts_with($rest, "$outcome: ")) return [$name, $outcome, substr($rest, strlen($outcome) + 2)];
+        }
+        return [$name, null, $rest];
+    }
+
+    /** Leaves the run for the settings page: when it started, each outcome's count, the outcome lines, its last log line and its log. @return bool false when it could not be written */
+    public function keep(State $file): bool
     {
         $counts = [];
         foreach (self::OUTCOMES as $outcome) $counts[$outcome] = count($this->lines[$outcome] ?? []);
-        $run = ['time' => $this->started, 'counts' => $counts, 'lines' => array_merge(...array_values($this->lines)),
+        $run = ['time' => $this->started, 'counts' => $counts, 'lines' => $this->outcomeLines(),
             'ended' => (string)end($this->logged), 'log' => array_slice($this->logged, -self::LOG_LINES)];
-        if (!$file->save($run)) $this->log("$file->file could not be written: the settings page does not show this run");
+        return $file->save($run);
     }
 
-    /** The summary line, and one Unraid notification when $notify is on and there is an outcome to tell */
-    public function send(bool $notify): void
+    /** The summary line; notify() sends the notification when $notify is on */
+    public function end(bool $notify): void
+    {
+        $this->log($this->subject() ?? "$this->area: nothing to report");
+        $this->wanted = $notify;
+    }
+
+    /** "Area: N outcome, ...", or null when there is no outcome to tell */
+    private function subject(): ?string
     {
         $counts = [];
         foreach (self::OUTCOMES as $outcome) {
             if (!empty($this->lines[$outcome])) $counts[] = count($this->lines[$outcome]) . " $outcome";
         }
-        if (!$counts) { $this->log("$this->area: nothing to report"); return; }
-        $subject = "$this->area: " . implode(', ', $counts);
-        $this->log($subject);
-        if (!$notify) return;
+        return $counts ? "$this->area: " . implode(', ', $counts) : null;
+    }
+
+    /** One Unraid notification when end() asked for it and there is an outcome. Entry sends it after keep(): a run that could not be kept says so */
+    public function notify(): void
+    {
+        $subject = $this->subject();
+        if (!$this->wanted || $subject === null) return;
         $level = match (true) {
             !empty($this->lines['needs attention']) => 'alert',
             !empty($this->lines['not updated']), !empty($this->lines['could not check']) => 'warning',
             default => 'normal',
         };
         $command = escapeshellarg(self::NOTIFY) . ' -e ' . escapeshellarg("Auto Update NG: $this->area") . ' -s ' . escapeshellarg($subject)
-            . ' -d ' . escapeshellarg(implode('; ', array_merge(...array_values($this->lines)))) . ' -i ' . escapeshellarg($level);
+            . ' -d ' . escapeshellarg($this->description()) . ' -m ' . escapeshellarg($this->message()) . ' -i ' . escapeshellarg($level)
+            . ' -l ' . escapeshellarg(self::LINK);
         exec("$command 2>&1", $said, $status);
         if ($status !== 0) $this->log('the notification could not be sent: ' . implode(' ', $said));
+    }
+
+    /** The notification's one line: how many of each problem, or how many were updated */
+    private function description(): string
+    {
+        $problems = [];
+        foreach (self::PROBLEMS as $outcome => [$one, $more]) {
+            $count = count($this->lines[$outcome] ?? []);
+            if ($count > 0) $problems[] = "$count " . ($count === 1 ? $one : $more);
+        }
+        if ($problems) return implode(', ', $problems) . '.';
+        $count = count($this->lines['updated'] ?? []);
+        return $count === 1 ? '1 updated.' : "All $count updated.";
+    }
+
+    /** The notification's message: each outcome as a heading and a line per name, problems first. A literal \n is the line break Unraid's notify and agents read */
+    private function message(): string
+    {
+        $groups = [];
+        foreach ([...array_keys(self::PROBLEMS), 'updated'] as $outcome) {
+            if (empty($this->lines[$outcome])) continue;
+            $group = ucfirst($outcome);
+            foreach ($this->lines[$outcome] as [$name, $shown]) $group .= '\n• ' . self::join($name, $shown);
+            $groups[] = $group;
+        }
+        return implode('\n\n', $groups);
     }
 }

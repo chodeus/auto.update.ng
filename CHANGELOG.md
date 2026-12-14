@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2026.12.15.1 (beta)
 
 - A new plugin version's wait counts from the date in its version number
 - Notifications list the counts, then each container or plugin, problems first

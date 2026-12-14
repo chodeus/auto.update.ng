@@ -17,7 +17,8 @@ Inspired by Squid's CA Auto Update Applications. Written from scratch: it shares
 - **Shared networks**: containers on another container's network (a VPN container, for example) are rebuilt on it
   after its update.
 - **Plugin updates**: the plugins you choose, with Unraid's own plugin command; each new version waits the days you
-  set. Set to all plugins, it updates language packs too. This plugin goes last; the Unraid OS is never updated.
+  set, counted from the date in its version number (most plugins number a release by its date). Set to all plugins,
+  it updates language packs too. This plugin goes last; the Unraid OS is never updated.
 - **Settings page** (Settings, User Utilities, Auto Update NG): a tab for plugins and one for Docker, each with its own schedule
   (every day, week or month, or a custom cron line). **Apply** in either tab saves both.
 - **All or Selected**: each tab updates everything it can, and what is added later, or only what you switch on in

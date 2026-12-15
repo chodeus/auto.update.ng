@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- feat: the cloud-download icon, and an installer that shows a banner, says installed or updated, and warns while CA Auto Update Applications is installed
+
 ## 2026.12.15.2 (beta)
 
 - Unraid's Plugins page no longer says this plugin is in development

@@ -105,7 +105,7 @@ saved '{"schedule": "weekly", "hour": 4, "minute": 5, "weekday": 3, "day": 28, "
 	'{"schedule": "custom", "hour": 23, "minute": 59, "weekday": 6, "day": 15, "cron": "5 4 * * 0", "delay": 0}'
 expect 'saved settings: Docker' "$(chosen "$d")" 'weekly|3|28|4|5|*/30 0-6 * * 1-5|all'
 expect 'saved settings: plugins' "$(chosen "$p")" 'custom|6|15|23|59|5 4 * * 0|0|notify|selected'
-expect 'a weekly schedule and a cron line' "$(shown "$lead/*")" 'Updates 0 of 0 plugins on the cron line 5 4 * * 0, with no wait.|Auto Update NG goes last when it is updated. The Unraid OS is never updated here.|Updates 0 of 0 containers every Wednesday at 04:05.|One container at a time. A stopped container stays stopped.'
+expect 'a weekly schedule and a cron line' "$(shown "$lead/*")" 'Updates 0 of 0 plugins on the cron line 5 4 * * 0, with no wait.|Auto Update NG goes last when it is updated.|Updates 0 of 0 containers every Wednesday at 04:05.|One container at a time. A stopped container stays stopped.'
 saved '{"schedule": "daily"}' '{"schedule": "monthly", "day": 28}'
 expect 'a daily and a monthly schedule' "$(shown "$lead/h2")" 'Updates 0 of 0 plugins on day 28 of each month at 00:30, after a 3 day wait.|Updates 0 of 0 containers every day at 01:00.'
 

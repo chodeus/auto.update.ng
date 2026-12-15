@@ -87,7 +87,7 @@ final class Page
         $s = $this->settings;
         [$things, $one, $whose, $more] = $this->area === 'docker'
             ? ['containers', 'container', 'Docker', 'One container at a time. A stopped container stays stopped.']
-            : ['plugins', 'plugin', 'Plugin', 'Auto Update NG goes last when it is updated. The Unraid OS is never updated here.'];
+            : ['plugins', 'plugin', 'Plugin', 'Auto Update NG goes last when it is updated.'];
         if ($s['schedule'] === 'off') {
             return "<div class=\"aung-lead\"><h2>$whose updates are <strong>off</strong>.</h2> <p>Pick a schedule below to turn them on. Your $one choices are kept.</p></div>";
         }

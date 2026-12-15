@@ -18,6 +18,27 @@
 - A plugin version that waits says when it is due
 - "apply update" under "update ready" runs Unraid's own update for that row
 
+## 2026.12.15
+
+- First stable release, for Unraid 7.0 and later
+- Written from scratch, inspired by Squid's CA Auto Update Applications
+- Updates Docker containers and plugins, each on its own schedule
+- Pulls every image first, then updates one container at a time
+- Decides by Docker's image IDs, so a stuck update flag restarts nothing
+- Containers on a VPN container's network are rebuilt on it after its update
+- Containers pinned to an image digest are left alone, and their row says why
+- A new plugin version waits the days you set, counted from its release date
+- Fast releasers still update; an older version that waited installs if Unraid refuses the newest
+- Set to all plugins, language packs update too; the Unraid OS is never updated
+- All or Selected: update everything, or only what you switch on
+- Rows show Unraid's icon, status and the last result; a waiting version says when it is due
+- "apply update" under "update ready" runs Unraid's own update for that row
+- Your own scripts can run before and after container updates
+- One notification per run: the counts, then each item, problems first
+- The Log tab shows each run's lines, live while it runs
+- Paused while CA Auto Update Applications is installed; copies its settings once
+- The installer shows a banner, says installed or updated, and warns while CA Auto Update Applications is installed
+
 ## 2026.12.12.1 (beta) - First release
 
 - First beta: tested against Unraid 7.0 to 7.4, not yet on real servers

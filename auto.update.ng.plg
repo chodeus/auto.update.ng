@@ -4,14 +4,17 @@
 <!ENTITY author "chodeus">
 <!ENTITY launch "Settings/AutoUpdateNG">
 <!ENTITY pluginURL "https://raw.githubusercontent.com/chodeus/auto.update.ng/beta/auto.update.ng.plg">
-<!ENTITY version "2026.12.15.1">
-<!ENTITY md5 "012c14f13f99882f247de29f1f890f45">
+<!ENTITY version "2026.12.15.2">
+<!ENTITY md5 "816bbbbeca1eb0a40d4f969153dce4b2">
 <!ENTITY package "&name;-&version;-noarch-1">
 ]>
 
 <PLUGIN name="&name;" author="&author;" version="&version;" launch="&launch;" pluginURL="&pluginURL;" icon="refresh" support="https://github.com/chodeus/auto.update.ng/issues" min="7.0.0">
 
 <CHANGES>
+
+###2026.12.15.2
+- Unraid's Plugins page no longer says this plugin is in development
 
 ###2026.12.15.1
 - A new plugin version's wait counts from the date in its version number

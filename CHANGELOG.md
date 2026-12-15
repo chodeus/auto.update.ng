@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- fix: the Plugins page no longer says the plugin is in development
+- Unraid's Plugins page no longer says this plugin is in development
 
 ## 2026.12.15.1 (beta)
 

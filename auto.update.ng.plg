@@ -4,14 +4,18 @@
 <!ENTITY author "chodeus">
 <!ENTITY launch "Settings/AutoUpdateNG">
 <!ENTITY pluginURL "https://raw.githubusercontent.com/chodeus/auto.update.ng/beta/auto.update.ng.plg">
-<!ENTITY version "2026.12.15.2">
-<!ENTITY md5 "816bbbbeca1eb0a40d4f969153dce4b2">
+<!ENTITY version "2026.12.15.3">
+<!ENTITY md5 "6f9f3ab9e63c9e2fd57b5f8f34201036">
 <!ENTITY package "&name;-&version;-noarch-1">
 ]>
 
 <PLUGIN name="&name;" author="&author;" version="&version;" launch="&launch;" pluginURL="&pluginURL;" icon="cloud-download" support="https://github.com/chodeus/auto.update.ng/issues" min="7.0.0">
 
 <CHANGES>
+
+###2026.12.15.3
+- New icon: Unraid's own update glyph (cloud-download), on the Plugins page and in Settings
+- The installer shows a banner, says installed or updated, and warns while CA Auto Update Applications is installed
 
 ###2026.12.15.2
 - Unraid's Plugins page no longer says this plugin is in development

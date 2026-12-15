@@ -2,9 +2,46 @@
 
 An Unraid plugin that updates Docker containers and plugins on a schedule.
 
-Inspired by Squid's CA Auto Update Applications. Written from scratch: it shares no code with it.
+> [!IMPORTANT]
+> **Moving from Squid's CA Auto Update Applications?** Keep it installed and install Auto Update NG. Open Auto Update
+> NG once (Settings, User Utilities, Auto Update NG): your settings are copied over. Then uninstall CA Auto Update
+> Applications on Unraid's Plugins page. Until you do, Auto Update NG updates nothing. See [Moving over](docs/import.md).
 
-**Status:** in development. There is no release yet.
+Inspired by Squid's CA Auto Update Applications. Written from scratch.
 
-- Needs Unraid 7.0 or later.
-- Licence: MIT, see [LICENSE.md](LICENSE.md).
+**Status:** stable. Needs Unraid 7.0 or later.
+
+## What it does differently
+
+- **It decides by the image, not the flag.** After the pull it compares Docker's image IDs. A stuck "update
+  available" flag does not restart a container that is up to date, and a second container on the same tag is updated
+  too.
+- **Each container is down only for its own update.** Every image is pulled before any container stops. After its
+  update, each container is checked by what Docker shows.
+- **Shared networks are kept.** Containers on another container's network (a VPN container, for example) are rebuilt
+  on it after its update.
+- **Plugins wait from their release date.** A new version waits the days you set, counted from the date in its version
+  number (most plugins number a release by its date), or from the run that first saw it when that is earlier or the
+  number is no date. A plugin that releases more often than the wait still updates: the run installs the newest
+  version that has waited.
+- **It leaves alone what it should.** It never updates a container that Unraid did not make (Compose, for example),
+  and never the Unraid OS. It updates itself last.
+- **Update one now.** Each row shows what Unraid's own Docker and Plugins pages show. **apply update** under an update
+  that is ready runs Unraid's own update of that one container or plugin.
+
+## Screenshots
+
+![The Docker tab: containers on a VPN container's network, and two with an update ready](docs/images/docker.png)
+
+![The Plugins tab: every day at 23:30, after a 3 day wait](docs/images/plugins.png)
+
+## Also
+
+A schedule each for Docker and plugins ([Schedules](docs/schedules.md)), all or only the ones you switch on, your own
+scripts before and after container updates ([Hooks](docs/hooks.md)), one notification per run and a Log tab.
+To see each container or plugin in a Pushover, Telegram, ntfy or other agent's notification (Discord shows them),
+tick **Content** in that agent's Notification Message under Settings, Notifications.
+
+## Licence
+
+MIT, see [LICENSE.md](LICENSE.md).

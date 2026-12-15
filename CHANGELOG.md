@@ -19,7 +19,6 @@
 - One notification per run: the counts, then each item, problems first
 - The Log tab shows each run's lines, live while it runs
 - Paused while CA Auto Update Applications is installed; copies its settings once
-- New icon: Unraid's own update glyph (cloud-download), on the Plugins page and in Settings
 - The installer shows a banner, says installed or updated, and warns while CA Auto Update Applications is installed
 
 ## 2026.12.15.3 (beta)

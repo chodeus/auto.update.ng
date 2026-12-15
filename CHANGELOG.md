@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2026.12.15
 
 - First stable release, for Unraid 7.0 and later
 - Written from scratch, inspired by Squid's CA Auto Update Applications

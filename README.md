@@ -29,6 +29,12 @@ Inspired by Squid's CA Auto Update Applications. Written from scratch: it shares
 - **Update one now.** Each row shows what Unraid's own Docker and Plugins pages show. **apply update** under an update
   that is ready runs Unraid's own update of that one container or plugin.
 
+## Screenshots
+
+![The Docker tab: containers on a VPN container's network, and two with an update ready](docs/images/docker.png)
+
+![The Plugins tab: every day at 23:30, after a 3 day wait](docs/images/plugins.png)
+
 ## Also
 
 A schedule each for Docker and plugins ([Schedules](docs/schedules.md)), all or only the ones you switch on, your own

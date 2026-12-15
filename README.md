@@ -24,8 +24,8 @@ Inspired by Squid's CA Auto Update Applications. Written from scratch.
   number (most plugins number a release by its date), or from the run that first saw it when that is earlier or the
   number is no date. A plugin that releases more often than the wait still updates: the run installs the newest
   version that has waited.
-- **It leaves alone what it should.** It never updates a container that Unraid did not make (Compose, for example),
-  and never the Unraid OS. It updates itself last.
+- **It leaves alone what it should.** It never updates a container that Unraid did not make (Compose, for
+  example). It updates itself last.
 - **Update one now.** Each row shows what Unraid's own Docker and Plugins pages show. **apply update** under an update
   that is ready runs Unraid's own update of that one container or plugin.
 

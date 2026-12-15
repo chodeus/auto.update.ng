@@ -53,11 +53,21 @@
       "ignoreUnstable": false
     },
     {
-      "description": "One Unraid PR, merged by hand: a patch can change the PHP a release ships (7.2.8 did), so each row's php is checked against the release notes.",
+      "description": "One PR for the release rows, merged by hand: a patch can change the PHP a release ships (7.2.8 did), so each row's php is checked against the release notes.",
       "matchDepNames": ["unraid/webgui"],
+      "matchDepTypes": ["unraid-release"],
       "groupName": "Unraid versions",
       "prBodyNotes": ["Before merging: read each changed version's release notes and set that row's `php:` in `ci.yml` to the PHP it ships."],
       "automerge": false
+    },
+    {
+      "description": "The 'newest tag' row merges itself once CI passes: it only warns early, and matrix_check.py (in the required Lint + build) fails when the tag reaches a release with no row of its own.",
+      "matchDepNames": ["unraid/webgui"],
+      "matchDepTypes": ["unraid-newest-tag"],
+      "groupName": "Unraid newest tag",
+      "automerge": true,
+      "automergeType": "pr",
+      "platformAutomerge": true
     }
   ]
 }

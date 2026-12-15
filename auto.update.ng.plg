@@ -9,7 +9,7 @@
 <!ENTITY package "&name;-&version;-noarch-1">
 ]>
 
-<PLUGIN name="&name;" author="&author;" version="&version;" launch="&launch;" pluginURL="&pluginURL;" icon="refresh" support="https://github.com/chodeus/auto.update.ng/issues" min="7.0.0">
+<PLUGIN name="&name;" author="&author;" version="&version;" launch="&launch;" pluginURL="&pluginURL;" icon="cloud-download" support="https://github.com/chodeus/auto.update.ng/issues" min="7.0.0">
 
 <CHANGES>
 
@@ -25,9 +25,40 @@
 <FILE Run="/bin/bash">
 <INLINE>
 [ -e /var/log/packages/&package; ] || { echo "&package; did not install"; exit 1; }
+action=Installed
+if find /boot/config/plugins/&name; -maxdepth 1 -type f -name '&name;-*.txz' ! -name '&package;.txz' | grep -q .; then action=Updated; fi
 # Not fatal on purpose: a failed step makes Unraid treat a working install as failed.
 find /boot/config/plugins/&name; -maxdepth 1 -type f -name '&name;-*.txz' ! -name '&package;.txz' -delete || echo "Older packages in /boot/config/plugins/&name; could not be removed. The install is not affected."
-echo "&name; &version; is installed"
+echo ""
+echo "   █████╗ ██╗   ██╗███╗   ██╗ ██████╗ "
+echo "  ██╔══██╗██║   ██║████╗  ██║██╔════╝ "
+echo "  ███████║██║   ██║██╔██╗ ██║██║  ███╗"
+echo "  ██╔══██║██║   ██║██║╚██╗██║██║   ██║"
+echo "  ██║  ██║╚██████╔╝██║ ╚████║╚██████╔╝"
+echo "  ╚═╝  ╚═╝ ╚═════╝ ╚═╝  ╚═══╝ ╚═════╝ "
+echo ""
+echo "  Auto Update NG — $action"
+echo "  Version: &version;"
+echo ""
+echo "  ──────────────────────────────────────────────────"
+echo ""
+# Mirrors Guard::paused(): Plugins::has() reads the plugin's link in /var/log/plugins
+if [ -L /var/log/plugins/ca.update.applications.plg ]; then
+  echo "  ⚠  CA Auto Update Applications is installed, so Auto Update NG"
+  echo "     is paused and updates nothing. Open its settings page once"
+  echo "     to copy your settings over, then remove CA Auto Update"
+  echo "     Applications on the Plugins page."
+  echo ""
+fi
+echo "  Updates your Docker containers and plugins on a schedule."
+echo "  Every image is pulled first, then one container is updated"
+echo "  at a time. A new plugin version waits the days you set."
+echo ""
+echo "  Settings: Settings → User Utilities → Auto Update NG"
+echo ""
+echo "  GitHub:  github.com/chodeus/auto.update.ng"
+echo "  Issues:  github.com/chodeus/auto.update.ng/issues"
+echo ""
 </INLINE>
 </FILE>
 

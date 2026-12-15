@@ -1,0 +1,6 @@
+# Lines of this repository that tests/similarity_scan.sh passes: each is fixed by a file format, so every file of that
+# format has it. One line each, under the format that fixes it.
+# Unraid's plugin manifest: the script that runs when the plugin is removed
+<FILE Run="/bin/bash" Method="remove">
+# CodeRabbit's configuration: one of its settings
+request_changes_workflow: false

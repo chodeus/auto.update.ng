@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Unraid's Plugins page no longer says this plugin is in development
+
 ## 2026.12.15.1 (beta)
 
 - A new plugin version's wait counts from the date in its version number

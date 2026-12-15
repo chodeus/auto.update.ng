@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- feat: the cloud-download icon, and an installer that shows a banner, says installed or updated, and warns while CA Auto Update Applications is installed
+- New icon: Unraid's own update glyph (cloud-download), on the Plugins page and in Settings
+- The installer shows a banner, says installed or updated, and warns while CA Auto Update Applications is installed
 
 ## 2026.12.15.2 (beta)
 

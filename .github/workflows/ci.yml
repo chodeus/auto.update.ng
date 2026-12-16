@@ -110,7 +110,7 @@ jobs:
           - {unraid: '7.4.2-rc.0.5', php: '8.4', row: 'newest tag'}
     env:
       RUNS: ${{ matrix.row != 'newest tag' || contains(matrix.unraid, '-') }}
-      PHP_IMAGE: php:${{ matrix.php }}-cli
+      PHP_IMAGE: public.ecr.aws/docker/library/php:${{ matrix.php }}-cli
     steps:
       - name: No beta or release candidate to test
         if: env.RUNS != 'true'

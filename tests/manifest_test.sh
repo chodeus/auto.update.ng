@@ -46,6 +46,7 @@ out=$(bash -c "$step" 2>&1) || fail "a fresh install failed"
 ln -s "$root/config/settings.cfg" "$root/plugins/ca.update.applications.plg"
 out=$(bash -c "$step" 2>&1) || fail "an install beside CA Auto Update Applications failed"
 [[ "$out" == *"CA Auto Update Applications is installed, so Auto Update NG"* ]] || fail "an install beside it said '$out'"
+[[ "$out" == *"Import settings if it is offered"* ]] || fail "an install beside it did not make the import conditional: '$out'"
 rm "$root/plugins/ca.update.applications.plg"
 
 # The schedules at boot: Unraid links the plugin only after this step, so update_cron has left its lines out. crontab stands

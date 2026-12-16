@@ -20,13 +20,9 @@ final class Page
     /** This area's saved settings, or its defaults when the settings file cannot be read */
     public readonly array $settings;
     private ?string $unread = null;
-    /** Why the one-time import saved nothing on this visit */
-    private ?string $uncopied;
 
     public function __construct(public readonly string $area)
     {
-        // Before the first read of the settings: the import makes them
-        $this->uncopied = Import::once();
         try {
             $all = Settings::load();
         } catch (\RuntimeException $e) {
@@ -50,14 +46,22 @@ final class Page
     public function paused(): string
     {
         if (!Guard::paused()) return '';
-        return '<div class="aung-banner"><strong>Auto Update NG is paused.</strong> ' . Guard::OTHER . ' is still installed, and only one of the two may run updates. '
-            . 'Remove it on the <a href="/Plugins">Plugins page</a> to switch over. Your settings here are kept.</div>';
+        // Removing the other plugin may delete what it saved: an import still on offer comes first
+        $next = Import::available()
+            ? 'Choose Import settings below first, then remove it on the <a href="/Plugins">Plugins page</a> to switch over.'
+            : 'Remove it on the <a href="/Plugins">Plugins page</a> to switch over. Your settings here are kept.';
+        return '<div class="aung-banner"><strong>Auto Update NG is paused.</strong> ' . Guard::OTHER . " is still installed, and only one of the two may run updates. $next</div>";
     }
 
-    /** The one-time import: why it saved nothing, or that it copied and what it could not copy, until it is dismissed or the settings are next saved */
+    /** Offer an explicit import, or show what the completed import copied until it is dismissed or settings are saved */
     public function imported(): string
     {
-        if ($this->uncopied !== null) return '<div class="aung-banner">' . self::esc($this->uncopied) . '</div>';
+        if (Import::available()) {
+            // A save makes the settings file, and Import::available() is false from then on
+            return '<div class="aung-notice"><div>Import settings copies the schedules, choices and scripts that ' . Guard::OTHER . ' saved. '
+                . 'Its folder is not changed. Applying a change here first ends this offer.</div>'
+                . '<p class="aung-import"><button type="button">Import settings</button> <span role="status"></span></p></div>';
+        }
         $notes = Import::notes();
         if ($notes === null) return '';
         $out = '<div class="aung-notice"><div>Schedules, choices and scripts were copied once from ' . Guard::OTHER . '. Its own folder was not changed.';

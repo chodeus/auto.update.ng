@@ -4,14 +4,19 @@
 <!ENTITY author "chodeus">
 <!ENTITY launch "Settings/AutoUpdateNG">
 <!ENTITY pluginURL "https://raw.githubusercontent.com/chodeus/auto.update.ng/main/auto.update.ng.plg">
-<!ENTITY version "2026.12.15">
-<!ENTITY md5 "10b1608fcb4f63132ccfcbd4239c79ff">
+<!ENTITY version "2026.12.17">
+<!ENTITY md5 "b2a9131b97bb3c3a0e646801091ba6b0">
 <!ENTITY package "&name;-&version;-noarch-1">
 ]>
 
 <PLUGIN name="&name;" author="&author;" version="&version;" launch="&launch;" pluginURL="&pluginURL;" icon="cloud-download" support="https://github.com/chodeus/auto.update.ng/issues" min="7.0.0">
 
 <CHANGES>
+
+###2026.12.17
+- Opening the settings page no longer copies CA Auto Update Applications' settings: choose Import settings to copy them
+- After a reboot the saved schedules run, without saving the settings again
+- The Plugins tab no longer says the Unraid OS is never updated
 
 ###2026.12.15
 - First stable release, for Unraid 7.0 and later

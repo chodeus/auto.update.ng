@@ -18,6 +18,11 @@
 - After a reboot the saved schedules run, without saving the settings again
 - The Plugins tab no longer says the Unraid OS is never updated
 
+###2026.12.17
+- Opening the settings page no longer copies CA Auto Update Applications' settings: choose Import settings to copy them
+- After a reboot the saved schedules run, without saving the settings again
+- The Plugins tab no longer says the Unraid OS is never updated
+
 ###2026.12.15.3
 - New icon: Unraid's own update glyph (cloud-download), on the Plugins page and in Settings
 - The installer shows a banner, says installed or updated, and warns while CA Auto Update Applications is installed

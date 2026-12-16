@@ -141,8 +141,8 @@ rm -f "$web"/*; installed $new upgrade
 boot boot; installed $new boot
 [ "$(config_sums)" = "$before" ] || fail 'boot: saved files changed'
 
-# A saved schedule after a boot: another plugin's install runs update_cron before this one is linked again, which leaves
-# its line out; its own install adds the line once, and the next update_cron keeps it once
+# A saved schedule after a boot: rc.local's notify cron-init runs update_cron before any plugin is linked again, which
+# leaves its line out; its own install adds the line once, and the next update_cron keeps it once
 job="0 3 * * * $live/scripts/update_plugins > /dev/null 2>&1"; other='*/5 * * * * /usr/local/sbin/other > /dev/null 2>&1'
 printf '# Auto Update NG, from its settings\n%s\n' "$job" > "$flash/plugins.cron" && mkdir -p /boot/config/plugins/other \
 	&& printf '%s\n' "$other" > /boot/config/plugins/other/other.cron && ln -s /boot/config/plugins/other.plg /var/log/plugins/other.plg \

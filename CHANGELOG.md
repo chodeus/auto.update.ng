@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- fix: the Plugins tab no longer says the Unraid OS is never updated
+- fix: the saved schedules are in the crontab after a boot (#39)
+- fix: opening the settings page no longer imports; Import settings sends a POST (#41)
+
 ## 2026.12.15.3 (beta)
 
 - New icon: Unraid's own update glyph (cloud-download), on the Plugins page and in Settings

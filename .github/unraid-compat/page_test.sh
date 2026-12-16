@@ -322,7 +322,7 @@ copied='Schedules, choices and scripts were copied once from ca.update.applicati
 import_now() {
 	imported=$(browse 'const button = d.querySelector(".aung-import button"); if (!button) return "none"; button.click();
 	    const said = () => d.querySelector(".aung-import [role=status]").textContent;
-	    for (let i = 0; i < 250 && !reloads() && !said(); i++) await pause(20); return reloads() ? "imported" : said()')
+	    for (let i = 0; i < 250 && !reloads() && !said(); i++) await pause(20); return reloads() ? "imported" : said() + " / " + apply()')
 	page
 }
 # visit <Docker's file> <the plugins' file>: offer then explicitly import those files; an empty one is no file
@@ -340,11 +340,18 @@ visit() {
 }
 global='"global":{"dockerNotify":"yes","dockerStopDelay":"3","dockerUpdateAll":"yes","dockerIgnoreThirdParty":"no"}'
 mkdir -p $old/scripts/stopping $old/scripts/starting && for s in stopping/stop_all stopping/second starting/start_all starting/api; do echo "echo $s" > $old/scripts/$s; done
+# While the other plugin is installed, an import on offer comes before its removal; a change applied first ends the offer
+offer='Import settings copies the schedules, choices and scripts that ca.update.applications saved. Its folder is not changed. Applying a change here first ends this offer.'
+first='Auto Update NG is paused. ca.update.applications is still installed, and only one of the two may run updates. Choose Import settings below first, then remove it on the Plugins page to switch over.'
+rm -f $file; ln -s /boot/config/plugins/ca.update.applications.plg /var/log/plugins/ca.update.applications.plg; page
+expect 'paused, with an import on offer' "$(shown "//form/div[@class='aung-banner']")|$(shown "$notice")" "$first|$first|$offer|$offer"
+expect 'a change applied first ends the offer' "$(browse 'set(d, "hour", "6"); press(d); await answered(); return reloads()') $(page; shown "count($notice)")" '1 0'
+rm /var/log/plugins/ca.update.applications.plg
 # Spellings and types as in real files of the other plugin: a capital in the schedule, numbers as text; its own .plg is not copied
 mkdir $file.tmp; visit '{"global":{"dockerNotify":"no","dockerStopDelay":"3","dockerUpdateAll":"no","dockerIgnoreThirdParty":"no"},"cron":{"dockerCronFrequency":"Weekly","dockerCronDay":"3","dockerCronDayOfMonth":"1","dockerCronHour":"4","dockerCronMinute":"5","dockerCronCustom":""},"containers":{"second":{"name":"second","update":true},"api":{"name":"api","update":false},"123":{"name":"123","update":true}}}' \
 	'{"notify":"yes","delay":"5","Global":"false","app.plg":"true","old.plg":"false","ca.update.applications.plg":"true","cron":{"pluginCronFrequency":"monthly","pluginCronDay":"0","pluginCronDayOfMonth":"31","pluginCronHour":"2","pluginCronMinute":"15","pluginCronCustom":""}}'
 retry="The settings of ca.update.applications could not be copied: $file could not be written. Use Import settings to try again."
-expect 'settings that cannot be written: the action says so, and nothing is saved or copied' "$imported|$(ls $file $flash/imported.json $flash/hooks/before-all $flash/hooks/after/api 2>/dev/null)" "$retry|"
+expect 'settings that cannot be written: the action says so, nothing is saved or copied, and Apply stays off' "$imported|$(ls $file $flash/imported.json $flash/hooks/before-all $flash/hooks/after/api 2>/dev/null)" "$retry / $none|"
 rmdir $file.tmp; page
 expect 'another GET still does not import' "$(ls $file 2>/dev/null)" ''
 import_now

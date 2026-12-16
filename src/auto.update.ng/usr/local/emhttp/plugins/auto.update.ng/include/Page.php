@@ -46,18 +46,21 @@ final class Page
     public function paused(): string
     {
         if (!Guard::paused()) return '';
-        return '<div class="aung-banner"><strong>Auto Update NG is paused.</strong> ' . Guard::OTHER . ' is still installed, and only one of the two may run updates. '
-            . 'Remove it on the <a href="/Plugins">Plugins page</a> to switch over. Your settings here are kept.</div>';
+        // Removing the other plugin may delete what it saved: an import still on offer comes first
+        $next = Import::available()
+            ? 'Choose Import settings below first, then remove it on the <a href="/Plugins">Plugins page</a> to switch over.'
+            : 'Remove it on the <a href="/Plugins">Plugins page</a> to switch over. Your settings here are kept.';
+        return '<div class="aung-banner"><strong>Auto Update NG is paused.</strong> ' . Guard::OTHER . " is still installed, and only one of the two may run updates. $next</div>";
     }
 
     /** Offer an explicit import, or show what the completed import copied until it is dismissed or settings are saved */
     public function imported(): string
     {
         if (Import::available()) {
-            return '<div class="aung-notice"><div>Settings and scripts from ' . Guard::OTHER . ' are available. '
-                . 'Importing copies its choices and enables its saved schedules when Auto Update NG is not paused. '
-                . 'Its own folder is not changed.</div><p class="aung-import"><button type="button">Import settings</button> '
-                . '<span role="status"></span></p></div>';
+            // A save makes the settings file, and Import::available() is false from then on
+            return '<div class="aung-notice"><div>Import settings copies the schedules, choices and scripts that ' . Guard::OTHER . ' saved. '
+                . 'Its folder is not changed. Applying a change here first ends this offer.</div>'
+                . '<p class="aung-import"><button type="button">Import settings</button> <span role="status"></span></p></div>';
         }
         $notes = Import::notes();
         if ($notes === null) return '';

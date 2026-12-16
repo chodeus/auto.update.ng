@@ -349,6 +349,8 @@ expect 'an import with unsaved changes, then with a token Unraid turns away' "$(
 	window.csrf_token = "stale"; d.querySelector(".aung-import button").click(); const said = () => d.querySelector(".aung-import [role=status]").textContent;
 	for (let i = 0; i < 250 && !said(); i++) await pause(20); return out.concat(said(), apply(), reloads()).join(" / ")')|$(ls $file 2>/dev/null)" \
 	"on \"Apply or undo unsaved changes before importing settings.\"! | on \"Apply or undo unsaved changes before importing settings.\"! / The import was not confirmed. Reload the page to check, then try again. / $none / 0|"
+expect 'an import after a save that was not confirmed' "$(browse 'window.csrf_token = "stale"; set(p, "hour", "5"); press(p); await answered(); d.querySelector(".aung-import button").click(); return apply()')" \
+	'on "Reload the page before importing settings."! | on "Reload the page before importing settings."!'
 expect 'a change applied first ends the offer' "$(browse 'set(d, "hour", "6"); press(d); await answered(); return reloads()') $(page; shown "count($notice)")" '1 0'
 rm /var/log/plugins/ca.update.applications.plg
 # Spellings and types as in real files of the other plugin: a capital in the schedule, numbers as text; its own .plg is not copied

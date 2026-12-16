@@ -95,8 +95,8 @@ echo ""
 # Mirrors Guard::paused(): Plugins::has() reads the plugin's link in /var/log/plugins
 if [ -L /var/log/plugins/ca.update.applications.plg ]; then
   echo "  ⚠  CA Auto Update Applications is installed, so Auto Update NG"
-  echo "     is paused and updates nothing. Open its settings page and"
-  echo "     choose Import settings, then remove CA Auto Update"
+  echo "     is paused and updates nothing. Open its settings page, choose"
+  echo "     Import settings if it is offered, then remove CA Auto Update"
   echo "     Applications on the Plugins page."
   echo ""
 fi

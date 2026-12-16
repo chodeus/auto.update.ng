@@ -15,7 +15,8 @@ the other plugin installed and choose **Import settings** again later.
 ## What is copied
 
 Both schedules, All or Selected with the chosen containers and plugins (not `ca.update.applications` itself), the
-notification switches, the wait before a plugin update, and the scripts. It copies only while Auto Update NG has no settings of its own, as after an install.
+notification switches, the wait before a plugin update, and the scripts. **Import settings** is offered only
+while Auto Update NG has no settings of its own, as after an install: applying a change on the page first ends the offer.
 The page says that it copied, and names what it could not copy, until the settings are next saved.
 
 - A monthly schedule on day 29, 30 or 31 becomes a custom cron line for the same day.

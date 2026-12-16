@@ -90,6 +90,8 @@
 
   /** Import only after the user asks; opening or reloading the page never changes saved settings. */
   function importSettings() {
+    // loaded is null after a save that was not confirmed: no undo can match it
+    if (loaded === null) return state('Reload the page before importing settings.');
     if (all() !== loaded) return state('Apply or undo unsaved changes before importing settings.');
     lock(true);
     const failed = answer => {

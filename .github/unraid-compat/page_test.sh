@@ -105,7 +105,7 @@ saved '{"schedule": "weekly", "hour": 4, "minute": 5, "weekday": 3, "day": 28, "
 	'{"schedule": "custom", "hour": 23, "minute": 59, "weekday": 6, "day": 15, "cron": "5 4 * * 0", "delay": 0}'
 expect 'saved settings: Docker' "$(chosen "$d")" 'weekly|3|28|4|5|*/30 0-6 * * 1-5|all'
 expect 'saved settings: plugins' "$(chosen "$p")" 'custom|6|15|23|59|5 4 * * 0|0|notify|selected'
-expect 'a weekly schedule and a cron line' "$(shown "$lead/*")" 'Updates 0 of 0 plugins on the cron line 5 4 * * 0, with no wait.|Auto Update NG goes last when it is updated. The Unraid OS is never updated here.|Updates 0 of 0 containers every Wednesday at 04:05.|One container at a time. A stopped container stays stopped.'
+expect 'a weekly schedule and a cron line' "$(shown "$lead/*")" 'Updates 0 of 0 plugins on the cron line 5 4 * * 0, with no wait.|Auto Update NG goes last when it is updated.|Updates 0 of 0 containers every Wednesday at 04:05.|One container at a time. A stopped container stays stopped.'
 saved '{"schedule": "daily"}' '{"schedule": "monthly", "day": 28}'
 expect 'a daily and a monthly schedule' "$(shown "$lead/h2")" 'Updates 0 of 0 plugins on day 28 of each month at 00:30, after a 3 day wait.|Updates 0 of 0 containers every day at 01:00.'
 
@@ -315,30 +315,59 @@ page; expect 'the other plugin is installed' "$(shown "//form/div[@class='aung-b
 expect 'the other plugin is installed: nothing to apply' "$(browse 'return apply()')" "$none"
 rm /var/log/plugins/ca.update.applications.plg; page; expect 'the other plugin is gone' "$(shown "count(//div[@class='aung-banner'])")|$(shown "count($lead)")" '0|2'
 
-# The one-time import: with no settings of its own, a visit copies what ca.update.applications left on the flash. Its folder is only read
+# The one-time import: GET only offers it; a protected POST copies what ca.update.applications left on the flash. Its folder is only read
 old=/boot/config/plugins/ca.update.applications; notice="//div[@class='aung-notice']/div"
 copied='Schedules, choices and scripts were copied once from ca.update.applications. Its own folder was not changed.'
-# visit <Docker's file> <the plugins' file>: a first visit with those two files of the other plugin; an empty one is no file
+# Import through the page's button, with its normal CSRF-protected POST, then read the result.
+import_now() {
+	imported=$(browse 'const button = d.querySelector(".aung-import button"); if (!button) return "none"; button.click();
+	    const said = () => d.querySelector(".aung-import [role=status]").textContent;
+	    for (let i = 0; i < 250 && !reloads() && !said(); i++) await pause(20); return reloads() ? "imported" : said() + " / " + apply()')
+	page
+}
+# visit <Docker's file> <the plugins' file>: offer then explicitly import those files; an empty one is no file
 visit() {
 	rm -f $file $flash/imported.json $old/*.json
 	[ -z "$1" ] || echo "$1" > $old/DockerUpdateSettings.json; [ -z "$2" ] || echo "$2" > $old/AutoUpdateSettings.json
-	sum=$(tar -cf - $old 2>/dev/null | md5sum); page
+	sum=$(tar -cf - $old 2>/dev/null | md5sum)
+	before=$(tar -cf - $flash /etc/cron.d/root 2>/dev/null | md5sum); page
+	expect 'opening the page leaves settings, hooks and schedules alone' "$(tar -cf - $flash /etc/cron.d/root 2>/dev/null | md5sum)" "$before"
+	expect 'GET cannot import' "$(curl -s -o /dev/null -w '%{http_code}' $web/plugins/auto.update.ng/include/ImportSettings.php)" '405'
+	curl -s -X POST $web/plugins/auto.update.ng/include/ImportSettings.php > /dev/null
+	expect 'GET and a POST without a token change nothing' "$(tar -cf - $flash /etc/cron.d/root 2>/dev/null | md5sum)" "$before"
+	import_now
 	expect 'the other folder is as it was' "$(tar -cf - $old 2>/dev/null | md5sum)" "$sum"
 }
 global='"global":{"dockerNotify":"yes","dockerStopDelay":"3","dockerUpdateAll":"yes","dockerIgnoreThirdParty":"no"}'
 mkdir -p $old/scripts/stopping $old/scripts/starting && for s in stopping/stop_all stopping/second starting/start_all starting/api; do echo "echo $s" > $old/scripts/$s; done
+# While the other plugin is installed, an import on offer comes before its removal; a change applied first ends the offer
+offer='Import settings copies the schedules, choices and scripts that ca.update.applications saved. Its folder is not changed. Applying a change here first ends this offer.'
+first='Auto Update NG is paused. ca.update.applications is still installed, and only one of the two may run updates. Choose Import settings below first, then remove it on the Plugins page to switch over.'
+rm -f $file; ln -s /boot/config/plugins/ca.update.applications.plg /var/log/plugins/ca.update.applications.plg; page
+expect 'paused, with an import on offer' "$(shown "//form/div[@class='aung-banner']")|$(shown "$notice")" "$first|$first|$offer|$offer"
+expect 'an import with unsaved changes, then with a token Unraid turns away' "$(browse 'set(p, "hour", "5"); d.querySelector(".aung-import button").click(); const out = [apply()]; set(p, "hour", "0");
+	window.csrf_token = "stale"; d.querySelector(".aung-import button").click(); const said = () => d.querySelector(".aung-import [role=status]").textContent;
+	for (let i = 0; i < 250 && !said(); i++) await pause(20); return out.concat(said(), apply(), reloads()).join(" / ")')|$(ls $file 2>/dev/null)" \
+	"on \"Apply or undo unsaved changes before importing settings.\"! | on \"Apply or undo unsaved changes before importing settings.\"! / The import was not confirmed. Reload the page to check, then try again. / $none / 0|"
+expect 'an import after a save that was not confirmed' "$(browse 'window.csrf_token = "stale"; set(p, "hour", "5"); press(p); await answered(); d.querySelector(".aung-import button").click(); return apply()')" \
+	'on "Reload the page before importing settings."! | on "Reload the page before importing settings."!'
+expect 'a change applied first ends the offer' "$(browse 'set(d, "hour", "6"); press(d); await answered(); return reloads()') $(page; shown "count($notice)")" '1 0'
+rm /var/log/plugins/ca.update.applications.plg
 # Spellings and types as in real files of the other plugin: a capital in the schedule, numbers as text; its own .plg is not copied
 mkdir $file.tmp; visit '{"global":{"dockerNotify":"no","dockerStopDelay":"3","dockerUpdateAll":"no","dockerIgnoreThirdParty":"no"},"cron":{"dockerCronFrequency":"Weekly","dockerCronDay":"3","dockerCronDayOfMonth":"1","dockerCronHour":"4","dockerCronMinute":"5","dockerCronCustom":""},"containers":{"second":{"name":"second","update":true},"api":{"name":"api","update":false},"123":{"name":"123","update":true}}}' \
 	'{"notify":"yes","delay":"5","Global":"false","app.plg":"true","old.plg":"false","ca.update.applications.plg":"true","cron":{"pluginCronFrequency":"monthly","pluginCronDay":"0","pluginCronDayOfMonth":"31","pluginCronHour":"2","pluginCronMinute":"15","pluginCronCustom":""}}'
-retry="The settings of ca.update.applications could not be copied: $file could not be written. The copy is tried again when this page is next opened."
-expect 'settings that cannot be written: each tab says so, and nothing is saved or copied' "$(shown "//form/div[@class='aung-banner']")|$(ls $file $flash/imported.json $flash/hooks/before-all $flash/hooks/after/api 2>/dev/null)" "$retry|$retry|"
+retry="The settings of ca.update.applications could not be copied: $file could not be written. Use Import settings to try again."
+expect 'settings that cannot be written: the action says so, nothing is saved or copied, and Apply stays off' "$imported|$(ls $file $flash/imported.json $flash/hooks/before-all $flash/hooks/after/api 2>/dev/null)" "$retry / $none|"
 rmdir $file.tmp; page
-expect 'the next visit copies: the settings' "$(held)" '{"docker":{"schedule":"weekly","hour":4,"minute":5,"weekday":3,"day":1,"cron":"","mode":"selected","selected":["second","123"],"notify":false},"plugins":{"schedule":"custom","hour":0,"minute":30,"weekday":0,"day":1,"cron":"15 2 31 * *","mode":"selected","selected":["app.plg"],"delay":5,"notify":true}}'
+expect 'another GET still does not import' "$(ls $file 2>/dev/null)" ''
+import_now
+expect 'the next explicit import copies: the settings' "$(held)" '{"docker":{"schedule":"weekly","hour":4,"minute":5,"weekday":3,"day":1,"cron":"","mode":"selected","selected":["second","123"],"notify":false},"plugins":{"schedule":"custom","hour":0,"minute":30,"weekday":0,"day":1,"cron":"15 2 31 * *","mode":"selected","selected":["app.plg"],"delay":5,"notify":true}}'
 expect 'the page shows them, says that it copied, and has nothing to apply' "$(chosen "$d") $(chosen "$p") $(shown "$notice") $(browse 'return apply()')" "weekly|3|1|4|5||selected custom|0|1|0|30|15 2 31 * *|5|notify|selected $copied|$copied $none"
 expect 'the schedules are in force' "$(sed -n 's|^\(.*\) /usr.*/scripts/\(update_[a-z]*\) .*|\1 \2|p' /etc/cron.d/root | tr '\n' ';')" '5 4 * * 3 update_containers;15 2 31 * * update_plugins;'
 expect 'the scripts are hooks, and a hook that was there is kept' "$(cd $flash/hooks && cat before-all after-all before/second after/api)" "$(printf 'echo stopping/stop_all\ntrue\ntrue\necho starting/api')"
 # Once: a later visit copies nothing, and a save ends the notice
 visit "{$global,\"containers\":{}}" ''; echo '{"docker": {"notify": false}}' > $file; page
+expect 'an import asked again, as from a page opened before the first, keeps the settings saved since' "$(curl -s --data csrf_token=compat-test-token $web/plugins/auto.update.ng/include/ImportSettings.php)|$(held)" '{"imported":true,"error":null}|{"docker":{"notify":false}}'
 expect 'settings of its own are kept' "$(chosen "$d")|$(shown "count($notice)")" 'off|0|1|1|0||selected|2'
 expect 'a save ends the notice' "$(browse 'set(d, "hour", "6"); press(d); await answered(); return reloads()') $(page; shown "count($notice)")$(find $flash -name imported.json)" '1 0'
 # Dismiss ends the notice in both tabs for good; with no answer it says so and stays. Dismiss.php answers only a POST

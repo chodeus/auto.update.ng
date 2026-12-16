@@ -9,10 +9,17 @@ final class Import
     // The other plugin's folder for each kind of hook, and its file there for the whole run
     private const SCRIPTS = ['stopping' => ['before', 'stop_all'], 'starting' => ['after', 'start_all']];
 
-    /** Copies what the other plugin left on the flash, when this plugin has no settings file. Null, or why nothing was saved: the next call tries again */
+    /** Read-only: whether the explicit import action has settings or scripts to copy */
+    public static function available(): bool
+    {
+        return !file_exists(Settings::FILE) && is_dir(self::FROM)
+            && (file_exists(self::FROM . '/DockerUpdateSettings.json') || file_exists(self::FROM . '/AutoUpdateSettings.json') || self::scripts());
+    }
+
+    /** Copies what the other plugin left on the flash after an explicit POST. Null, or why nothing was saved: the user can try again */
     public static function once(): ?string
     {
-        if (file_exists(Settings::FILE) || !is_dir(self::FROM)) return null;
+        if (!self::available()) return null;
         $notes = [];
         $new = Settings::DEFAULTS;
         $docker = self::read('DockerUpdateSettings.json', $notes);
@@ -39,12 +46,10 @@ final class Import
             ] + $new['plugins'];
         }
         $scripts = self::scripts();
-        // The folder holds nothing of these: no settings are made, and the page has nothing to tell
-        if ($docker === null && $plugins === null && !$scripts && !$notes) return null;
         try {
             $saved = Settings::save($new);
         } catch (\RuntimeException $e) {
-            return 'The settings of ' . Guard::OTHER . ' could not be copied: ' . $e->getMessage() . '. The copy is tried again when this page is next opened.';
+            return 'The settings of ' . Guard::OTHER . ' could not be copied: ' . $e->getMessage() . '. Use Import settings to try again.';
         }
         self::copy($scripts, $notes);
         $problem = Cron::apply($saved);

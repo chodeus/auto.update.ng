@@ -28,7 +28,7 @@ use AutoUpdateNG\Page;
 </span>
 <blockquote class="inline_help"><?=$aung->area === 'docker'
     ? 'All updates every container in the list that can be updated, and each one added later. Selected updates only the containers switched on.'
-    : 'All updates every plugin in the list that can be updated, each one added later, and the language packs. Selected updates only the plugins switched on. The Unraid OS is never updated here.'?></blockquote></div>
+    : 'All updates every plugin in the list that can be updated, each one added later, and the language packs. Selected updates only the plugins switched on.'?></blockquote></div>
 <?if ($aung->area === 'plugins'):?>
 <div class="aung-row"><button type="button">Wait before installing</button><span class="aung-pair"><input type="number" name="delay" min="0" max="<?=AutoUpdateNG\Settings::MAX_DELAY?>" aria-label="Days to wait before installing" value="<?=$aung->value('delay')?>"> days</span>
 <blockquote class="inline_help">Days a new version waits before it is installed, counted from the date in its version number, or from the run that first saw it when that is earlier or the number is no date. 0 installs it on the next run.</blockquote></div>

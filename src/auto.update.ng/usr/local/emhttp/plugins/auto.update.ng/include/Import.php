@@ -19,7 +19,7 @@ final class Import
     /** Copies what the other plugin left on the flash after an explicit POST. Null, or why nothing was saved: the user can try again */
     public static function once(): ?string
     {
-        if (file_exists(Settings::FILE) || !is_dir(self::FROM)) return null;
+        if (!self::available()) return null;
         $notes = [];
         $new = Settings::DEFAULTS;
         $docker = self::read('DockerUpdateSettings.json', $notes);
@@ -46,8 +46,6 @@ final class Import
             ] + $new['plugins'];
         }
         $scripts = self::scripts();
-        // The folder holds nothing of these: no settings are made, and the page has nothing to tell
-        if ($docker === null && $plugins === null && !$scripts && !$notes) return null;
         try {
             $saved = Settings::save($new);
         } catch (\RuntimeException $e) {

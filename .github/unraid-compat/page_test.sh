@@ -361,6 +361,7 @@ expect 'the schedules are in force' "$(sed -n 's|^\(.*\) /usr.*/scripts/\(update
 expect 'the scripts are hooks, and a hook that was there is kept' "$(cd $flash/hooks && cat before-all after-all before/second after/api)" "$(printf 'echo stopping/stop_all\ntrue\ntrue\necho starting/api')"
 # Once: a later visit copies nothing, and a save ends the notice
 visit "{$global,\"containers\":{}}" ''; echo '{"docker": {"notify": false}}' > $file; page
+expect 'an import asked again, as from a page opened before the first, keeps the settings saved since' "$(curl -s --data csrf_token=compat-test-token $web/plugins/auto.update.ng/include/ImportSettings.php)|$(held)" '{"imported":true,"error":null}|{"docker":{"notify":false}}'
 expect 'settings of its own are kept' "$(chosen "$d")|$(shown "count($notice)")" 'off|0|1|1|0||selected|2'
 expect 'a save ends the notice' "$(browse 'set(d, "hour", "6"); press(d); await answered(); return reloads()') $(page; shown "count($notice)")$(find $flash -name imported.json)" '1 0'
 # Dismiss ends the notice in both tabs for good; with no answer it says so and stays. Dismiss.php answers only a POST

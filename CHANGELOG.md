@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Opening the settings page no longer copies CA Auto Update Applications' settings: choose Import settings to copy them
+- After a reboot the saved schedules run, without saving the settings again
+- The Plugins tab no longer says the Unraid OS is never updated
+
+## 2026.12.17.1 (beta)
+
+- Opening the settings page no longer copies CA Auto Update Applications' settings: choose Import settings to copy them
+- After a reboot the saved schedules run, without saving the settings again
+- The Plugins tab no longer says the Unraid OS is never updated
+
 ## 2026.12.15
 
 - First stable release, for Unraid 7.0 and later

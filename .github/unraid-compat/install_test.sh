@@ -51,6 +51,18 @@ grep '/$' "$record" | sort -r | while IFS= read -r d; do rmdir "/$d" 2>/dev/null
 rm -f "$record"
 STUB
 chmod +x /sbin/upgradepkg /sbin/removepkg
+# Unraid's own update_cron, which takes the cron files of each plugin in /var/log/plugins; crontab stands in for cron itself,
+# in the forms update_cron and the .plg use
+[ -f "$1/sbin/update_cron" ] && mkdir -p /etc/cron.d && install -m 755 "$1/sbin/update_cron" /usr/local/sbin/update_cron \
+	|| fail 'update_cron did not install'
+cat > /usr/bin/crontab <<'STUB'
+#!/bin/bash
+[ "$#:$1:$2:$3" = '3:-c:/etc/cron.d:-' ] && { cat > /etc/cron.d/root; exit; }
+[ "$#:$1:$2:$3" = '3:-c:/etc/cron.d:-l' ] && [ -f /etc/cron.d/root ] && { cat /etc/cron.d/root; exit; }
+[ "$#:$1:$2:$3" = '3:-c:/etc/cron.d:-d' ] && { rm -f /etc/cron.d/root; exit; }
+echo "crontab UNKNOWN $*" >&2; exit 1
+STUB
+chmod +x /usr/bin/crontab
 
 build() { # build <source tree> <version> <branch>: the .plg and package as the release workflow makes them, in $work/<version>,
 	# with the pluginURL and package URL moved to $server
@@ -129,10 +141,25 @@ rm -f "$web"/*; installed $new upgrade
 boot boot; installed $new boot
 [ "$(config_sums)" = "$before" ] || fail 'boot: saved files changed'
 
-# Removal leaves nothing, a file the package did not ship included
+# A saved schedule after a boot: another plugin's install runs update_cron before this one is linked again, which leaves
+# its line out; its own install adds the line once, and the next update_cron keeps it once
+job="0 3 * * * $live/scripts/update_plugins > /dev/null 2>&1"; other='*/5 * * * * /usr/local/sbin/other > /dev/null 2>&1'
+printf '# Auto Update NG, from its settings\n%s\n' "$job" > "$flash/plugins.cron" && mkdir -p /boot/config/plugins/other \
+	&& printf '%s\n' "$other" > /boot/config/plugins/other/other.cron && ln -s /boot/config/plugins/other.plg /var/log/plugins/other.plg \
+	|| fail 'cron: no cron files'
+rm -rf "$live" /var/log/packages/$name-* /var/log/plugins/$name.plg && /usr/local/sbin/update_cron || fail 'cron: update_cron before the install'
+[ "$(cat /etc/cron.d/root)" = "$other" ] || fail "cron: before the install the crontab holds '$(cat /etc/cron.d/root)'"
+plugin install "$manifest" > "$work/cron.log" 2>&1 || { cat "$work/cron.log"; fail 'cron: reinstall at boot refused'; }
+installed $new cron
+[ "$(cat /etc/cron.d/root)" = "$other"$'\n'"$job" ] || fail "cron: after the install the crontab holds '$(cat /etc/cron.d/root)'"
+/usr/local/sbin/update_cron && [ "$(grep -cxF "$job" /etc/cron.d/root)" = 1 ] || fail "cron: after update_cron the crontab holds '$(cat /etc/cron.d/root)'"
+
+# Removal leaves nothing, a file the package did not ship included, nor a line in the crontab
 printf 'x' > "$live/not-from-the-package"
 plugin remove $name.plg > "$work/remove.log" 2>&1 || { cat "$work/remove.log"; fail 'remove: refused'; }
 [ ! -e "$live" ] && [ ! -e "$flash" ] && [ ! -e /var/log/plugins/$name.plg ] && [ ! -e "$manifest" ] || fail 'remove: files left behind'
+[ "$(cat /etc/cron.d/root)" = "$other" ] || fail "remove: the crontab holds '$(cat /etc/cron.d/root)'"
+rm -r /var/log/plugins/other.plg /boot/config/plugins/other
 ls /var/log/packages/$name-* >/dev/null 2>&1 && fail 'remove: package record left'
 
 # A download that fails (the server no longer has it) leaves the running install, what the user saved, and a boot that
@@ -160,4 +187,4 @@ plugin install "$work/$new/$name.plg" > "$work/min.log" 2>&1 && fail "min: insta
 grep -q "installed Unraid version is too low, require at least version $min" "$work/min.log" || { cat "$work/min.log"; fail 'min: no reason given'; }
 [ ! -e "$live" ] || fail 'min: files installed below min'
 
-echo "Unraid $version: install, update, boot, remove, failed download, two failed upgradepkg cases and min passed"
+echo "Unraid $version: install, update, boot, the crontab at boot, remove, failed download, two failed upgradepkg cases and min passed"

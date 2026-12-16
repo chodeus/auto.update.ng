@@ -2,9 +2,9 @@
 
 ## Unreleased
 
-- fix: the Plugins tab no longer says the Unraid OS is never updated
-- fix: the saved schedules are in the crontab after a boot (#39)
-- fix: opening the settings page no longer imports; Import settings sends a POST (#41)
+- Opening the settings page no longer copies CA Auto Update Applications' settings: choose Import settings to copy them
+- After a reboot the saved schedules run, without saving the settings again
+- The Plugins tab no longer says the Unraid OS is never updated
 
 ## 2026.12.15.3 (beta)
 

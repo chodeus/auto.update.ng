@@ -79,6 +79,18 @@ action=Installed
 if find /boot/config/plugins/&name; -maxdepth 1 -type f -name '&name;-*.txz' ! -name '&package;.txz' | grep -q .; then action=Updated; fi
 # Not fatal on purpose: a failed step makes Unraid treat a working install as failed.
 find /boot/config/plugins/&name; -maxdepth 1 -type f -name '&name;-*.txz' ! -name '&package;.txz' -delete || echo "Older packages in /boot/config/plugins/&name; could not be removed. The install is not affected."
+# update_cron loads only the cron files of plugins linked in /var/log/plugins, and Unraid links this one after this step:
+# at boot the schedules would stay out of the crontab until something else runs update_cron. Not fatal either.
+if compgen -G '/boot/config/plugins/&name;/*.cron' | grep -q .; then
+  if live=$(crontab -c /etc/cron.d -l); then
+    missing=$(LIVE=$live awk 'BEGIN { split(ENVIRON["LIVE"], line, "\n"); for (i in line) live[line[i]] } /^[^#]/ { if (!($0 in live)) print }' /boot/config/plugins/&name;/*.cron)
+    if [ -n "$missing" ]; then
+      printf '%s\n%s\n' "$live" "$missing" | crontab -c /etc/cron.d - || echo "The schedules could not be added to the system crontab. Saving the settings once adds them."
+    fi
+  else
+    echo "The system crontab could not be read, so the schedules were not added to it. Saving the settings once adds them."
+  fi
+fi
 echo ""
 echo "   █████╗ ██╗   ██╗███╗   ██╗ ██████╗ "
 echo "  ██╔══██╗██║   ██║████╗  ██║██╔════╝ "

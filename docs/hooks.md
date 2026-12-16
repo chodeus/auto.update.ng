@@ -16,6 +16,9 @@ Put the script on the flash drive, in `/boot/config/plugins/auto.update.ng/hooks
 
 The name after `before/` or `after/` is the container's name as the Docker page shows it.
 
+Removing Auto Update NG on the Plugins page deletes `/boot/config/plugins/auto.update.ng/`, your hooks and settings
+with it: keep a copy of the hooks if you may install it again.
+
 ## Example
 
 Stop Nextcloud while its database container `mariadb` is updated, and start it again after:

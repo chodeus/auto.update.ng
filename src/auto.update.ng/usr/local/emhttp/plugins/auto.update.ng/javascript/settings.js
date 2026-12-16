@@ -88,6 +88,21 @@
     state(answer?.error || UNCONFIRMED);
   }
 
+  /** Import only after the user asks; opening or reloading the page never changes saved settings. */
+  function importSettings() {
+    if (all() !== loaded) return state('Apply or undo unsaved changes before importing settings.');
+    lock(true);
+    const failed = answer => {
+      lock(false);
+      for (const status of document.querySelectorAll('.aung-import [role=status]')) {
+        status.textContent = answer?.error || 'The import was not confirmed. Reload the page to check, then try again.';
+      }
+    };
+    $.post('/plugins/auto.update.ng/include/ImportSettings.php', {}, null, 'json')
+      .done(answer => answer?.imported === true ? location.reload() : failed(answer))
+      .fail(() => failed(null));
+  }
+
   /** The import's notice ends for good in both tabs once dismissed, or says it did not */
   function dismiss(button) {
     button.disabled = true;
@@ -115,6 +130,7 @@
   }
 
   for (const form of forms) {
+    form.querySelector('.aung-import button')?.addEventListener('click', importSettings);
     form.querySelector('.aung-dismiss button')?.addEventListener('click', event => dismiss(event.target));
     for (const type of ['input', 'change']) {
       form.addEventListener(type, event => {

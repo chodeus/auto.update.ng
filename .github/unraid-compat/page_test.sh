@@ -345,6 +345,10 @@ offer='Import settings copies the schedules, choices and scripts that ca.update.
 first='Auto Update NG is paused. ca.update.applications is still installed, and only one of the two may run updates. Choose Import settings below first, then remove it on the Plugins page to switch over.'
 rm -f $file; ln -s /boot/config/plugins/ca.update.applications.plg /var/log/plugins/ca.update.applications.plg; page
 expect 'paused, with an import on offer' "$(shown "//form/div[@class='aung-banner']")|$(shown "$notice")" "$first|$first|$offer|$offer"
+expect 'an import with unsaved changes, then with a token Unraid turns away' "$(browse 'set(p, "hour", "5"); d.querySelector(".aung-import button").click(); const out = [apply()]; set(p, "hour", "0");
+	window.csrf_token = "stale"; d.querySelector(".aung-import button").click(); const said = () => d.querySelector(".aung-import [role=status]").textContent;
+	for (let i = 0; i < 250 && !said(); i++) await pause(20); return out.concat(said(), apply(), reloads()).join(" / ")')|$(ls $file 2>/dev/null)" \
+	"on \"Apply or undo unsaved changes before importing settings.\"! | on \"Apply or undo unsaved changes before importing settings.\"! / The import was not confirmed. Reload the page to check, then try again. / $none / 0|"
 expect 'a change applied first ends the offer' "$(browse 'set(d, "hour", "6"); press(d); await answered(); return reloads()') $(page; shown "count($notice)")" '1 0'
 rm /var/log/plugins/ca.update.applications.plg
 # Spellings and types as in real files of the other plugin: a capital in the schedule, numbers as text; its own .plg is not copied

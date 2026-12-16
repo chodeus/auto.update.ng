@@ -94,7 +94,7 @@
     lock(true);
     const failed = answer => {
       lock(false);
-      // lock(false) turned Apply on: nothing was saved, so it follows the page again
+      // lock(false) turned Apply on: it follows the page's changes again
       state();
       for (const status of document.querySelectorAll('.aung-import [role=status]')) {
         status.textContent = answer?.error || 'The import was not confirmed. Reload the page to check, then try again.';

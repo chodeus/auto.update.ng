@@ -186,7 +186,7 @@ final class Docker
         return $error;
     }
 
-    /** Records a pulled digest as the tag's local version, as Unraid's own pull does. True when Unraid then reads the tag as up to date */
+    /** Records a pulled digest as the tag's local and remote version, as Unraid's own pull does. True when Unraid then reads the tag as up to date */
     public function record(string $tag, string $digest): bool
     {
         $flags = new \DockerUpdate();

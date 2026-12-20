@@ -26,18 +26,18 @@ final class DockerRun
         if (!$this->docker->refreshFlags()) {
             $this->report->add('could not check', "Unraid's update check", 'it ended with an error, so its update flags may be old');
         }
-        $candidates = $this->candidates();
+        $containers = $this->docker->containers();
+        $candidates = $this->candidates($containers);
         $failed = $this->pull($candidates);
         $pending = $this->pending($candidates, $failed);
         $this->update($pending);
-        $this->settleFlags($candidates, $pending);
+        $this->settleFlags($candidates, $pending, $containers ?? []);
         $this->report->end($this->settings['notify']);
     }
 
     /** @return list<array{Name: string, Image: string, Unknown: bool}> the containers to pull for */
-    private function candidates(): array
+    private function candidates(?array $containers): array
     {
-        $containers = $this->docker->containers();
         if ($containers === null) {
             $this->report->add('could not check', 'Docker', 'its container list could not be read');
             return [];
@@ -95,26 +95,26 @@ final class DockerRun
         return $out;
     }
 
-    /** Unraid's flag stays on update after a pull of ours (for good up to 7.4.1, webgui #2710): record each tag whose flag said update and that every candidate already runs, then check again */
-    private function settleFlags(array $candidates, array $pending): void
+    /** Unraid's flag stays on update after a pull of ours (for good up to 7.4.1, webgui #2710): record each tag no candidate was updated on and every container on it runs, unless a flag is unknown, then check again */
+    private function settleFlags(array $candidates, array $pending, array $containers): void
     {
         $behind = array_column($pending, 'Image');
-        $current = [];
-        foreach ($candidates as $c) {
-            if (isset($this->digests[$c['Image']]) && !in_array($c['Image'], $behind, true)) $current[$c['Image']][] = $c;
-        }
         $set = [];
-        foreach ($current as $tag => $group) {
+        foreach ($this->digests as $tag => $digest) {
+            $unknown = array_column(array_filter($candidates, fn(array $c) => $c['Image'] === $tag), 'Unknown');
             // Unraid's check got no digest for an unknown flag, and its next check can undo the record
-            if (in_array(true, array_column($group, 'Unknown'), true)) continue;
-            if (!$this->docker->record($tag, $this->digests[$tag])) {
+            if (in_array($tag, $behind, true) || in_array(true, $unknown, true)) continue;
+            // Unraid keeps one flag per tag: a container on it still on an older image, selected or not, keeps it on update
+            $names = array_column(array_filter($containers, fn(array $c) => $c['Image'] === $tag), 'Name');
+            if (array_filter($names, fn(string $name) => !$this->onItsTag($name, $tag))) continue;
+            if (!$this->docker->record($tag, $digest)) {
                 $this->report->add('could not check', $tag, "Unraid's update flag could not be set, so its Docker page may still show an update");
                 continue;
             }
             $this->report->log("$tag: Unraid's update flag set to up to date");
-            array_push($set, ...array_column($group, 'Name'));
+            array_push($set, ...$names);
         }
-        // The Docker page shows Unraid's cached flags, which only its check reads again
+        // The Docker page shows Unraid's cached flags, which its check reads again
         if ($set && !$this->docker->refreshFlags()) {
             $this->report->add('could not check', "Unraid's update check", 'it ended with an error, so its Docker page may still show an update for ' . implode(', ', $set));
         }

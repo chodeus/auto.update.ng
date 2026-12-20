@@ -52,12 +52,31 @@ final class Plugins
         return str_ends_with($name, '.plg') ? self::title(self::folder(self::attributes($file), $name)) : $name;
     }
 
-    /** The name Unraid's Plugins page shows for the plugin whose folder is $name: its README's first line without its markup, else $name */
+    /**
+     * The name Unraid's Plugins page shows for the plugin whose folder is $name, else $name. A README leads with its name in bold
+     * (**Name** in Markdown, <strong>Name</strong> in HTML), often with its description on the same line: the first bold text near
+     * the top is the name. With none, its first line that has text once markup is taken off.
+     */
     public static function title(string $name): string
     {
-        $line = strtok((string)@file_get_contents(self::DOCROOT . "/plugins/$name/README.md"), "\n");
-        $title = trim(str_replace(['**', '__'], '', (string)$line), " \t\r#*");
-        return $title === '' ? $name : $title;
+        $text = (string)@file_get_contents(self::DOCROOT . "/plugins/$name/README.md");
+        $top = substr($text, 0, 600);
+        if (preg_match('~\*\*(.+?)\*\*|__(.+?)__|<(strong|b)\b[^>]*>(.+?)</\3>~s', $top, $m)) {
+            $title = self::plain($m[1] ?: ($m[2] ?: $m[4]));
+            if ($title !== '') return $title;
+        }
+        foreach (explode("\n", $text) as $line) {
+            $title = self::plain($line);
+            if ($title !== '') return $title;
+        }
+        return $name;
+    }
+
+    /** $line without HTML tags, entities, or Markdown's heading, bold and italic marks */
+    private static function plain(string $line): string
+    {
+        $line = html_entity_decode(strip_tags($line), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        return trim(str_replace(['**', '__'], '', $line), " \t\r#*");
     }
 
     /** The picture Unraid's Plugins page shows for the plugin $name: a .png path from the docroot, or an icon font's name (ShowPlugins.php, icon() of PluginHelpers.php) */

@@ -80,11 +80,38 @@ run '{"mode": "all"}'; says 'a candidate Docker did not answer about' 'first: co
 says 'a candidate Docker no longer has' 'second: skipped, it no longer exists'; notified 'Docker did not answer' warning 'Docker: 1 could not check'
 php "$here/fake/docker.php" answer GET /containers/first/json; php "$here/fake/docker.php" answer GET /containers/second/json
 
-# Both run the newest image and Unraid still flags an update: one pull, no restart
+# Both run the newest image, pulled outside Unraid: no restart, and the Docker page reads up to date after the run (up to
+# 7.4.1 because the run sets Unraid's flag; from webgui PR #2723 Unraid's own check reads it right and nothing is pulled)
 remote $T/web:latest web4; engine POST "/images/create?fromImage=$T/web:latest" >/dev/null
 managed first $T/web:latest; start first; managed second $T/web:latest; start second; was=$(inspect first Id)
-run '{"mode": "all"}'; expect 'a stale flag costs one pull' "$pulls" 1
-says 'a stale flag' 'first: already runs the newest image'; expect 'a stale flag restarts nothing' "$(inspect first Id)" "$was"; notified 'a stale flag'
+run '{"mode": "all"}'; expect 'a stale flag restarts nothing' "$(inspect first Id)" "$was"; notified 'a stale flag'
+expect 'the Docker page after a stale flag' "$(flags first second)" 'true true '
+# Unraid's update check, counted in /tmp/checks; it fails once /tmp/check-fails exists
+mv $dockerman/scripts/dockerupdate $dockerman/scripts/dockerupdate.real
+printf '#!/bin/bash\necho "$*" >> /tmp/checks\n[ -e /tmp/check-fails ] && exit 1\nexec %s.real "$@"\n' $dockerman/scripts/dockerupdate > $dockerman/scripts/dockerupdate
+chmod +x $dockerman/scripts/dockerupdate
+# A rebuild for another platform moves the tag's digest and keeps its image. Unraid flags an update on every version: one
+# pull, no restart, the flag set and Unraid's check run again so the page reads up to date, and the next run pulls nothing
+repush $T/web:latest; : > /tmp/checks
+run '{"mode": "all"}'; expect 'a re-pushed tag costs one pull' "$pulls" 1
+expect "Unraid's checks in a run that sets a flag" "$(wc -l < /tmp/checks)" 2
+says 'a re-pushed tag' 'first: already runs the newest image'; says 'a re-pushed tag' 'second: already runs the newest image'
+says 'a re-pushed tag' "$T/web:latest: Unraid's update flag set to up to date"
+expect 'a re-pushed tag restarts nothing' "$(inspect first Id)" "$was"; notified 'a re-pushed tag'
+expect 'the Docker page after a re-pushed tag' "$(flags first second)" 'true true '
+rm /tmp/checks; run '{"mode": "all"}'; expect 'the run after a re-pushed tag' "$pulls|$out|$(wc -l < /tmp/checks)" '0|Docker: nothing to report|1'
+# The registry does not answer Unraid's check for a tag they already run: one pull, and Unraid's flag is left alone
+remote $T/web:latest web4 unchecked
+run '{"mode": "all"}'; expect 'an unknown flag they already run' "$pulls" 1; says 'an unknown flag they already run' 'first: already runs the newest image'
+unsaid 'an unknown flag they already run' "Unraid's update flag"; notified 'an unknown flag they already run'
+expect 'the Docker page after an unknown flag' "$(flags first second)" 'NULL NULL '
+# A container on the tag the run does not update, still on an older image, keeps Unraid's flag on update for the tag
+managed lagging $T/web:latest; start lagging; remote $T/web:latest web4c
+run '{"selected": ["first", "second"]}'; notified 'the two selected' normal 'Docker: 2 updated'; repush $T/web:latest
+run '{"selected": ["first", "second"]}'; says 'a container left behind' 'first: already runs the newest image'
+unsaid 'a container left behind' "Unraid's update flag"; notified 'a container left behind'
+expect 'the Docker page with a container left behind' "$(flags first second lagging)" 'false false false '
+engine DELETE '/containers/lagging?force=1' >/dev/null; rm "$templates/my-lagging.xml"
 
 remote $T/web:latest web5 unchecked
 run '{"selected": ["first"]}'; says 'an unknown flag, settled by the pull' 'first: updated'; notified 'an unknown flag' normal 'Docker: 1 updated'
@@ -144,6 +171,7 @@ notified 'a container its hooks stop and start' normal 'Docker: 1 updated'; rm -
 remote $T/web:latest web8; engine POST /containers/first/pause >/dev/null; was=$(inspect first Id)
 run '{"selected": ["first"]}'; says 'a paused container' 'first: not updated: it is paused: resume it and the next run updates it'
 expect 'a paused container' "$(inspect first Id) $(inspect first State Status)" "$was paused"; notified 'a paused container' warning 'Docker: 1 not updated'
+expect 'the Docker page after a paused container' "$(flags first)" 'false '
 # A restart in its past, by a restart policy, is no failure of the container left as it was
 engine POST /containers/first/unpause >/dev/null; php "$here/fake/docker.php" crash first back; mkdir -p $hooks/before
 echo "php $here/fake/docker.php remote $T/web:latest error 200 'unexpected EOF'" > $hooks/before/first
@@ -356,6 +384,21 @@ again vpn12; was=$(inspect app Id)
 echo '<?php function rebuildNetworkDependents() {}' >> $dockerman/include/Helpers.php
 run '{"selected": ["vpn"]}'; says "webgui's own rebuild" 'vpn: updated'; unsaid "webgui's own rebuild" 'app: '
 expect "webgui's own rebuild" "$(inspect app Id)" "$was"; notified "webgui's own rebuild" normal 'Docker: 1 updated'; sed -i '$d' $dockerman/include/Helpers.php
+
+# Unraid's flag file cannot be written once the run has started: the tag they already run is reported, the update goes on
+image $T/settle:latest settle1
+managed one $T/settle:latest; start one; managed two $T/settle:latest; start two; run '{"selected": ["one", "two"]}'; notified 'the flags before'
+image $T/flag:latest flag1; managed flagged $T/flag:latest; remote $T/flag:latest flag2; repush $T/settle:latest
+flagfile=/var/lib/docker/unraid-update-status.json; cp $flagfile /tmp/flags.json; mkdir -p $hooks; echo "rm $flagfile && mkdir $flagfile" > $hooks/before-all
+run '{"selected": ["one", "two", "flagged"]}'; says 'a flag that cannot be written' 'flagged: updated'
+says 'a flag that cannot be written' "$T/settle:latest: could not check: Unraid's update flag could not be set, so its Docker page may still show an update"
+notified 'a flag that cannot be written' warning 'Docker: 1 updated, 1 could not check'; rm -r $hooks; rmdir $flagfile && cp /tmp/flags.json $flagfile || fail 'the flag file is not back'
+# Unraid's check fails after the run set a flag: the containers whose page may still show an update are named
+repush $T/settle:latest; remote $T/flag:latest flag3; mkdir -p $hooks; echo 'touch /tmp/check-fails' > $hooks/after-all
+run '{"selected": ["one", "two", "flagged"]}'; says 'a check that fails after a set flag' 'flagged: updated'
+says 'a check that fails after a set flag' "Unraid's update check: could not check: it ended with an error, so its Docker page may still show an update for one, two"
+notified 'a check that fails after a set flag' warning 'Docker: 1 updated, 1 could not check'; rm -r $hooks /tmp/check-fails
+for c in one two flagged; do engine DELETE "/containers/$c?force=1" >/dev/null; rm "$templates/my-$c.xml"; done
 
 # Docker stops answering while a container is updated (that is not "gone"), then after the first step, then is off
 mkdir -p $hooks/before; echo 'kill "$(cat /var/run/dockerd.pid)"' > $hooks/before/second; remote $T/web:latest web11

@@ -41,6 +41,14 @@ remote $T/web:latest web3; engine POST "/images/create?fromImage=$T/web:latest" 
 managed first $T/web:latest; start first; managed second $T/web:latest; start second; was=$(inspect first Id)
 run '{"mode": "all"}'; [ "$out" = 'Docker: nothing to report' ] || says 'a stale flag' 'first: already runs the newest image'
 expect 'a stale flag restarts nothing' "$(inspect first Id)" "$was"; notified 'a stale flag'
+expect 'the Docker page after a stale flag' "$(flags first second)" 'true true '
+# A rebuild for another platform moves the tag's digest and keeps its image. Unraid flags an update on every version: no
+# restart, the flag set so the page reads up to date, and the next run asks the registry for no manifest
+repush $T/web:latest
+run '{"mode": "all"}'; says 'a re-pushed tag' 'first: already runs the newest image'; says 'a re-pushed tag' "$T/web:latest: Unraid's update flag set to up to date"
+expect 'a re-pushed tag restarts nothing' "$(inspect first Id)" "$was"; notified 'a re-pushed tag'
+expect 'the Docker page after a re-pushed tag' "$(flags first second)" 'true true '
+run '{"mode": "all"}'; expect 'the run after a re-pushed tag' "$out|$(grep -c '^GET /v2/app/web/manifests/' $fake/log)" 'Docker: nothing to report|0'
 
 # The registry does not answer Unraid's check and Docker pulls all the same; then it refuses both; then it knows of an update and the pull fails
 remote $T/web:latest web4; refuse $T/web:latest HEAD 404 MANIFEST_UNKNOWN manifest unknown

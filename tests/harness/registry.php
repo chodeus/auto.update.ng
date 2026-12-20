@@ -1,5 +1,6 @@
 <?php
-// registry.test for the harness: `serve <folder>` answers 127.0.0.1:443; `hold <folder> <repository> <tag> <label>` makes the tag a new image of <folder>/base.
+// registry.test for the harness: `serve <folder>` answers 127.0.0.1:443; `hold <folder> <repository> <tag> <label>` makes the tag a new image of <folder>/base;
+// `repush <folder> <repository> <tag>` gives the tag's manifest a new digest and keeps its config and layers, so its image.
 // A file <folder>/<repository>/refused holding "<GET|HEAD|ANY> <status> <CODE> <message>" refuses that request for the repository's manifests.
 const MANIFEST = 'application/vnd.oci.image.manifest.v1+json';
 
@@ -24,6 +25,17 @@ function registry_hold(string $root, string $name, string $tag, string $label): 
     file_put_contents("$root/$name/tags/$tag", substr($put(json_encode($manifest, JSON_UNESCAPED_SLASHES))['digest'], 7));
 }
 
+// An annotation changes the manifest's bytes and so its digest; the image Id is its config's digest, which stays
+function registry_repush(string $root, string $name, string $tag): void {
+    $hex = trim((string)@file_get_contents("$root/$name/tags/$tag"));
+    $manifest = json_decode((string)@file_get_contents("$root/blobs/$hex"), true);
+    if (!is_array($manifest) || !isset($manifest['config'])) { fwrite(STDERR, "registry: no manifest for $name:$tag\n"); exit(2); }
+    $manifest['annotations']['repushed'] = (string)((int)($manifest['annotations']['repushed'] ?? 0) + 1);
+    $bytes = json_encode($manifest, JSON_UNESCAPED_SLASHES);
+    file_put_contents("$root/blobs/" . hash('sha256', $bytes), $bytes);
+    file_put_contents("$root/$name/tags/$tag", hash('sha256', $bytes));
+}
+
 // [status, headers, body]
 function registry_answer(string $root, string $method, string $target): array {
     $no = fn(int $status, string $code, string $message) => [$status, "Content-Type: application/json\r\n", json_encode(['errors' => [['code' => $code, 'message' => $message]]])];
@@ -42,6 +54,7 @@ function registry_answer(string $root, string $method, string $target): array {
 
 [, $mode, $root] = array_pad($argv, 3, '');
 if ($mode === 'hold' && $argc === 6) { registry_hold($root, $argv[3], $argv[4], $argv[5]); exit(0); }
+if ($mode === 'repush' && $argc === 5) { registry_repush($root, $argv[3], $argv[4]); exit(0); }
 if ($mode === 'serve' && $argc === 3) {
     $tls = stream_context_create(['ssl' => ['local_cert' => "$root/registry.pem"]]);
     $server = stream_socket_server('ssl://127.0.0.1:443', $errno, $error, STREAM_SERVER_BIND | STREAM_SERVER_LISTEN, $tls);
@@ -58,5 +71,5 @@ if ($mode === 'serve' && $argc === 3) {
         fclose($conn);
     }
 }
-fwrite(STDERR, "usage: registry.php serve <folder> | hold <folder> <repository> <tag> <label>\n");
+fwrite(STDERR, "usage: registry.php serve <folder> | hold <folder> <repository> <tag> <label> | repush <folder> <repository> <tag>\n");
 exit(2);

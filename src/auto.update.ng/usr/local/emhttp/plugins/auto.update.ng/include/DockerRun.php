@@ -95,7 +95,7 @@ final class DockerRun
         return $out;
     }
 
-    /** Unraid's flag stays on update after a pull of ours (for good up to 7.4.1, webgui #2710): record each tag no candidate was updated on and every container on it runs, unless a flag is unknown, then check again */
+    /** Unraid's flag stays on update after a pull of ours (for good up to 7.4.1, webgui #2710): record each tag on which no candidate needed an update and every container runs the pulled image, unless a flag is unknown, then check again */
     private function settleFlags(array $candidates, array $pending, array $containers): void
     {
         $behind = array_column($pending, 'Image');

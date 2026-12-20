@@ -15,8 +15,9 @@ Inspired by Squid's CA Auto Update Applications. Written from scratch.
 ## What it does differently
 
 - **It decides by the image, not the flag.** After the pull it compares Docker's image IDs. A stuck "update
-  available" flag does not restart a container that is up to date, and a second container on the same tag is updated
-  too.
+  available" flag does not restart a container that is up to date. When every container on the tag runs the pulled
+  image, the run sets the flag right, so the Docker page reads up to date. A second container on the same tag is
+  updated too.
 - **Each container is down only for its own update.** Every image is pulled before any container stops. After its
   update, each container is checked by what Docker shows.
 - **Shared networks are kept.** Containers on another container's network (a VPN container, for example) are rebuilt

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- fix: the Docker page reads up to date when the run finds containers already on the newest image (#43)
+
 ## 2026.12.17.1 (beta)
 
 - Opening the settings page no longer copies CA Auto Update Applications' settings: choose Import settings to copy them

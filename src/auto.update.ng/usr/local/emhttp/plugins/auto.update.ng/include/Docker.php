@@ -164,22 +164,33 @@ final class Docker
         return $code === true && is_string($data['Id'] ?? null) ? $data['Id'] : null;
     }
 
-    /** Pulls a tag through Unraid's client. Null when Docker then has the tag's image, else why not. */
-    public function pull(string $tag): ?string
+    /** Pulls a tag through Unraid's client. Null when Docker then has the tag's image, else why not; $digest gets the digest Docker named, or null */
+    public function pull(string $tag, ?string &$digest = null): ?string
     {
         $error = null;
         $ended = false;
-        $this->client->pullImage($tag, function ($line) use (&$error, &$ended) {
+        $digest = null;
+        $this->client->pullImage($tag, function ($line) use (&$error, &$ended, &$digest) {
             $said = json_decode((string)$line, true);
             if (!is_array($said)) return;
             // Docker refuses a pull with "message" before the stream starts and with "error" inside it
             foreach (['error', 'message'] as $key) {
                 if (is_string($said[$key] ?? null) && $said[$key] !== '') $error ??= $said[$key];
             }
-            if (is_string($said['status'] ?? null) && str_starts_with($said['status'], 'Status: ')) $ended = true;
+            $status = is_string($said['status'] ?? null) ? $said['status'] : '';
+            if (str_starts_with($status, 'Status: ')) $ended = true;
+            if (preg_match('/^Digest: (sha256:[0-9a-f]{64})$/', $status, $m)) $digest = $m[1];
         });
         if ($error === null && !$ended) return 'Docker ended the pull without a result';
         if ($error === null && $this->imageOf($tag) === null) return 'Docker has no image for the tag after the pull';
         return $error;
+    }
+
+    /** Records a pulled digest as the tag's local version, as Unraid's own pull does. True when Unraid then reads the tag as up to date */
+    public function record(string $tag, string $digest): bool
+    {
+        $flags = new \DockerUpdate();
+        $flags->setUpdateStatus($tag, $digest);
+        return $flags->getUpdateStatus($tag) === true;
     }
 }

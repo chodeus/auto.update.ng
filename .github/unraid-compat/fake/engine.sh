@@ -8,3 +8,5 @@ dockerd "$here/fake/docker.php" serve > /var/log/dockerd.log 2>&1 &
 for _ in $(seq 100); do [ -s /var/run/dockerd.pid ] && break; sleep 0.1; done
 [ -s /var/run/dockerd.pid ] || fail "the fake Docker did not start: $(cat /var/log/dockerd.log)"
 remote() { php "$here/fake/docker.php" remote "$@" || fail "remote $*"; }
+# repush <tag>: the registry holds the tag's image under a new digest
+repush() { php "$here/fake/docker.php" repush "$1" || fail "repush $*"; }

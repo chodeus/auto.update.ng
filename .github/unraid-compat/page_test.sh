@@ -229,6 +229,16 @@ expect "apply update of a plugin: its alert cancelled" "$(browse "$calls"' const
 plg /tmp/plugins/app.plg 'name="app" version="2026.02.05"'
 expect "each plugin's picture, as Unraid's Plugins page finds it" "$(shown "$p//li/img/@src | $p//li/i/@class")" \
 	'/plugins/dynamix.plugin.manager/images/dynamix.plugin.manager.png|/plugins/auto.update.ng/images/pic.png|/plugins/local9/local9.png|aung-pic icon-hardware|/webGui/images/plg.png|aung-pic fa fa-wrench'
+# A plugin's title is its README's first line with text: a heading, else its first bold text that is not blank, else the line
+readmes=('**Black Box** — streams your syslog to the array'
+	$'<div id="acp-plugin-description" lang="en-US" dir="ltr">\n<p><strong data-acp-plugin-text="title">Appdata Cleanup Plus</strong></p>\n<p data-acp-plugin-text="summary">Finds appdata.</p>\n</div>'
+	$'<p align="center"><img src="logo.png"></p>\n\n# Folder View\n\n**Fast** folders' $'My Plugin\n=========\n\nThis plugin **requires** Unraid 7.'
+	'####CA Mover Tuning###' '# Zed **App** Pro' '# Ångström' '<B>Upper Case</B> — in capitals' $'<p>&nbsp;</p>\n<b>&nbsp;</b>**0** — a name that is a zero')
+titles=''; for readme in "${readmes[@]}"; do
+	printf '%s\n' "$readme" > $docroot/plugins/app/README.md; page; titles+="$(shown "$p//li[.//input/@value='app.plg']//div[@class='aung-main']/strong")|"
+done
+expect "each README's title" "${titles%|}" 'Black Box|Appdata Cleanup Plus|Folder View|My Plugin|CA Mover Tuning|Zed App Pro|Ångström|Upper Case|0'
+echo '**Zed App**' > $docroot/plugins/app/README.md; page
 expect 'the selected plugins are on' "$(switches "$p" checked) $(switches "$p" disabled)" 'app.plg local9.plg|Local10.plg'
 # Under All every switch is locked: on for what can be updated, with the saved choice kept. The owner of a network is gone
 engine DELETE '/containers/first?force=1' >/dev/null; saved '{"mode": "all", "selected": ["second", "api", "<i>gone</i>"]}' '{"mode": "all", "selected": ["app.plg", "old.plg"]}'

@@ -52,43 +52,30 @@ final class Plugins
         return str_ends_with($name, '.plg') ? self::title(self::folder(self::attributes($file), $name)) : $name;
     }
 
-    /**
-     * The name Unraid's Plugins page shows for the plugin whose folder is $name, else $name. A README leads with its name: as a
-     * Markdown heading on its first line with text (# Name, ####Name####), which wins over any bold text after it, or else in bold
-     * (**Name**, __Name__, <strong>Name</strong> or <b>Name</b>, tags in any case), often with its description on the same line:
-     * the first bold text near the top that is not blank is the name. With neither, its first line that has text once markup is
-     * taken off.
-     */
+    /** The name Unraid's Plugins page shows for the plugin whose folder is $name: its README's first line with text, as a heading, its first bold text, else whole; else $name */
     public static function title(string $name): string
     {
         $text = (string)@file_get_contents(self::DOCROOT . "/plugins/$name/README.md");
-        $lines = preg_split('~\R~', $text);
-        foreach ($lines as $line) {
-            if (trim($line) === '') continue;
-            if (preg_match('~^\s*#+(.*)$~', $line, $heading)) {
-                $title = self::plain($heading[1]);
-                if ($title !== '') return $title;
-            }
-            break;
-        }
-        // Each bold span in turn: the first that is more than blank. A capture is chosen by being set, so a name "0" stays a name
-        preg_match_all('~\*\*(.+?)\*\*|__(.+?)__|<(strong|b)\b[^>]*>(.+?)</\3\s*>~si', substr($text, 0, 600), $spans, PREG_SET_ORDER);
-        foreach ($spans as $m) {
-            $bold = ($m[1] ?? '') !== '' ? $m[1] : ((($m[2] ?? '') !== '') ? $m[2] : ($m[4] ?? ''));
-            $title = self::plain($bold);
-            if ($title !== '') return $title;
-        }
-        foreach ($lines as $line) {
+        // Not \R: without the u flag it also splits a UTF-8 character at a 0x85 byte
+        foreach (preg_split('~\r\n?|\n~', $text) as $line) {
             $title = self::plain($line);
-            if ($title !== '') return $title;
+            if ($title === '') continue;
+            if (str_starts_with(ltrim($line), '#')) return $title;
+            preg_match_all('~\*\*(.+?)\*\*|__(.+?)__|<(strong|b)\b[^>]*>(.*?)</\3\s*>~i', $line, $spans, PREG_SET_ORDER);
+            foreach ($spans as $span) {
+                // One capture is set and the others empty or absent: joined, not chosen by truth, so a bold "0" stays a name
+                $bold = self::plain($span[1] . ($span[2] ?? '') . ($span[4] ?? ''));
+                if ($bold !== '') return $bold;
+            }
+            return $title;
         }
         return $name;
     }
 
-    /** $line without HTML tags, entities, or Markdown's heading, bold and italic marks */
+    /** $line without HTML tags, entities, or Markdown's heading, bold and italic marks; a no-break space is a space */
     private static function plain(string $line): string
     {
-        $line = html_entity_decode(strip_tags($line), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $line = str_replace("\u{A0}", ' ', html_entity_decode(strip_tags($line), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
         return trim(str_replace(['**', '__'], '', $line), " \t\r#*");
     }
 

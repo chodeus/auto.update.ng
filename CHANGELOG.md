@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2026.12.22.1 (beta)
 
 - fix: the Docker page reads up to date when the run finds containers already on the newest image (#43)
 

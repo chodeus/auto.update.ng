@@ -42,10 +42,10 @@ JSDOM.fromURL(url, { runScripts: 'dangerously', resources: 'usable', virtualCons
     // How many help texts the page shows, in rows it shows; the user clicks a row's label: the first sentence of the help the row then shows
     helps: () => [...document.querySelectorAll('form.aung blockquote')].filter(help => open(help) && !help.closest('[hidden]')).length,
     help: async (form, label) => {
-      const button = [...form.querySelectorAll('.aung-row > button')].find(button => button.textContent === label);
-      button.click();
+      const help = [...form.querySelectorAll('.aung-row > .aung-help')].find(help => help.textContent === label);
+      help.click();
       await names.settled();
-      const text = button.parentElement.querySelector('blockquote');
+      const text = help.parentElement.querySelector('blockquote');
       return open(text) ? text.textContent.split('.')[0] : '';
     },
     list: form => {

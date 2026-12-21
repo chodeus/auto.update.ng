@@ -53,19 +53,32 @@ final class Plugins
     }
 
     /**
-     * The name Unraid's Plugins page shows for the plugin whose folder is $name, else $name. A README leads with its name in bold
-     * (**Name** in Markdown, <strong>Name</strong> in HTML), often with its description on the same line: the first bold text near
-     * the top is the name. With none, its first line that has text once markup is taken off.
+     * The name Unraid's Plugins page shows for the plugin whose folder is $name, else $name. A README leads with its name: as a
+     * Markdown heading on its first line with text (# Name, ####Name####), which wins over any bold text after it, or else in bold
+     * (**Name**, __Name__, <strong>Name</strong> or <b>Name</b>, tags in any case), often with its description on the same line:
+     * the first bold text near the top that is not blank is the name. With neither, its first line that has text once markup is
+     * taken off.
      */
     public static function title(string $name): string
     {
         $text = (string)@file_get_contents(self::DOCROOT . "/plugins/$name/README.md");
-        $top = substr($text, 0, 600);
-        if (preg_match('~\*\*(.+?)\*\*|__(.+?)__|<(strong|b)\b[^>]*>(.+?)</\3>~s', $top, $m)) {
-            $title = self::plain($m[1] ?: ($m[2] ?: $m[4]));
+        $lines = preg_split('~\R~', $text);
+        foreach ($lines as $line) {
+            if (trim($line) === '') continue;
+            if (preg_match('~^\s*#+(.*)$~', $line, $heading)) {
+                $title = self::plain($heading[1]);
+                if ($title !== '') return $title;
+            }
+            break;
+        }
+        // Each bold span in turn: the first that is more than blank. A capture is chosen by being set, so a name "0" stays a name
+        preg_match_all('~\*\*(.+?)\*\*|__(.+?)__|<(strong|b)\b[^>]*>(.+?)</\3\s*>~si', substr($text, 0, 600), $spans, PREG_SET_ORDER);
+        foreach ($spans as $m) {
+            $bold = ($m[1] ?? '') !== '' ? $m[1] : ((($m[2] ?? '') !== '') ? $m[2] : ($m[4] ?? ''));
+            $title = self::plain($bold);
             if ($title !== '') return $title;
         }
-        foreach (explode("\n", $text) as $line) {
+        foreach ($lines as $line) {
             $title = self::plain($line);
             if ($title !== '') return $title;
         }

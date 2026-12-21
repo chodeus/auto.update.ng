@@ -77,23 +77,35 @@ final class Page
         return '<p class="red-text" role="alert" data-defaults>' . self::esc($this->unread) . '. This page shows the defaults: Apply saves what it shows over that file.</p>';
     }
 
-    /** The panel above the settings: what the saved settings update and when, beside the last run */
+    /**
+     * The panel above the settings. Its top line: what the saved settings update and when; a quieter line under it; then the last
+     * run's time over one tile per outcome of that run, each with its count (and its names in a popup).
+     */
     public function summary(Choices $list): string
     {
-        return '<section class="aung-summary" aria-label="' . ($this->area === 'docker' ? 'Docker' : 'Plugin') . ' update summary">' . $this->headline($list)
-            . ' <div class="aung-run">' . $this->lastRun() . '</div></section>';
+        [$lead, $more] = $this->headline($list);
+        [$when, $body] = $this->lastRun($list);
+        return '<section class="aung-summary" aria-label="' . ($this->area === 'docker' ? 'Docker' : 'Plugin') . ' update summary">'
+            // The last run's time heads the panel, over the headline; its tiles go beside them when the width allows (the sheet)
+            // A space between the parts: text read out of the page (a screen reader, a copy) keeps its words apart
+            . "<div class=\"aung-lead\"><div class=\"aung-last\"><span>Last run</span> $when</div> " . $lead . ($more === '' ? '' : " <p class=\"aung-more\">$more</p>") . '</div>'
+            . " <div class=\"aung-run\">$body</div></section>";
     }
 
-    /** What the saved settings update, and when. Nothing when the settings file cannot be read (no schedule to tell) or while paused (no run follows it) */
-    private function headline(Choices $list): string
+    /**
+     * @return array{string, string} what the saved settings update and when (an h2), and the line under it. Both '' when the settings file
+     * cannot be read (no schedule to tell). While paused the line is said, marked paused: the banner above says why no run follows it.
+     */
+    private function headline(Choices $list): array
     {
-        if ($this->unread !== null || Guard::paused()) return '';
+        if ($this->unread !== null) return ['', ''];
         $s = $this->settings;
+        $paused = Guard::paused() ? ' <span class="aung-paused">Paused</span>' : '';
         [$things, $one, $whose, $more] = $this->area === 'docker'
             ? ['containers', 'container', 'Docker', 'One container at a time. A stopped container stays stopped.']
             : ['plugins', 'plugin', 'Plugin', 'Auto Update NG goes last when it is updated.'];
         if ($s['schedule'] === 'off') {
-            return "<div class=\"aung-lead\"><h2>$whose updates are <strong>off</strong>.</h2> <p>Pick a schedule below to turn them on. Your $one choices are kept.</p></div>";
+            return ["<h2>$whose updates are <strong>off</strong>.$paused</h2>", "Pick a schedule below to turn them on. Your $one choices are kept."];
         }
         $at = sprintf('at %02d:%02d', $s['hour'], $s['minute']);
         $when = match ($s['schedule']) {
@@ -105,7 +117,7 @@ final class Page
         // With no list to count: what the mode says
         $count = $list->count() ?? ($s['mode'] === 'all' ? 'all' : 'the selected');
         $wait = $this->area === 'plugins' ? ', <strong>' . ($s['delay'] === 0 ? 'with no wait' : "after a {$s['delay']} day wait") . '</strong>' : '';
-        return "<div class=\"aung-lead\"><h2>Updates <strong>$count</strong> $things <strong>$when</strong>$wait.</h2> <p>$more</p></div>";
+        return ["<h2>Updates <strong>$count</strong> $things <strong>$when</strong>$wait.$paused</h2>", $more];
     }
 
     /** The <option> elements of the select for $key, the saved value selected */
@@ -139,29 +151,50 @@ final class Page
         return self::esc((string)$this->settings[$key]);
     }
 
-    /** This area's last run as its record tells it, or why there is none to show */
-    private function lastRun(): string
+    /** How each outcome shows in its tile's popup: its class and Font Awesome icon */
+    private const OUTCOME_LOOK = ['updated' => ['aung-good', 'check-circle'], 'not updated' => ['aung-skip', 'minus-circle'],
+        'needs attention' => ['aung-alert', 'exclamation-triangle'], 'could not check' => ['aung-warn', 'question-circle']];
+
+    /**
+     * This area's last run as its record tells it, or why there is none to show.
+     * @return array{string, string} its time (for the top line), and its tiles: each outcome's count and label. A tile with names
+     * opens a popup over it (the sheet's :hover and :focus-within) with each name's picture and its reason.
+     */
+    private function lastRun(Choices $list): array
     {
-        $head = '<div class="aung-last"><span>Last run</span> ';
         $state = Report::kept($this->area);
         $run = $state->data;
-        if (!$run && !$state->unreadable) return "$head<span>None yet</span></div>";
+        if (!$run && !$state->unreadable) return ['<span>None yet</span>', ''];
         if (!is_int($run['time'] ?? null) || !is_array($run['counts'] ?? null) || !is_array($run['lines'] ?? null) || !is_string($run['ended'] ?? null)) {
-            return "$head<span class=\"orange-text\">" . self::esc($state->file) . ' could not be read</span></div>';
+            return ['<span class="orange-text">' . self::esc($state->file) . ' could not be read</span>', ''];
         }
-        $out = "$head<span>" . date(self::DATE, $run['time']) . '</span></div><div class="aung-counts">';
+        // Each outcome's names, in the run's order; a line that names no outcome stays out of the tiles
+        $titles = is_array($run['titles'] ?? null) ? $run['titles'] : [];
+        $names = [];
+        foreach (array_filter($run['lines'], 'is_string') as $line) {
+            [$name, $outcome, $reason] = Report::parse($line);
+            if ($outcome === null) continue;
+            $title = is_string($titles[$name] ?? null) ? $titles[$name] : $name;
+            // A missing picture keeps its place, so the names line up
+            $picture = $list->pictureOf($name) ?: '<span class="aung-pic aung-nopic"></span>';
+            $why = $reason === '' ? '' : '<span>' . self::esc($outcome === 'updated' ? "Updated $reason" : ucfirst($reason)) . '</span>';
+            $names[$outcome][] = "<li>$picture <div><b>" . self::esc($title) . '</b>' . ($why === '' ? '' : " $why") . '</div></li>';
+        }
+        $out = '<div class="aung-counts">';
+        $when = date('l j F, H:i', $run['time']);
         foreach (Report::OUTCOMES as $outcome) {
             $count = (int)($run['counts'][$outcome] ?? 0);
-            $out .= '<div' . ($outcome === 'needs attention' && $count > 0 ? ' class="aung-alert"' : '') . "><strong>$count</strong> <span>" . ucfirst($outcome) . '</span></div> ';
+            [$look, $icon] = self::OUTCOME_LOOK[$outcome];
+            $class = $count === 0 ? ' aung-zero' : " $look";
+            $pop = '';
+            if (!empty($names[$outcome])) {
+                $pop = " <div class=\"aung-tpop\" role=\"tooltip\"><div class=\"aung-tpop-head\"><i class=\"fa fa-$icon\" aria-hidden=\"true\"></i>"
+                    . " <div><b>$count " . self::esc($outcome) . "</b> <span>Last run, $when</span></div></div> <ul>" . implode(' ', $names[$outcome]) . '</ul></div>';
+            }
+            // The count and its label in their own box: what the tile says, apart from its popup
+            $out .= "<div class=\"aung-tile$class\"" . ($pop === '' ? '' : ' tabindex="0"') . "><div class=\"aung-num\"><strong>$count</strong> <span>" . ucfirst($outcome) . "</span></div>$pop</div> ";
         }
-        $out .= '</div> <ul>';
-        $titles = is_array($run['titles'] ?? null) ? $run['titles'] : [];
-        foreach (array_filter($run['lines'], 'is_string') as $line) {
-            [$name, $rest] = explode(': ', $line, 2) + [1 => ''];
-            $title = is_string($titles[$name] ?? null) ? $titles[$name] : $name;
-            $out .= '<li' . (Report::parse($line)[1] === 'needs attention' ? ' class="aung-alert"' : '') . '><strong>' . self::esc($title) . '</strong>' . ($rest === '' ? '' : ': ' . self::esc($rest)) . '</li> ';
-        }
-        return "$out</ul><p>Its log ended with: " . self::esc($run['ended']) . '</p>';
+        return ['<span>' . date(self::DATE, $run['time']) . '</span>', "$out</div><p class=\"aung-ended\">Its log ended with: " . self::esc($run['ended']) . '</p>'];
     }
 
     /** How long ago $time was: minutes, then hours, then days by the server's calendar */

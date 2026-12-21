@@ -2,15 +2,32 @@
 /* Colours are the theme's own where Unraid names them (from 7.1), else greys over the theme's background. Sizes in rem follow Unraid's font size setting. */
 .aung {
   --aung-panel: var(--title-header-background-color, rgba(128, 128, 128, .14));
-  --aung-line: var(--table-border-color, rgba(128, 128, 128, .25));
+  --aung-line: #c3c3c3;
   --aung-edge: color-mix(in srgb, currentColor 50%, transparent);
   --aung-muted: color-mix(in srgb, currentColor 80%, transparent);
+  --aung-faint: color-mix(in srgb, currentColor 62%, transparent);
+  --aung-card: color-mix(in srgb, currentColor 4%, transparent);
+  /* "On" is a quiet slate blue: it marks a choice without pulling the eye from the pictures */
+  --aung-on: color-mix(in srgb, #486dba 55%, #8a8a8a);
+  --aung-knob: #fff;
+  /* A link that acts: Unraid's blue */
+  --aung-link: #486dba;
+  /* A filled button: one blue that carries white text in every theme */
+  --aung-btn: rgb(79, 126, 176);
+  --aung-pop-bg: #fff;
+  /* Both popups' shadow: a wide soft one for depth, a tight one for a crisp edge */
+  --aung-pop-shadow: 0 14px 36px rgba(0, 0, 0, .32), 0 4px 10px rgba(0, 0, 0, .22), 0 0 0 1px rgba(0, 0, 0, .06);
+  /* The list: light cards on a grey panel */
+  --aung-card-bg: #fcfcfc;
+  --aung-name: #474747;
+  --aung-card-line: #d3d3d3;
+  --aung-list-bg: #e9e9e9;
   --aung-accent: color-mix(in srgb, #ff8c2f 60%, currentColor);
   --aung-alert: color-mix(in srgb, #e22828 70%, currentColor);
   --aung-good: color-mix(in srgb, #2e9d32 70%, currentColor);
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 16px;
 }
 /* From Unraid 7.1 the page names its theme: an accent and an alert that read well on a dark and on a light one */
 .Theme--black .aung,
@@ -18,33 +35,63 @@
   --aung-accent: #ff8c2f;
   --aung-alert: #ff6b4a;
   --aung-good: #6fbf73;
+  --aung-on: color-mix(in srgb, #5b85d9 55%, #9a9a9a);
+  --aung-link: #7ea2e8;
+  --aung-line: rgba(128, 128, 128, .35);
+  --aung-pop-bg: #262626;
+  --aung-pop-shadow: 0 14px 36px rgba(0, 0, 0, .7), 0 4px 10px rgba(0, 0, 0, .5), 0 0 0 1px rgba(255, 255, 255, .06);
+  --aung-card-bg: #2a2a2a;
+  --aung-name: #e4e4e4;
+  --aung-card-line: #3c3c3c;
+  --aung-list-bg: #1c1c1c;
 }
+.Theme--gray .aung { --aung-pop-bg: #2f3134; }
 .Theme--white .aung,
 .Theme--azure .aung {
   --aung-accent: #a84300;
   --aung-alert: #b3261e;
   --aung-good: #2e7d32;
 }
-/* The sections side by side as the width allows, three at most, then one under another */
+/* The sections side by side as the width allows, three at most, then one under another: each a panel with its title on top */
 .aung-columns {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
-  align-items: start;
-  gap: 20px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  align-items: stretch;
+  gap: 14px;
 }
+.aung-columns > section,
+.aung-choices {
+  box-sizing: border-box;
+  padding-bottom: 10px;
+  border: 1px solid var(--aung-line);
+  border-radius: 8px;
+}
+/* The list's popups may reach past its panel: only the small panels clip to their corners */
+.aung-columns > section { overflow: hidden; }
+/*
+ * A small panel is a grid of two columns: its labels' column as wide as its longest label, then the controls. Its rows take those
+ * columns (subgrid), so the labels line up in each panel and sit close to their controls; its title and note span both.
+ */
+.aung-columns > section {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-content: start;
+}
+.aung-columns > section > * { grid-column: 1 / -1; }
 .aung h3 {
   display: flex;
   align-items: center;
   gap: 8px;
   margin: 0;
-  padding: 8px 10px;
+  padding: 8px 14px;
   border-bottom: 1px solid var(--aung-line);
+  border-radius: 8px 8px 0 0;
   background: var(--aung-panel);
-  font-size: 1.4rem;
-  font-weight: normal;
+  font-size: 1.25rem;
+  font-weight: 600;
   line-height: 1.4;
-  letter-spacing: 1.8px;
-  text-transform: none;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
 }
 .aung-icon {
   flex: none;
@@ -56,29 +103,51 @@
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+/* A setting: its label, muted, then its control */
 .aung-row {
   display: grid;
-  grid-template-columns: 150px minmax(0, 1fr);
+  /* A browser without subgrid keeps a fixed label column */
+  grid-template-columns: 175px minmax(0, 1fr);
+  grid-template-columns: subgrid;
   align-items: center;
   justify-items: start;
-  gap: 0 20px;
-  min-height: 44px;
-  margin: 12px 10px 0;
+  gap: 0 16px;
+  min-height: 32px;
+  margin: 4px 14px 0;
 }
-.aung-row > :first-child { font-weight: 600; }
-/* A label with help: no <button>, so no theme's or custom sheet's button look can reach it (Tab.php) */
+.aung-row:first-of-type { margin-top: 8px; }
+.aung-row > :first-child { color: var(--aung-muted); }
+/* A label with help: no <button>, so no theme's button look can reach it (Tab.php) */
 .aung-help {
   display: flex;
   align-items: center;
-  min-height: 44px;
-  font-weight: 600;
+  min-height: 32px;
+  color: var(--aung-muted);
+  white-space: nowrap;
   cursor: help;
+  user-select: none;
+}
+.aung-help:hover { color: inherit; }
+/* A small ringed ? says the label has help */
+.aung-help::after {
+  content: "?";
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  margin-left: 6px;
+  border: 1px solid var(--aung-edge);
+  border-radius: 50%;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1;
 }
 .aung-row > blockquote {
   grid-column: 1 / -1;
   box-sizing: border-box;
   width: auto;
-  margin: 12px 0 0;
+  margin: 6px 0 4px;
 }
 .aung-row select,
 .aung-row input[type=text],
@@ -90,8 +159,8 @@
 }
 .aung-row > select,
 .aung-row > input[type=text],
-.aung-mode { width: min(100%, 280px); }
-.aung-row > select[name=day] { width: min(100%, 150px); }
+.aung-mode { width: min(100%, 240px); }
+.aung-row > select[name=day] { width: min(100%, 120px); }
 /* A script's path has no break point of its own */
 .aung-row code { overflow-wrap: anywhere; }
 .aung-pair {
@@ -102,17 +171,21 @@
 .aung-pair select,
 .aung-pair input { width: 64px; }
 .aung-columns p {
-  margin: 12px 10px 0;
+  margin: 0 14px 0;
   color: var(--aung-muted);
+  font-size: 1.2rem;
 }
+/* All or Selected: one control in two halves, the chosen half filled */
 .aung-mode {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+  border: 1px solid var(--aung-edge);
+  border-radius: 6px;
+  overflow: hidden;
 }
+.aung-mode label + label { border-left: 1px solid var(--aung-edge); }
 .aung-mode label {
   position: relative;
-  flex: 1 1 80px;
+  flex: 1 1 0;
   margin: 0;
 }
 .aung-mode input {
@@ -131,16 +204,16 @@
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  min-height: 44px;
-  padding: 6px 10px;
-  border: 1px solid var(--aung-edge);
-  border-radius: 4px;
+  min-height: 30px;
+  padding: 2px 12px;
   color: var(--aung-muted);
+  transition: background-color .15s, color .15s;
 }
+.aung-mode label:hover span { color: inherit; }
 .aung-mode input:checked + span {
-  border-color: var(--brand-orange, #ff8c2f);
-  background: var(--aung-panel);
-  color: inherit;
+  background: var(--aung-btn);
+  color: #fff;
+  font-weight: 600;
 }
 .aung input[role=switch] {
   appearance: none;
@@ -148,13 +221,13 @@
   flex: none;
   position: relative;
   box-sizing: border-box;
-  width: 40px;
+  width: 36px;
   height: 20px;
-  margin: 12px 10px 12px 0;
+  margin: 6px 0;
   border: 1px solid var(--aung-edge);
-  border-radius: 4px;
+  border-radius: 10px;
   color: inherit;
-  background: color-mix(in srgb, currentColor 22%, transparent);
+  background: color-mix(in srgb, currentColor 14%, transparent);
   vertical-align: middle;
   cursor: pointer;
   transition: background-color .15s;
@@ -166,29 +239,48 @@
   left: 1px;
   width: 16px;
   height: 16px;
-  border-radius: 3px;
+  border-radius: 50%;
   background: #fafafa;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .3);
   transition: transform .15s;
 }
 .aung input[role=switch]:checked {
-  border-color: #486dba;
-  background: #486dba;
+  border-color: transparent;
+  background: var(--aung-on);
 }
-.aung input[role=switch]:checked::before { transform: translateX(20px); }
+.aung input[role=switch]:checked::before {
+  background: var(--aung-knob);
+  transform: translateX(16px);
+}
 .aung input[role=switch]:disabled { opacity: .45; cursor: default; }
 .aung input[role=switch]:focus-visible,
 .aung-mode input:focus-visible + span,
+.aung-picbox:focus-visible,
+.aung-flag:focus-visible,
 .aung-help:focus-visible { outline: 2px solid #ff8c2f; outline-offset: 2px; }
+/* Apply and Done: the page's two actions, a size up from Unraid's buttons */
 .aung-foot {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
-  padding-top: 12px;
-  border-top: 1px solid var(--aung-line);
+  padding-top: 6px;
+  border-top: none;
 }
+/* Unraid's tab panel above this page's forms: a little less room on top */
+.tab-content:has(> form.aung, > .aung) { padding-top: .75rem; }
+/* Every text line of the page's inputs and lists, one grey */
+.aung input[type=text],
+.aung input[type=number],
+.aung select { border-bottom-color: #959595; }
 .aung-foot button,
-.aung-foot input { margin: 0; }
+.aung-foot input {
+  min-width: 120px;
+  min-height: 38px;
+  margin: 0;
+  padding: 6px 28px;
+  font-size: 1.35rem;
+}
 .aung-status { color: var(--aung-muted); }
 /* A row and a list item have a display of their own here: the hidden attribute must still win */
 .aung [hidden] { display: none !important; }
@@ -196,7 +288,7 @@
 .aung-notice {
   padding: 10px 14px;
   border: 1px solid rgba(128, 128, 128, .5);
-  border-radius: 4px;
+  border-radius: 8px;
 }
 /* A warning names its own colours: it reads the same in every theme */
 .aung-banner {
@@ -214,27 +306,39 @@
 .aung-notice ul { margin: 6px 0 0; }
 .aung-dismiss,
 .aung-dismiss button { margin: 0; }
+/* The summary: the headline with the last run's time on one line, a quieter line under it, then a tile per outcome */
+/* Two columns while the width allows: the headline, and the last run at the right; then one under the other */
 .aung-summary {
   display: flex;
   flex-wrap: wrap;
-  gap: 20px 48px;
-  padding: 20px;
-  border-radius: 4px;
+  /* Side by side, the last run's column is as tall as the headline's: its tiles grow to fill it (below) */
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 12px 32px;
+  padding: 10px 18px;
+  border: 1px solid var(--aung-line);
+  border-radius: 8px;
   background: var(--aung-panel);
 }
 .aung-lead {
   display: flex;
-  flex: 1 1 320px;
+  flex: 1 1 380px;
   flex-direction: column;
-  justify-content: center;
-  gap: 8px;
+  gap: 4px;
+  min-width: 0;
+}
+.aung-run {
+  display: flex;
+  flex: 0 1 600px;
+  flex-direction: column;
   min-width: 0;
 }
 .aung-lead h2 {
+  min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
-  font-size: 2.4rem;
+  font-size: 2rem;
   font-weight: normal;
   line-height: 1.3;
   letter-spacing: normal;
@@ -242,25 +346,33 @@
   text-wrap: balance;
 }
 .aung-lead h2 strong,
-.aung-not .aung-note,
 .aung-choices > .aung-problem,
 .aung-last .orange-text { color: var(--aung-accent); }
-.aung-summary p {
-  margin: 0;
-  color: var(--aung-muted);
+.aung-lead h2 strong { font-weight: 600; }
+/* Said while paused: a small pill before the headline */
+.aung-paused {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 10px;
+  background: #e68a00;
+  color: #fff;
+  font-size: 1.1rem;
+  font-weight: 600;
+  letter-spacing: .6px;
+  text-transform: uppercase;
+  vertical-align: middle;
 }
-.aung-run {
-  display: flex;
-  flex: 1 1 380px;
-  flex-direction: column;
-  gap: 10px;
-  min-width: 0;
-}
+/* When the last run was, over the headline. --aung-last-gap: the space between this line and the headline under it */
+.aung-summary { --aung-last-gap: 6px; }
 .aung-last {
   display: flex;
   flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 4px 12px;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin: 0 0 var(--aung-last-gap);
+  color: var(--aung-muted);
+  font-size: 1.2rem;
 }
 .aung-last span:first-child {
   font-size: 1.1rem;
@@ -268,44 +380,203 @@
   letter-spacing: 1.8px;
   text-transform: uppercase;
 }
-.aung-last span + span,
-.aung-counts span,
-.aung-run ul,
-.aung-run p,
-.aung-state,
-.aung-facts,
-.aung-note,
-.aung-result {
-  color: var(--aung-muted);
-  font-size: 1.2rem;
-}
-.aung-counts {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
-}
-.aung-counts div {
-  display: flex;
-  flex-direction: column;
-}
-.aung-counts strong {
-  font-size: 2.2rem;
-  line-height: 1.2;
-}
-.aung-run .aung-alert,
-.aung-counts .aung-alert strong { color: var(--aung-alert); }
-.aung-run li,
-.aung-run p,
-.aung-last span { overflow-wrap: anywhere; }
-.aung-run ul {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+.aung-summary p {
   margin: 0;
-  padding: 10px 0 0;
-  border-top: 1px solid var(--aung-edge);
+  color: var(--aung-muted);
+}
+.aung-more { font-size: 1.25rem; }
+.aung-ended {
+  margin-top: 2px !important;
+  font-size: 1.1rem;
+  opacity: .8;
+}
+/* One small tile per outcome: its count over its label. A tile with names opens a popup with them */
+.aung-counts {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 10px;
+  margin-top: 0;
+  margin-left: -2px;
+}
+/* Tiles share the width evenly and shrink with it, never below what their label needs: then they wrap */
+.aung-counts .aung-tile {
+  --aung-tone: currentColor;
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: max-content;
+  box-sizing: border-box;
+  padding: 3px 16px;
+  border: 1px solid var(--aung-line);
+  border-radius: 6px;
+  background: var(--aung-pop-bg);
+  text-align: center;
+  transition: border-color .15s;
+}
+/* The count over its label, centred */
+.aung-num {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.aung-num > strong {
+  font-size: 2.5rem;
+  font-weight: 600;
+  line-height: 1;
+}
+.aung-num > span {
+  margin-top: 4px;
+  color: var(--aung-muted);
+  font-size: 1.15rem;
+  white-space: nowrap;
+}
+.aung-tile.aung-zero .aung-num { opacity: .55; }
+/* Each outcome's colour: the count, and the popup's sign */
+.aung-tile.aung-good { --aung-tone: var(--aung-good); }
+.aung-tile.aung-skip { --aung-tone: var(--aung-muted); }
+.aung-tile.aung-alert { --aung-tone: var(--aung-alert); border-color: color-mix(in srgb, var(--aung-alert) 45%, transparent); }
+.aung-tile.aung-warn { --aung-tone: var(--aung-accent); }
+.aung-tile.aung-alert .aung-num > strong,
+.aung-tile.aung-alert .aung-num > span { color: var(--aung-alert); }
+.aung-tile[tabindex] { cursor: help; }
+.aung-tile[tabindex]:hover,
+.aung-tile[tabindex]:focus-visible { z-index: 20; border-color: var(--aung-on); outline: none; }
+/* The tile's popup: as the cards' one, it opens a moment after the pointer rests, and the pointer can cross into it */
+.aung-tpop {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 20;
+  display: none;
+  box-sizing: border-box;
+  width: min(360px, 90vw);
+  padding: 0 0 6px;
+  border: 1px solid var(--aung-line);
+  border-radius: 10px;
+  background: var(--aung-pop-bg);
+  box-shadow: var(--aung-pop-shadow);
+  color: var(--aung-text-color, inherit);
+  text-align: left;
+  cursor: default;
+  opacity: 0;
+  transform: translateY(-6px);
+  transition: opacity .16s ease .45s, transform .16s ease .45s, display .16s allow-discrete .45s;
+}
+/* A bridge over the gap up to the tile, as the cards' popups have */
+.aung-tpop::after {
+  content: "";
+  position: absolute;
+  top: -10px;
+  left: 0;
+  right: 0;
+  height: 10px;
+}
+.aung-tpop::before {
+  content: "";
+  position: absolute;
+  top: -6px;
+  left: 30px;
+  width: 10px;
+  height: 10px;
+  border-top: 1px solid var(--aung-line);
+  border-left: 1px solid var(--aung-line);
+  background: var(--aung-pop-bg);
+  transform: rotate(45deg);
+}
+/* The right-hand tiles open their popup to the left, so it stays on the page */
+.aung-tile:nth-last-child(-n+2) .aung-tpop {
+  left: auto;
+  right: 0;
+}
+.aung-tile:nth-last-child(-n+2) .aung-tpop::before {
+  left: auto;
+  right: 30px;
+}
+.aung-tile:hover .aung-tpop,
+.aung-tile:focus-within .aung-tpop {
+  display: block;
+  opacity: 1;
+  transform: none;
+  transition: opacity .18s ease .3s, transform .18s ease .3s, display 0s allow-discrete .3s;
+}
+@starting-style {
+  .aung-tile:hover .aung-tpop,
+  .aung-tile:focus-within .aung-tpop { opacity: 0; transform: translateY(-6px); }
+}
+/* Its head: the outcome's sign in its colour, the count and when */
+.aung-tpop-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--aung-line);
+  border-radius: 10px 10px 0 0;
+  background: color-mix(in srgb, var(--aung-tone) 8%, var(--aung-pop-bg));
+}
+.aung-tpop-head > i {
+  flex: none;
+  color: var(--aung-tone);
+  font-size: 2.4rem;
+}
+.aung-tpop-head div {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.aung-tpop-head b {
+  font-size: 1.5rem;
+  font-weight: 600;
+  text-transform: capitalize;
+}
+.aung-tpop-head span {
+  color: var(--aung-faint);
+  font-size: 1.1rem;
+}
+/* Its names: picture, name, and the reason under it */
+.aung-tpop ul {
+  max-height: 320px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px 0 0;
   list-style: none;
 }
+.aung-tpop li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 16px;
+}
+.aung-tpop li + li { border-top: 1px solid color-mix(in srgb, var(--aung-line) 55%, transparent); }
+.aung-tpop .aung-pic {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+}
+.aung-tpop i.aung-pic { font-size: 18px; }
+.aung-tpop li > div {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.aung-tpop li b {
+  font-size: 1.35rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.aung-tpop li span {
+  color: var(--aung-muted);
+  font-size: 1.15rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.aung-tile.aung-alert .aung-tpop li span { color: var(--aung-alert); }
+.aung-tile.aung-warn .aung-tpop li span { color: var(--aung-accent); }
 .aung-choices h3 {
   flex-wrap: wrap;
   justify-content: space-between;
@@ -318,102 +589,379 @@
 }
 .aung-count {
   color: var(--aung-muted);
-  font-size: 1.3rem;
+  font-size: 1.2rem;
+  font-weight: normal;
   letter-spacing: normal;
+  text-transform: none;
 }
 .aung-choices > p {
   margin: 0;
-  padding: 16px 10px;
+  padding: 16px 14px 0;
   color: var(--aung-muted);
 }
 .aung-find {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 10px 0;
+  padding: 12px 14px 0;
 }
 .aung-find .aung-filter {
   flex: 1 1 auto;
   box-sizing: border-box;
   min-width: 0;
-  max-width: 400px;
-  min-height: 44px;
+  max-width: 360px;
+  min-height: 34px;
   margin: 0;
 }
-/* Newspaper columns: the rows read down, then across, and a row never splits */
+/* The list: one card per container or plugin, as many across as the width allows */
 .aung-choices ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr));
+  gap: 8px;
   margin: 0;
-  padding: 0 10px;
+  padding: 12px 14px 0;
   list-style: none;
-  columns: 360px 3;
-  column-gap: 32px;
 }
+/* A card: the picture leads, the name and its switch head the text, one quiet line under it */
 .aung-choices li {
+  position: relative;
   display: flex;
-  align-items: flex-start;
-  gap: 10px;
+  align-items: center;
+  gap: 12px;
   box-sizing: border-box;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--aung-line);
-  break-inside: avoid;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--aung-card-line);
+  border-radius: 8px;
+  background: var(--aung-card-bg);
+  transition: border-color .15s;
 }
+/* The cards sit on a slightly darker panel so each reads as its own */
+.aung-choices { background-color: var(--aung-list-bg); }
+.aung-choices li:hover {
+  z-index: 5;
+  border-color: var(--aung-on);
+}
+/* A card the run skips steps back, so the ones it updates keep the eye: its picture greys, its text fades */
+.aung-choices li:has(input[role=switch]:not(:checked)) .aung-picbox .aung-pic {
+  filter: grayscale(1);
+  opacity: .45;
+}
+.aung-choices li:has(input[role=switch]:not(:checked)) .aung-main { opacity: .6; }
+.aung-choices li:has(input[role=switch]:not(:checked)) { background: transparent; }
+/* One a run cannot update steps back too */
+.aung-choices li.aung-not .aung-picbox .aung-pic { filter: grayscale(1); opacity: .45; }
 .aung-choices li label {
   display: flex;
   flex: none;
-  align-self: center;
   margin: 0;
   cursor: pointer;
 }
-.aung-choices li input[role=switch] { margin: 0 2px; }
+/* The card's switch is smaller than a setting's: secondary to the picture and name */
+.aung-choices li input[role=switch] {
+  width: 30px;
+  height: 16px;
+  margin: 0;
+}
+.aung-choices li input[role=switch]::before {
+  width: 12px;
+  height: 12px;
+}
+.aung-choices li input[role=switch]:checked::before { transform: translateX(14px); }
+/* The picture opens the popup: a hint of a pointer, and a lift on hover */
+.aung-picbox {
+  display: flex;
+  flex: none;
+  border-radius: 6px;
+  cursor: help;
+  transition: transform .2s;
+}
+.aung-picbox:hover { transform: scale(1.06); }
 /* Unraid's own picture: a .png, or an icon font on a tile */
 .aung-pic {
   flex: none;
-  align-self: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 4px;
+  width: 42px;
+  height: 42px;
+  border-radius: 6px;
   object-fit: contain;
 }
 i.aung-pic {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 22px;
-  background: color-mix(in srgb, currentColor 12%, transparent);
+  font-size: 28px;
+  background: color-mix(in srgb, currentColor 10%, transparent);
 }
-.aung-main,
-.aung-side {
+.aung-main {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   min-width: 0;
 }
-.aung-main { flex: 1 1 auto; }
-/* Unraid's update status, right-aligned so the column lines up */
-.aung-side {
-  flex: none;
-  align-items: flex-end;
-  font-size: 1.25rem;
-  text-align: right;
-  white-space: nowrap;
+.aung-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 20px;
+  color: var(--aung-name);
 }
-.aung-version { font-variant-numeric: tabular-nums; }
-.aung-apply { white-space: nowrap; cursor: pointer; }
+/* Two lines at most: a long title cannot stretch a row of cards */
 .aung-choices li strong {
-  font-size: 1.4rem;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  min-width: 0;
+  font-size: 1.45rem;
+  font-weight: 600;
+  line-height: 1.3;
   overflow-wrap: anywhere;
+}
+/* The second line: state, then Unraid's update status (or the link that applies it), then the sign */
+.aung-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  min-width: 0;
+  margin-top: -4px;
+  color: var(--aung-faint);
+  font-size: 1.2rem;
 }
 .aung-state {
   display: flex;
+  flex: none;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
 }
-.aung-facts,
-.aung-note,
-.aung-result { overflow-wrap: anywhere; }
+.aung-side {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+}
+.aung-version {
+  color: var(--aung-faint);
+  font-variant-numeric: tabular-nums;
+}
+/* "update ready" is the link that applies it: blue, as a link reads */
+.aung-apply,
+.aung-ready {
+  color: var(--aung-link);
+  white-space: nowrap;
+}
+.aung-apply { cursor: pointer; }
+.aung-apply:hover { text-decoration: underline; }
+.aung-flag {
+  display: inline-flex;
+  margin-left: auto;
+  cursor: help;
+}
+.aung-flag.aung-warn { color: var(--aung-accent); }
+.aung-flag.aung-alert { color: var(--aung-alert); }
+/*
+ * The popup: it opens a moment after the pointer rests on the picture or the sign, and closes a moment after it leaves,
+ * so passing over a card opens nothing and the pointer can cross the gap into it. Keyboard focus opens it too.
+ */
+.aung-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 10;
+  box-sizing: border-box;
+  padding: 12px 14px;
+  border: 1px solid var(--aung-line);
+  border-radius: 8px;
+  background: var(--aung-pop-bg);
+  box-shadow: var(--aung-pop-shadow);
+  font-size: 1.2rem;
+  /* Closed it takes no room at all: a hidden popup under the last row would make the page taller than its content */
+  display: none;
+  opacity: 0;
+  transform: translateY(-6px);
+  /* It waits a little before it closes: time for the pointer to reach it */
+  transition: opacity .16s ease .45s, transform .16s ease .45s, display .16s allow-discrete .45s;
+}
+/*
+ * An invisible bridge from the picture to the popup: part of the popup, so the pointer on its way from the picture over the rest of
+ * the card still keeps it open. Only as wide as the picture's column, so the card's switch stays free to click.
+ */
+.aung-pop::after {
+  content: "";
+  position: absolute;
+  top: -76px;
+  left: 0;
+  width: 72px;
+  height: 76px;
+}
+.aung-choices li.aung-up .aung-pop::after {
+  top: auto;
+  bottom: -76px;
+}
+/* Above the card when the window has no room below it: settings.js sets aung-up */
+.aung-choices li.aung-up .aung-pop {
+  top: auto;
+  bottom: calc(100% + 6px);
+  transform: translateY(6px);
+}
+.aung-choices li.aung-up .aung-pop::before {
+  top: auto;
+  bottom: -6px;
+  border: 0;
+  border-right: 1px solid var(--aung-line);
+  border-bottom: 1px solid var(--aung-line);
+}
+/* A small arrow up to the picture */
+.aung-pop::before {
+  content: "";
+  position: absolute;
+  top: -6px;
+  left: 28px;
+  width: 10px;
+  height: 10px;
+  border-top: 1px solid var(--aung-line);
+  border-left: 1px solid var(--aung-line);
+  background: var(--aung-pop-bg);
+  transform: rotate(45deg);
+}
+.aung-choices li:has(.aung-picbox:hover, .aung-flag:hover, .aung-pop:hover, .aung-picbox:focus-visible, .aung-flag:focus-visible) .aung-pop {
+  display: block;
+  opacity: 1;
+  transform: none;
+  transition: opacity .18s ease .35s, transform .18s ease .35s, display 0s allow-discrete .35s;
+}
+/* Where it starts from as it opens: faded, a little off its place */
+@starting-style {
+  .aung-choices li:has(.aung-picbox:hover, .aung-flag:hover, .aung-pop:hover, .aung-picbox:focus-visible, .aung-flag:focus-visible) .aung-pop {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  .aung-choices li.aung-up:has(.aung-picbox:hover, .aung-flag:hover, .aung-pop:hover, .aung-picbox:focus-visible, .aung-flag:focus-visible) .aung-pop {
+    transform: translateY(6px);
+  }
+}
+.aung-choices li:has(.aung-pop:hover, .aung-picbox:hover, .aung-flag:hover) { z-index: 6; }
+/* The popup's head: the picture larger than on the card, the title beside it */
+.aung-pop-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--aung-line);
+}
+.aung-pop-head .aung-pic {
+  width: 64px;
+  height: 64px;
+  border-radius: 8px;
+}
+.aung-pop-head i.aung-pic { font-size: 36px; }
+/* A plugin's description, from its README: under the title, before the facts; the head's divider moves below it */
+.aung-pop-head:has(+ .aung-pop-desc) {
+  margin-bottom: 8px;
+  padding-bottom: 0;
+  border-bottom: none;
+}
+.aung-pop-desc {
+  margin: -2px 0 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--aung-line);
+  color: var(--aung-muted);
+  font-size: 1.2rem;
+  line-height: 1.45;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.aung-pop-title {
+  min-width: 0;
+  font-size: 1.55rem;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.aung-pop dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 0;
+}
+.aung-pop dt {
+  float: none;
+  width: auto;
+  margin: 0;
+  padding: 0;
+  text-align: left;
+  color: var(--aung-muted);
+  font-size: 1.2rem;
+  font-weight: 700;
+  letter-spacing: .4px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+/* Unraid lays out every dd of its settings forms as a flex row with a pseudo-element in front: none of that here */
+.aung-pop dd::before,
+.aung-pop dd::after,
+.aung-pop dt::before { content: none; display: none; }
+.aung-pop dd {
+  display: block;
+  margin: 0;
+  padding: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.aung-pop dd.aung-pop-status > span {
+  display: inline-block;
+  margin-right: 10px;
+  white-space: nowrap;
+}
+.aung-pop .aung-note,
+.aung-pop .aung-result {
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: color-mix(in srgb, currentColor 6%, transparent);
+  overflow-wrap: anywhere;
+}
+.aung-pop .aung-note { color: var(--aung-accent); }
+.aung-pop .aung-result span {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--aung-faint);
+  font-size: 1.05rem;
+  letter-spacing: .4px;
+  text-transform: uppercase;
+}
 .aung-result.aung-good { color: var(--aung-good); }
 .aung-result.aung-alert { color: var(--aung-alert); }
 .aung-result.aung-warn { color: var(--aung-accent); }
+/* The popup's foot: Update now as a small filled button, then any link */
+.aung-pop-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-top: 12px;
+}
+.aung-pop .aung-pop-update {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 6px;
+  background: var(--aung-btn);
+  color: #fff;
+  font-weight: 600;
+  text-decoration: none;
+  transition: filter .15s;
+}
+.aung-pop .aung-pop-update:hover {
+  filter: brightness(1.12);
+  text-decoration: none;
+}
 /* The Log tab: each area's lines in a box that scrolls, long lines wrapped */
 .aung-log p { margin: 10px; }
 .aung-log pre {
@@ -422,7 +970,7 @@ i.aung-pic {
   margin: 0;
   padding: 8px 10px;
   border: 1px solid var(--aung-line);
-  border-radius: 4px;
+  border-radius: 6px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -441,5 +989,9 @@ i.aung-pic {
 }
 @media (prefers-reduced-motion: reduce) {
   .aung input[role=switch],
-  .aung input[role=switch]::before { transition: none; }
+  .aung input[role=switch]::before,
+  .aung-mode span,
+  .aung-picbox,
+  .aung-pop,
+  .aung-choices li { transition: none; }
 }

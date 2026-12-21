@@ -23,7 +23,7 @@ final class Choices
     private int $here = 0;
 
     /**
-     * @param ?list<array{name: string, title: string, state: string, detail: string, can: bool, notes: list<string>, picture: string, status: string}> $rows null with $problem: there is no list
+     * @param ?list<array{name: string, title: string, state: string, detail: string, can: bool, notes: list<string>, picture: string, status: string, facts: list<array{string, string}>, link: ?array{string, string}}> $rows null with $problem: there is no list
      * @param array<string, array{string, string, int}> $results Report::results() of the last run
      */
     private function __construct(private string $title, private array $settings, private ?array $rows, private string $problem = '', private array $results = [])
@@ -35,6 +35,13 @@ final class Choices
             $this->can += (int)$row['can'];
             $this->on += (int)($row['can'] && ($all || in_array($row['name'], $settings['selected'], true)));
         }
+    }
+
+    /** The picture a row shows for $name, for the summary's popups; '' when the list has no such row (one removed since the run) */
+    public function pictureOf(string $name): string
+    {
+        foreach ($this->rows ?? [] as $row) if ($row['name'] === $name) return $row['picture'];
+        return '';
     }
 
     /** "N of M": how many of this server's containers or plugins a run updates. Null when there is no list */
@@ -61,8 +68,10 @@ final class Choices
                 if (is_file(Hooks::DIR . "/$kind/$name")) $notes[] = "Own script $kind its update";
             }
             $state = $c['Running'] ? ($c['Paused'] ? 'paused' : 'started') : 'stopped';
+            $facts = [['Image', (string)$c['Image']], ['Managed by', isset($c['ComposeProject']) ? "Compose ({$c['ComposeProject']})" : ($c['Manager'] === 'dockerman' ? 'Unraid template' : '3rd party')]];
             $rows[] = ['name' => $name, 'title' => $name, 'state' => $state, 'detail' => (string)$c['Image'], 'can' => $why === null, 'notes' => $notes,
-                'picture' => self::picture($c['Picture'], self::QUESTION), 'status' => self::dockerStatus($c, $why === null)];
+                'picture' => self::picture($c['Picture'], self::QUESTION), 'status' => self::dockerStatus($c, $why === null), 'facts' => $facts, 'link' => null,
+                'description' => ''];
         }
         return new self('Containers', $settings, $rows, '', Report::results('docker'));
     }
@@ -74,7 +83,7 @@ final class Choices
         if ($c['Manager'] !== 'dockerman') return self::flag('', 'docker', isset($c['ComposeProject']) ? 'Compose' : '3rd Party');
         return match ($c['Updated']) {
             'true' => self::flag('green-text', 'check', 'up-to-date'),
-            'false' => self::flag('orange-text', 'flash', 'update ready') . ($can ? self::update('docker', (string)$c['Name'], (string)$c['Name']) : ''),
+            'false' => $can ? self::update('docker', (string)$c['Name'], (string)$c['Name']) : self::flag('orange-text', 'flash', 'update ready'),
             default => self::flag('orange-text', 'unlink', 'not available'),
         };
     }
@@ -84,11 +93,11 @@ final class Choices
         return "<span class=\"$colour\"><i class=\"fa fa-$icon fa-fw\" aria-hidden=\"true\"></i> $words</span>";
     }
 
-    /** Unraid's "apply update" link under its update-ready flag (DockerContainers.php): settings.js asks Unraid's question, shows $alert, then runs Unraid's update */
+    /** The update-ready flag as the link that runs Unraid's update (DockerContainers.php): settings.js asks Unraid's question, shows $alert, then runs it */
     private static function update(string $kind, string $name, string $title, string $alert = ''): string
     {
-        return "<a class=\"exec aung-apply\" href=\"#\" data-kind=\"$kind\" data-name=\"" . Page::esc($name) . '" data-title="' . Page::esc($title)
-            . ($alert === '' ? '' : '" data-alert="' . Page::esc($alert)) . '"><i class="fa fa-cloud-download fa-fw" aria-hidden="true"></i> apply update</a>';
+        return "<a class=\"exec aung-apply\" href=\"#\" title=\"Apply this update now\" data-kind=\"$kind\" data-name=\"" . Page::esc($name) . '" data-title="' . Page::esc($title)
+            . ($alert === '' ? '' : '" data-alert="' . Page::esc($alert)) . '"><i class="fa fa-cloud-download fa-fw" aria-hidden="true"></i> update ready</a>';
     }
 
     /** The picture Unraid's own page shows beside a name: its .png, else its icon font, else $generic */
@@ -117,10 +126,17 @@ final class Choices
             }
             [$colour, $icon] = self::PLUGIN_FLAGS[$status = $plugins->status($name, $plg)];
             $title = Plugins::title($plugin);
+            $version = ($plg['version'] ?? '') ?: 'unknown';
+            $facts = [['File', $name], ['Version', $version]];
+            if (($plg['author'] ?? '') !== '') $facts[] = ['Author', $plg['author']];
+            $support = $plg['support'] ?? '';
             $rows[] = ['name' => $name, 'title' => $title, 'state' => '', 'detail' => $name, 'can' => $can, 'notes' => $notes,
                 'picture' => self::picture(Plugins::icon($plugin, $plg['icon'] ?? ''), Plugins::GENERIC),
-                'status' => '<span class="aung-version">' . Page::esc(($plg['version'] ?? '') ?: 'unknown') . '</span>' . self::flag($colour, $icon, $status)
-                    . ($status === 'update ready' ? self::update('plugin', $name, $title, Plugins::alert($plg)) : '')];
+                'status' => '<span class="aung-version">' . Page::esc($version) . '</span>'
+                    . ($status === 'update ready' ? self::update('plugin', $name, $title, Plugins::alert($plg)) : self::flag($colour, $icon, $status)),
+                'facts' => $facts, 'link' => preg_match('~^https?://~', $support) ? ['Support thread', $support] : null,
+                // What it does, from its README as Unraid's Plugins page shows it: for the popup
+                'description' => Plugins::description($plugin)];
         }
         usort($rows, fn(array $a, array $b) => strnatcasecmp($a['title'], $b['title']));
         return new self('Plugins', $settings, $rows, '', Report::results('plugins'));
@@ -144,7 +160,11 @@ final class Choices
         return "$title<ul>$items</ul><p class=\"aung-none\" hidden>No $one matches that filter.</p>$kept</section>";
     }
 
-    /** One row: its switch and picture, its title, state, detail, notes and last result, then Unraid's update status */
+    /**
+     * One card, two lines: the picture, the title with its switch, then the state and Unraid's update status, with a warning sign when
+     * there is something to read. Everything else is in a popup that opens over the picture or the sign (the sheet's :has and :hover).
+     * No <strong> in the popup: settings.js's filter reads the title as the row's first <strong>, and the detail from .aung-facts.
+     */
     private function row(array $row, bool $all): string
     {
         $chosen = in_array($row['name'], $this->settings['selected'], true);
@@ -153,22 +173,54 @@ final class Choices
         $switch = ($all ? $row['can'] : $chosen) ? ' checked' : '';
         if ($all || !($row['can'] || $chosen)) $switch .= ' disabled';
         if ($chosen) $switch .= ' data-chosen';
-        $out = '<li' . ($row['can'] ? '' : ' class="aung-not"') . "><label><input type=\"checkbox\" role=\"switch\" name=\"selected\" value=\"$name\" aria-label=\"Update $title\"$switch></label>"
-            . "{$row['picture']} <div class=\"aung-main\"><strong>$title</strong>";
-        if ($row['state'] !== '') $out .= ' <span class="aung-state">' . self::STATES[$row['state']] . "{$row['state']}</span>";
-        if ($row['detail'] !== '') $out .= ' <div class="aung-facts"><span>' . Page::esc($row['detail']) . '</span></div>';
-        foreach ($row['notes'] as $note) $out .= ' <div class="aung-note">' . Page::esc($note) . '.</div>';
-        return $out . $this->result($row['name']) . "</div> <div class=\"aung-side\">{$row['status']}</div></li>";
+        [$result, $outcome] = $this->result($row['name']);
+        // The sign: red when the last run needs attention, else orange for a note
+        $sign = '';
+        if (in_array($outcome, ['needs attention', 'could not check'], true)) $sign = 'aung-alert';
+        elseif ($row['notes']) $sign = 'aung-warn';
+        // A space between the parts: text read out of the page (a screen reader, a copy) keeps its words apart
+        $out = '<li' . ($row['can'] ? '' : ' class="aung-not"') . '><span class="aung-picbox" tabindex="0" aria-label="Details of ' . $title . "\">{$row['picture']}</span>"
+            . " <div class=\"aung-main\"><div class=\"aung-head\"><strong title=\"$title\">$title</strong>"
+            . " <label><input type=\"checkbox\" role=\"switch\" name=\"selected\" value=\"$name\" aria-label=\"Update $title\"$switch></label></div>"
+            . ' <div class="aung-line">' . ($row['state'] !== '' ? '<span class="aung-state">' . self::STATES[$row['state']] . "{$row['state']}</span> " : '')
+            . "<span class=\"aung-side\">{$row['status']}</span>"
+            . ($sign === '' ? '' : " <span class=\"aung-flag $sign\" tabindex=\"0\" aria-label=\"Notes for $title\"><i class=\"fa fa-exclamation-triangle\" aria-hidden=\"true\"></i></span>")
+            . '</div></div> ' . $this->popup($row, $result) . '</li>';
+        return $out;
     }
 
-    /** The last run's word on $name: its outcome, how long ago, and its reason */
-    private function result(string $name): string
+    /** The popup: the picture and title, then each fact, the notes, the last run's word, an update button when one is ready, and a link */
+    private function popup(array $row, string $result): string
     {
-        if (!isset($this->results[$name])) return '';
+        $out = '<div class="aung-pop" role="tooltip"><div class="aung-pop-head">' . $row['picture'] . ' <div class="aung-pop-title">' . Page::esc($row['title']) . '</div></div>';
+        if (($row['description'] ?? '') !== '') $out .= ' <p class="aung-pop-desc">' . Page::esc($row['description']) . '</p>';
+        $out .= ' <dl>';
+        foreach ($row['facts'] as [$label, $value]) {
+            // The detail keeps its class: settings.js filters on it
+            $class = $value === $row['detail'] ? ' class="aung-facts"' : '';
+            $out .= '<dt>' . Page::esc($label) . ":</dt> <dd$class>" . Page::esc($value) . '</dd> ';
+        }
+        // The status as words: the link that applies an update becomes the button below. Each piece its own span, so an icon stays with its words
+        $status = preg_replace('~<a\b[^>]*>(.*?)</a>~s', '<span class="aung-ready">$1</span>', $row['status']);
+        $out .= '<dt>Status:</dt> <dd class="aung-pop-status">' . $status . '</dd></dl>';
+        foreach ($row['notes'] as $note) $out .= ' <p class="aung-note"><i class="fa fa-exclamation-triangle" aria-hidden="true"></i> ' . Page::esc($note) . '.</p>';
+        $out .= $result === '' ? '' : " $result";
+        // The same link as the card's, as a button: settings.js runs any .aung-apply it is given
+        $update = preg_match('~<a\b[^>]*\baung-apply\b[^>]*>~', $row['status'], $a)
+            ? str_replace('class="exec aung-apply"', 'class="exec aung-apply aung-pop-update"', $a[0]) . '<i class="fa fa-cloud-download" aria-hidden="true"></i> Update now</a>' : '';
+        $link = $row['link'] ? '<a class="aung-pop-link" href="' . Page::esc($row['link'][1]) . '" target="_blank" rel="noopener">' . Page::esc($row['link'][0]) . ' <i class="fa fa-external-link" aria-hidden="true"></i></a>' : '';
+        if ($update !== '' || $link !== '') $out .= " <div class=\"aung-pop-foot\">$update" . ($update !== '' && $link !== '' ? ' ' : '') . "$link</div>";
+        return "$out</div>";
+    }
+
+    /** @return array{string, ?string} the last run's word on $name (its outcome, how long ago, its reason) and the outcome; '' and null with none */
+    private function result(string $name): array
+    {
+        if (!isset($this->results[$name])) return ['', null];
         [$outcome, $reason, $time] = $this->results[$name];
         $class = ['updated' => ' aung-good', 'needs attention' => ' aung-alert', 'could not check' => ' aung-warn'][$outcome] ?? '';
         // "Updated from 1 to 2, 2 days ago"; "Not updated, 2 days ago: pull failed"
         $text = ucfirst($outcome) . ($outcome === 'updated' && $reason !== '' ? " $reason" : '') . ', ' . Page::ago($time) . ($outcome !== 'updated' && $reason !== '' ? ": $reason" : '');
-        return " <div class=\"aung-result$class\">" . Page::esc($text) . '</div>';
+        return ["<p class=\"aung-result$class\"><span>Last run</span> " . Page::esc($text) . '</p>', $outcome];
     }
 }

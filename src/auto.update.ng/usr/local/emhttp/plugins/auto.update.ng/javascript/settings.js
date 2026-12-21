@@ -159,6 +159,17 @@
       const label = event.target.closest('.aung-help');
       if (label) help(label);
     });
+    // A card's popup opens below it, or above when the window has no room below (Unraid's fixed footer counted): see the sheet's .aung-up
+    const place = event => {
+      const li = event.target.closest?.('.aung-choices li');
+      if (!li || !event.target.closest('.aung-picbox, .aung-flag')) return;
+      const box = li.getBoundingClientRect();
+      const footer = document.getElementById('footer')?.offsetHeight ?? 0;
+      const below = window.innerHeight - footer - box.bottom;
+      li.classList.toggle('aung-up', below < 380 && box.top > below);
+    };
+    form.addEventListener('mouseover', place);
+    form.addEventListener('focusin', place);
     form.addEventListener('keydown', event => {
       const label = event.target.closest('.aung-help');
       if (!label || (event.key !== 'Enter' && event.key !== ' ')) return;

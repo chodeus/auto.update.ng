@@ -85,6 +85,35 @@ final class Plugins
         return $name;
     }
 
+    /**
+     * What the plugin whose folder is $name says it does: the text of its README after its title, as Unraid's Plugins page shows it,
+     * flattened to one paragraph with its markup taken off, at most $max characters (cut at a word, with …). '' with none.
+     */
+    public static function description(string $name, int $max = 320): string
+    {
+        $text = (string)@file_get_contents(self::DOCROOT . "/plugins/$name/README.md");
+        if (trim($text) === '') return '';
+        // Block ends of HTML become line ends; links keep their words; images go
+        $text = preg_replace('~<(br|/p|/div|/li|/h[1-6])\b[^>]*>~i', "\n", $text);
+        $text = preg_replace(['~!\[[^\]]*\]\([^)]*\)~', '~\[([^\]]+)\]\([^)]*\)~'], ['', '$1'], $text);
+        $text = html_entity_decode(strip_tags($text), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $text = str_replace(['**', '__', '`'], '', $text);
+        $text = preg_replace('~(?<![\w*])\*(?=\S)([^*\n]*?\S)\*(?![\w*])~', '$1', $text);
+        $lines = [];
+        foreach (explode("\n", $text) as $line) {
+            // A heading's marks, with or without a space (####Title####), and a list's or quote's mark
+            $line = trim(preg_replace(['~^\s*#+\s*|\s*#+\s*$~', '~^\s*([-*+>]|\d+\.)\s+~'], '', $line));
+            if ($line !== '') $lines[] = $line;
+        }
+        $text = preg_replace('~\s+~', ' ', implode(' ', $lines));
+        // The title leads it, often with a dash or a colon after it: the description is what follows
+        $title = self::title($name);
+        if ($title !== '' && stripos($text, $title) === 0) $text = ltrim(substr($text, strlen($title)), " \t-–—:|.");
+        $text = mb_strtoupper(mb_substr($text, 0, 1)) . mb_substr($text, 1);
+        if (mb_strlen($text) > $max) $text = rtrim(mb_substr($text, 0, mb_strrpos(mb_substr($text, 0, $max), ' ') ?: $max), ' ,;:.-') . '…';
+        return $text;
+    }
+
     /** $line without HTML tags, entities, or Markdown's heading, bold and italic marks */
     private static function plain(string $line): string
     {

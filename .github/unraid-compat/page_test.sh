@@ -55,8 +55,9 @@ shown() {
 chosen() { shown "$1//select/option[@selected]/@value | $1//input[@name='cron' or @name='delay']/@value" "$1//input[@name='notify'][@checked]/@name" "$1//input[@name='mode'][@checked]/@value"; }
 # listed <form>: that tab's list as its title and count, why it has no rows, and each row; switches <form> <attribute>: the rows whose switch has it
 list="//section[@class='aung-choices']"; listed() { shown "$1$list/h3 | $1$list/p[not(@hidden)] | $1$list//li"; }
-# ran <form>: that tab's last run as its time, each count, each line, and how its log ended. $lead/h2 is what a tab says it updates, and when
-lead="//div[@class='aung-lead']"; ran() { local r="$1//div[@class='aung-run']"; shown "$r/div[@class='aung-last'] | $r/div[@class='aung-counts']/div | $r//li | $r/p"; }
+# ran <form>: that tab's last run as its time, each count with the names it counts (its tile's popup), and how its log ended.
+# $lead/h2 is what a tab says it updates, and when
+lead="//div[@class='aung-lead']"; ran() { local r="$1//div[@class='aung-run']"; shown "$1//div[@class='aung-last'] | $r//div[@class='aung-num'] | $r//li | $r/p"; }
 switches() { shown "$1//li//input[@role='switch'][@name='selected'][@$2]/@value"; }
 # row <form> <label>: what that tab shows beside the label
 row() { shown "$1//div[@class='aung-row'][*[1][.='$2']]/*[2]"; }
@@ -82,7 +83,7 @@ for theme in black white azure gray; do
 	expect "$theme: the plugins' defaults" "$(chosen "$p")" 'off|0|1|0|30||3|notify|selected'
 done
 expect 'a fresh install: no schedule, no run, and no alert' "$(shown "//section[@class='aung-summary'] | //form/p")" \
-	'Plugin updates are off. Pick a schedule below to turn them on. Your plugin choices are kept. Last run None yet|Docker updates are off. Pick a schedule below to turn them on. Your container choices are kept. Last run None yet'
+	'Last run None yet Plugin updates are off. Pick a schedule below to turn them on. Your plugin choices are kept.|Last run None yet Docker updates are off. Pick a schedule below to turn them on. Your container choices are kept.'
 expect 'a fresh install: no run in the Log tab' "$(logtab)" 'Plugins|No run yet.||Docker|No run yet.|'
 for f in "$d" "$p"; do expect "Apply is off and Done is there: $f" "$(shown "count($f//button[.='Apply'][@disabled]) + count($f//input[@value='Done'])")" 2; done
 # jsdom keeps no history: a browser's Back and Firefox's reload refill a form's controls unless autocomplete is off (Chrome, seen)
@@ -105,7 +106,7 @@ saved '{"schedule": "weekly", "hour": 4, "minute": 5, "weekday": 3, "day": 28, "
 	'{"schedule": "custom", "hour": 23, "minute": 59, "weekday": 6, "day": 15, "cron": "5 4 * * 0", "delay": 0}'
 expect 'saved settings: Docker' "$(chosen "$d")" 'weekly|3|28|4|5|*/30 0-6 * * 1-5|all'
 expect 'saved settings: plugins' "$(chosen "$p")" 'custom|6|15|23|59|5 4 * * 0|0|notify|selected'
-expect 'a weekly schedule and a cron line' "$(shown "$lead/*")" 'Updates 0 of 0 plugins on the cron line 5 4 * * 0, with no wait.|Auto Update NG goes last when it is updated.|Updates 0 of 0 containers every Wednesday at 04:05.|One container at a time. A stopped container stays stopped.'
+expect 'a weekly schedule and a cron line' "$(shown "$lead/h2 | $lead/p")" 'Updates 0 of 0 plugins on the cron line 5 4 * * 0, with no wait.|Auto Update NG goes last when it is updated.|Updates 0 of 0 containers every Wednesday at 04:05.|One container at a time. A stopped container stays stopped.'
 saved '{"schedule": "daily"}' '{"schedule": "monthly", "day": 28}'
 expect 'a daily and a monthly schedule' "$(shown "$lead/h2")" 'Updates 0 of 0 plugins on day 28 of each month at 00:30, after a 3 day wait.|Updates 0 of 0 containers every day at 01:00.'
 
@@ -123,8 +124,9 @@ cat > $flash/last-run-docker.json <<'JSON'
  "lines": ["web: updated", "db: updated", "<b>x</b> & \"y\": needs attention: it is gone"], "ended": "Docker: 2 updated, 1 needs attention <i>"}
 JSON
 echo '{"time": "yesterday"}' > $flash/last-run-plugins.json; page
-expect 'the last Docker run' "$(ran "$d")" 'Last run Wednesday 9 December 2026, 01:00|2 Updated|0 Not updated|1 Needs attention|0 Could not check|web: updated|db: updated|<b>x</b> & "y": needs attention: it is gone|Its log ended with: Docker: 2 updated, 1 needs attention <i>'
-expect 'what needs attention stands out' "$(shown "$d//*[@class='aung-alert']")" '1 Needs attention|<b>x</b> & "y": needs attention: it is gone'
+expect 'the last Docker run' "$(ran "$d")" 'Last run Wednesday 9 December 2026, 01:00|2 Updated|web|db|0 Not updated|1 Needs attention|<b>x</b> & "y" It is gone|0 Could not check|Its log ended with: Docker: 2 updated, 1 needs attention <i>'
+alert="//div[@class='aung-tile aung-alert']"
+expect 'what needs attention stands out' "$(shown "$d$alert/div[@class='aung-num'] | $d$alert//li")" '1 Needs attention|<b>x</b> & "y" It is gone'
 expect 'a record that cannot be read' "$(ran "$p")" "Last run $flash/last-run-plugins.json could not be read"
 expect 'the Log tab: a record that cannot be read, and one with no log' "$(logtab)" "Plugins|$flash/last-run-plugins.json could not be read.||Docker|The last run, on Wednesday 9 December 2026, 01:00, kept no log.|"
 for bad in 'not json' '"counts": 1, "lines": [], "ended": ""' '"counts": {}, "lines": "x", "ended": ""' '"counts": {}, "lines": [], "ended": 5'; do
@@ -157,27 +159,30 @@ not="Not updated here: Unraid's Docker manager did not make it"
 saved '{"selected": ["second", "api", "<i>gone</i>"]}' '{"selected": ["app.plg", "old.plg"]}'
 # The last run's word on a row, how long ago and in the colour of its outcome; a name it has no row for is left out
 two=$(( $(date +%s) - 7200 )); echo '{"time": '$two', "counts": {}, "lines": ["second: updated", "first: not updated: it is paused", "lost: needs attention: it failed", "plain: could not check: pull failed: check the Log tab", "<i>gone</i>: updated", "rider"], "ended": ""}' > $flash/last-run-docker.json; page
-expect 'the containers' "$(listed "$d")" "Containers 1 of 6 selected|api started $T/web:latest $not (Compose project <b>stack</b>). Compose|first paused $T/web:latest Not updated, 2 hours ago: it is paused not available|lost stopped $T/web:latest Not updated here: Unraid has no template for it. Needs attention, 2 hours ago: it failed not available|plain stopped $T/web:latest $not. Could not check, 2 hours ago: pull failed: check the Log tab 3rd Party|rider stopped $T/web:latest Uses the network of first. not available|second stopped $T/web:latest Own script before its update. Own script after its update. Updated, 2 hours ago not available"
-expect 'the colour of each result' "$(shown "$d//li/div/div[starts-with(@class, 'aung-result')]/@class")" 'aung-result|aung-result aung-alert|aung-result aung-warn|aung-result aung-good'
+# A card: its name, state and Unraid's status; then its popup: the name again, its facts, its notes and the last run's word
+facts="Image: $T/web:latest Managed by:"
+expect 'the containers' "$(listed "$d")" "Containers 1 of 6 selected|api started Compose api $facts Compose (<b>stack</b>) Status: Compose $not (Compose project <b>stack</b>).|first paused not available first $facts Unraid template Status: not available Last run Not updated, 2 hours ago: it is paused|lost stopped not available lost $facts Unraid template Status: not available Not updated here: Unraid has no template for it. Last run Needs attention, 2 hours ago: it failed|plain stopped 3rd Party plain $facts 3rd party Status: 3rd Party $not. Last run Could not check, 2 hours ago: pull failed: check the Log tab|rider stopped not available rider $facts Unraid template Status: not available Uses the network of first.|second stopped not available second $facts Unraid template Status: not available Own script before its update. Own script after its update. Last run Updated, 2 hours ago"
+expect 'the colour of each result' "$(shown "$d//li//p[starts-with(@class, 'aung-result')]/@class")" 'aung-result|aung-result aung-alert|aung-result aung-warn|aung-result aung-good'
 # How long ago: minutes, then hours, then days by the server's calendar
 was=$(cat $flash/last-run-docker.json)
 for t in "$(( $(date +%s) - 300 ))|5 minutes ago" "$(date -d 'yesterday 00:00' +%s)|yesterday" "$(date -d "$(date -d '3 days ago' +%F) 00:00" +%s)|3 days ago"; do
 	echo '{"time": '"${t%%|*}"', "counts": {}, "lines": ["second: updated"], "ended": ""}' > $flash/last-run-docker.json; page
-	expect "a result ${t#*|}" "$(shown "$d//li[.//input/@value='second']//div[starts-with(@class, 'aung-result')]")" "Updated, ${t#*|}"
+	expect "a result ${t#*|}" "$(shown "$d//li[.//input/@value='second']//p[starts-with(@class, 'aung-result')]")" "Last run Updated, ${t#*|}"
 done
 echo "$was" > $flash/last-run-docker.json; page
 expect 'the selected containers are on' "$(switches "$d" checked) $(switches "$d" data-chosen)" 'api|second api|second'
 expect 'a switch is off for what cannot be updated and is not selected' "$(switches "$d" disabled) $(shown "$d//li[@class='aung-not']//input/@value")" 'lost|plain api|lost|plain'
 expect "a state has the icon Unraid's Docker page draws, and missing none" "$(shown "$d//span[@class='aung-state']/i/@class")" \
 	'fa fa-play started green-text|fa fa-pause paused orange-text|fa fa-square stopped red-text|fa fa-square stopped red-text|fa fa-square stopped red-text|fa fa-square stopped red-text'
-expect "each switch says what it updates; Unraid's generic picture where it has none" "$(shown "$d//li//input/@aria-label" "count($d//li/img[@src='/plugins/dynamix.docker.manager/images/question.png'])")" 'Update api|Update first|Update lost|Update plain|Update rider|Update second|6'
+expect "each switch says what it updates; Unraid's generic picture where it has none" "$(shown "$d//li//input/@aria-label" "count($d//li/span[@class='aung-picbox']/img[@src='/plugins/dynamix.docker.manager/images/question.png'])")" 'Update api|Update first|Update lost|Update plain|Update rider|Update second|6'
 # Unraid's flag for the image, read again once Unraid's cache of it is gone, and the icon Unraid cached for a container
 row="$d//li[.//input/@value='second']"; info=$docroot/state/plugins/dynamix.docker.manager; mkdir -p $info/images && : > $info/images/second-icon.png
 sed -i 's#</Network>#</Network><Icon>http://example.test/second.png</Icon>#' $templates/my-second.xml
 flagged() { printf '{"%s": {"local": "sha256:1", "remote": "%s"}}' "$T/web:latest" "$1" > /var/lib/docker/unraid-update-status.json; rm -f $info/docker.json; page; }
-side="$row/div[@class='aung-side']"; flagged sha256:2
-expect "Unraid's flag: update ready, with Unraid's apply update under it" "$(shown "$side | $side/span/@class | $side/span/i/@class | $side/a/@data-name")" 'update ready apply update|orange-text|fa fa-flash fa-fw|second'
-lost="$d//li[.//input/@value='lost']/div[@class='aung-side']"
+side="$row//span[@class='aung-side']"; flagged sha256:2
+expect "Unraid's flag: update ready, as the link that applies Unraid's update" "$(shown "$side | $side/a/@class | $side/a/i/@class | $side/a/@data-name")" 'update ready|exec aung-apply|second|fa fa-cloud-download fa-fw'
+expect "the card's popup offers the same update" "$(shown "$row//a[contains(@class, 'aung-pop-update')] | $row//a[contains(@class, 'aung-pop-update')]/@data-name")" 'Update now|second'
+lost="$d//li[.//input/@value='lost']//span[@class='aung-side']"
 expect "update ready with no apply update where Unraid's update cannot run: no template" "$(shown "$lost" "count($lost/a)")" 'update ready|0'
 # Apply update asks Unraid's question, then runs Unraid's own update, whose window reloads the page; with unsaved changes it asks to apply them first
 calls='const calls = []; window.swal = (o, then) => { calls.push(o.title + " / " + o.text); then?.(true); }; for (const f of ["openDocker", "openPlugin"]) window[f] = (...a) => calls.push(f + " " + a.join(" | "));'
@@ -185,12 +190,12 @@ expect 'apply update' "$(browse "$calls"' const link = d.querySelector(".aung-ap
 	'Are you sure? / Update container: second / openDocker update_container second | Update container: second |  | refresh / Unsaved changes / Apply or undo them first: an update reloads this page.'
 flagged sha256:1
 expect "Unraid's flag: up-to-date, with no apply update" "$(shown "$side | $side/span/@class | $side/span/i/@class" "count($side/a)")" 'up-to-date|green-text|fa fa-check fa-fw|0'
-expect "the icon Unraid cached" "$(shown "$row/img/@src")" /state/plugins/dynamix.docker.manager/images/second-icon.png
+expect "the icon Unraid cached" "$(shown "$row/span[@class='aung-picbox']/img/@src")" /state/plugins/dynamix.docker.manager/images/second-icon.png
 rm /var/lib/docker/unraid-update-status.json $info/images/second-icon.png $info/docker.json; sed -i 's#<Icon>[^<]*</Icon>##' $templates/my-second.xml; page
 # A Repository that pins the image to a digest: no update can change the container, and its row says so
 pin=$(engine GET "/images/$T/web:latest/json" | grep -o '@sha256:[0-9a-f]*' | head -1); managed pinned "$T/web:latest$pin"; page
-expect 'a pinned container' "$(shown "$d$list//li/div[starts-with(normalize-space(.), 'pinned ')]") $(switches "$d" disabled)" \
-	"pinned stopped $T/web:${pin#@sha256:} Not updated here: its Repository pins the image to a digest. lost|pinned|plain"
+expect 'a pinned container' "$(shown "$d$list//li/div[@class='aung-pop'][starts-with(normalize-space(.), 'pinned ')]") $(switches "$d" disabled)" \
+	"pinned Image: $T/web:${pin#@sha256:} Managed by: Unraid template Status: not available Not updated here: its Repository pins the image to a digest. lost|pinned|plain"
 engine DELETE '/containers/pinned?force=1' >/dev/null; rm $templates/my-pinned.xml
 # Every plugin Unraid lists, in A to Z order of its title, the OS and the language packs left out: its picture, title, .plg, version and Unraid's status;
 # one with no address to check; each newer version that waits, on a plugin a run updates; a selected plugin that is not installed
@@ -212,11 +217,13 @@ soon=$(php -r 'echo strtotime("today 12:00") - 86400 + 7200;')
 echo '{"app.plg": {"waiting": [{"version": "2026.02.02", "seen": 1796778000}, {"version": "2026.02.05", "seen": 1796864400}, {"version": "beta2", "seen": '"$soon"'}], "since": 1796778000, "warned": false}, "a<b>c.plg": {"waiting": [{"version": 7, "seen": 1796778000}, {"version": "beta2", "seen": '"$soon"'}]}}' > "$flash/plugins-seen.json"
 # The last run shows each plugin by its title, kept with the run; a title that is not text leaves the file name
 two=$(( $(date +%s) - 7200 )); echo '{"time": '$two', "counts": {"updated": 1, "not updated": 1}, "lines": ["app.plg: not updated: version 2026.02.05 did not install: check the Log tab", "gone.plg: updated"], "titles": {"app.plg": "Zed App", "gone.plg": 5}, "ended": "Plugins: 1 updated, 1 not updated"}' > $flash/last-run-plugins.json; page
-expect 'the last plugin run, by title' "$(ran "$p")" "Last run $(date -d "@$two" '+%A %-d %B %Y, %H:%M')|1 Updated|1 Not updated|0 Needs attention|0 Could not check|Zed App: not updated: version 2026.02.05 did not install: check the Log tab|gone.plg: updated|Its log ended with: Plugins: 1 updated, 1 not updated"
-expect 'the plugins' "$(listed "$p")" 'Plugins 1 of 6 selected|a<b>c a<b>c.plg 1 not available|Auto Update NG auto.update.ng.plg Goes last when it is updated. 2026.12.12.1 up-to-date|local9 local9.plg Not updated here: its .plg names no address to check for updates. 1 not available|Local10 Local10.plg Not updated here: its .plg names no address to check for updates. unknown not available|new new.plg 1 update incompatible|Zed App app.plg Version 2026.02.02 waits: due at the next run. Version 2026.02.05 waits: due at the next run. Version beta2 waits: due in 2 days. Not updated, 2 hours ago: version 2026.02.05 did not install: check the Log tab 2026.01.01 update ready apply update'
+expect 'the last plugin run, by title' "$(ran "$p")" "Last run $(date -d "@$two" '+%A %-d %B %Y, %H:%M')|1 Updated|gone.plg|1 Not updated|Zed App Version 2026.02.05 did not install: check the Log tab|0 Needs attention|0 Could not check|Its log ended with: Plugins: 1 updated, 1 not updated"
+# A card: its title, version and Unraid's status; then its popup: the title again, its README's description, its facts, its notes,
+# the last run's word, and Update now when an update is ready
+expect 'the plugins' "$(listed "$p")" 'Plugins 1 of 6 selected|a<b>c 1 not available a<b>c File: a<b>c.plg Version: 1 Status: 1 not available|Auto Update NG 2026.12.12.1 up-to-date Auto Update NG Scheduled updates for Docker containers and plugins. File: auto.update.ng.plg Version: 2026.12.12.1 Status: 2026.12.12.1 up-to-date Goes last when it is updated.|local9 1 not available local9 File: local9.plg Version: 1 Status: 1 not available Not updated here: its .plg names no address to check for updates.|Local10 unknown not available Local10 File: Local10.plg Version: unknown Status: unknown not available Not updated here: its .plg names no address to check for updates.|new 1 update incompatible new File: new.plg Version: 1 Status: 1 update incompatible|Zed App 2026.01.01 update ready Zed App File: app.plg Version: 2026.01.01 Status: 2026.01.01 update ready Version 2026.02.02 waits: due at the next run. Version 2026.02.05 waits: due at the next run. Version beta2 waits: due in 2 days. Last run Not updated, 2 hours ago: version 2026.02.05 did not install: check the Log tab Update now'
 # Unraid 7.4's check refused a newer version: its flag says so, and that version waits for no run
 echo '{"version": "2026.02.05", "summary": "no space"}' > /tmp/plugins/app.plg.invalid; page
-expect "a version Unraid's check refused" "$(shown "$p//li[.//input/@value='app.plg']")" "Zed App app.plg Version 2026.02.02 waits: due at the next run. Version 2026.02.05 waits: Unraid's check refused it. Version beta2 waits: due in 2 days. Not updated, 2 hours ago: version 2026.02.05 did not install: check the Log tab 2026.01.01 update validation failed"
+expect "a version Unraid's check refused" "$(shown "$p//li[.//input/@value='app.plg']")" "Zed App 2026.01.01 update validation failed Zed App File: app.plg Version: 2026.01.01 Status: 2026.01.01 update validation failed Version 2026.02.02 waits: due at the next run. Version 2026.02.05 waits: Unraid's check refused it. Version beta2 waits: due in 2 days. Last run Not updated, 2 hours ago: version 2026.02.05 did not install: check the Log tab"
 rm /tmp/plugins/app.plg.invalid; page
 expect 'apply update of a plugin' "$(browse "$calls"' p.querySelector(".aung-apply").click(); return calls.join(" / ")')" \
 	'Are you sure? / Update plugin: Zed App / openPlugin plugin update app.plg | Update plugin: Zed App | app:update | refresh'
@@ -227,12 +234,12 @@ expect "apply update of a plugin: the new version's alert first" "$(browse "$cal
 expect "apply update of a plugin: its alert cancelled" "$(browse "$calls"' const ask = window.swal; window.swal = (o, then) => ask(o, o.title === "Alert Message" ? () => then(false) : then); p.querySelector(".aung-apply").click(); return calls.join(" / ")')" \
 	'Are you sure? / Update plugin: Zed App / Alert Message / <pre>Back up &lt;b&gt;first&lt;/b&gt;.</pre>'
 plg /tmp/plugins/app.plg 'name="app" version="2026.02.05"'
-expect "each plugin's picture, as Unraid's Plugins page finds it" "$(shown "$p//li/img/@src | $p//li/i/@class")" \
+expect "each plugin's picture, as Unraid's Plugins page finds it" "$(shown "$p//li/span[@class='aung-picbox']/img/@src | $p//li/span[@class='aung-picbox']/i/@class")" \
 	'/plugins/dynamix.plugin.manager/images/dynamix.plugin.manager.png|/plugins/auto.update.ng/images/pic.png|/plugins/local9/local9.png|aung-pic icon-hardware|/webGui/images/plg.png|aung-pic fa fa-wrench'
 expect 'the selected plugins are on' "$(switches "$p" checked) $(switches "$p" disabled)" 'app.plg local9.plg|Local10.plg'
 # Under All every switch is locked: on for what can be updated, with the saved choice kept. The owner of a network is gone
 engine DELETE '/containers/first?force=1' >/dev/null; saved '{"mode": "all", "selected": ["second", "api", "<i>gone</i>"]}' '{"mode": "all", "selected": ["app.plg", "old.plg"]}'
-expect 'all containers' "$(shown "$d$list/h3 | $d//li[contains(., 'rider')]/div")" "Containers All 2 that can be updated|rider stopped $T/web:latest Uses the network of a container that is gone.|rebuild ready"
+expect 'all containers' "$(shown "$d$list/h3 | $d//li[contains(., 'rider')]/div")" "Containers All 2 that can be updated|rider stopped rebuild ready|rider $facts Unraid template Status: rebuild ready Uses the network of a container that is gone."
 expect 'all containers: the switches' "$(switches "$d" checked) $(switches "$d" disabled) $(switches "$d" data-chosen)" 'rider|second api|lost|plain|rider|second api|second'
 expect 'all plugins' "$(shown "$p$list/h3") $(switches "$p" checked) $(switches "$p" disabled)" 'Plugins All 4 that can be updated a<b>c.plg|auto.update.ng.plg|new.plg|app.plg a<b>c.plg|auto.update.ng.plg|local9.plg|Local10.plg|new.plg|app.plg'
 
@@ -308,12 +315,14 @@ wait $run; when=$(date -u -d "@$(php -n -r 'echo json_decode(file_get_contents($
 expect 'a page opened while no run goes, then a run' "$later" "The last run, on $first: $lines|after-all hook: done|Docker: 1 not updated / A run is going. Its lines so far: $lines / The last run, on $when: $lines|after-all hook: done|Docker: 1 not updated"
 rm /tmp/go /tmp/waiting $flash/hooks/before-all; echo true > $flash/hooks/after-all
 
-# Never both: while Unraid lists ca.update.applications as installed, both tabs say that runs are paused and tell no schedule; Apply is as for any saved settings
+# Never both: while Unraid lists ca.update.applications as installed, both tabs say that runs are paused, and each tab's schedule
+# is marked Paused where it is told; Apply is as for any saved settings
 ln -s /boot/config/plugins/ca.update.applications.plg /var/log/plugins/ca.update.applications.plg || fail 'no link for the other plugin'
 paused='Auto Update NG is paused. ca.update.applications is still installed, and only one of the two may run updates. Remove it on the Plugins page to switch over. Your settings here are kept.'
-page; expect 'the other plugin is installed' "$(shown "//form/div[@class='aung-banner'] | //form/div[@class='aung-banner']/a/@href")|$(shown "count($lead)")" "$paused|/Plugins|$paused|/Plugins|0"
+pill="$lead/h2/span[@class='aung-paused']"
+page; expect 'the other plugin is installed' "$(shown "//form/div[@class='aung-banner'] | //form/div[@class='aung-banner']/a/@href")|$(shown "count($lead/h2)")|$(shown "$pill")" "$paused|/Plugins|$paused|/Plugins|2|Paused|Paused"
 expect 'the other plugin is installed: nothing to apply' "$(browse 'return apply()')" "$none"
-rm /var/log/plugins/ca.update.applications.plg; page; expect 'the other plugin is gone' "$(shown "count(//div[@class='aung-banner'])")|$(shown "count($lead)")" '0|2'
+rm /var/log/plugins/ca.update.applications.plg; page; expect 'the other plugin is gone' "$(shown "count(//div[@class='aung-banner'])")|$(shown "count($lead/h2)")|$(shown "count($pill)")" '0|2|0'
 
 # The one-time import: GET only offers it; a protected POST copies what ca.update.applications left on the flash. Its folder is only read
 old=/boot/config/plugins/ca.update.applications; notice="//div[@class='aung-notice']/div"

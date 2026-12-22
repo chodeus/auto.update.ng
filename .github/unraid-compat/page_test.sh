@@ -256,6 +256,12 @@ expect 'a change, and the change taken back' "$(browse 'set(p, "hour", "5"); con
 # Help is closed until asked for: a click on its label opens it and the next closes it, and Unraid's Help button opens all of it
 expect "a label's help, and Unraid's Help button" "$(browse 'const out = [helps()]; for (const form of [d, d, p]) out.push(await help(form, "Update")); window.HelpButton(); await settled(); return out.concat(helps()).join(" / ")')" \
 	'0 / All updates every container in the list that can be updated, and each one added later /  / All updates every plugin in the list that can be updated, each one added later, and the language packs / 3'
+# A label with help is no <button>, so a sheet that styles every button cannot reach it; each takes keyboard focus
+expect 'the labels with help' "$(shown "count(//div[@class='aung-row']/button)" "count(//div[@class='aung-row']/span[@class='aung-help'][@role='button'][@tabindex='0'])")" '0|7'
+# By keyboard, as a button: Enter opens the help and Space closes it, a held key toggles it once, another key is left to the page
+update_help='All updates every container in the list that can be updated, and each one added later'
+expect "a label's help by keyboard" "$(browse 'const out = []; for (const [k, held] of [["Enter"], [" "], [" "], [" ", true], ["x"]]) out.push(await help(d, "Update", k, held)); return out.join(" / ")')" \
+	"$update_help /  / $update_help / $update_help / $update_help [default]"
 # browser.js gives its browser the rule that closes help: from 7.2 jsdom reads Unraid's sheet only in part
 sheets=$(shown "//link[@rel='stylesheet'][contains(@href, '/webGui/styles/')]/@href")
 expect "Unraid's own sheets close help" "$(for css in ${sheets//|/ }; do curl -s "$web$css"; done | tr -d '\n' | grep -cE '(^|[},/])\s*\.inline_help\s*\{[^}]*display:\s*none')" 1

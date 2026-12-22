@@ -66,9 +66,8 @@
   margin: 12px 10px 0;
 }
 .aung-row > :first-child { font-weight: 600; }
-/* A label with help: Unraid's button look is taken off it, but for the hover shade azure and gray force */
-.aung-row > button:first-child {
-  all: unset;
+/* A label with help: no <button>, so no theme's or custom sheet's button look can reach it (Tab.php) */
+.aung-help {
   display: flex;
   align-items: center;
   min-height: 44px;
@@ -179,7 +178,7 @@
 .aung input[role=switch]:disabled { opacity: .45; cursor: default; }
 .aung input[role=switch]:focus-visible,
 .aung-mode input:focus-visible + span,
-.aung-row > button:focus-visible { outline: 2px solid #ff8c2f; outline-offset: 2px; }
+.aung-help:focus-visible { outline: 2px solid #ff8c2f; outline-offset: 2px; }
 .aung-foot {
   display: flex;
   flex-wrap: wrap;

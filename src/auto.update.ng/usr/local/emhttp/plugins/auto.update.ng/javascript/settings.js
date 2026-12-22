@@ -150,10 +150,17 @@
       event.preventDefault();
       update(link);
     });
-    // A label with help shows and hides it, as Unraid's own labels do
+    // A label with help shows and hides it, as Unraid's own labels do: by click, or by Enter or Space once per press as a button takes them (Tab.php)
+    const help = label => $(label.parentElement.querySelector('blockquote')).toggle('slow');
     form.addEventListener('click', event => {
-      const label = event.target.closest('.aung-row > button');
-      if (label) $(label.parentElement.querySelector('blockquote')).toggle('slow');
+      const label = event.target.closest('.aung-help');
+      if (label) help(label);
+    });
+    form.addEventListener('keydown', event => {
+      const label = event.target.closest('.aung-help');
+      if (!label || (event.key !== 'Enter' && event.key !== ' ')) return;
+      event.preventDefault();
+      if (!event.repeat) help(label);
     });
     show(form);
   }

@@ -113,7 +113,7 @@ final class Plugins
     /** Whether $text shows nothing but white space and Markdown's marks a renderer left (** **, ****) */
     private static function blank(string $text): bool
     {
-        return trim(self::plain($text), '*_') === '';
+        return trim(self::plain($text), ' *_') === '';
     }
 
     /** The picture Unraid's Plugins page shows for the plugin $name: a .png path from the docroot, or an icon font's name (ShowPlugins.php, icon() of PluginHelpers.php) */

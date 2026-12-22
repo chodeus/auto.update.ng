@@ -240,11 +240,11 @@ readmes=('**Black Box** — streams your syslog to the array'
 	$'<script>var name = "Script";</script>\n<noscript><b>No Script</b></noscript>\n<template><b>Template</b></template>\n<p hidden><b>Hidden</b></p>\n\n**Shown Name**'
 	'The **Foo** plugin does things' $'Plain Name\nmore text on the next line' '## **Bold** in a heading' '*Italic* starts this line'
 	'<b>Broken Name<br>its tagline</b>' '<details><summary>Summary Name</summary>what it hides</details>'
-	'<div align="center">Nested Name<div>its tagline</div></div>' '# Under_Score_' '** *Stray* marks')
+	'<div align="center">Nested Name<div>its tagline</div></div>' '# Under_Score_' '** *Stray* marks' $'\\*\\* \\*\\*\n\n# Spaced Marks')
 titles=''; for readme in "${readmes[@]}"; do
 	printf '%s\n' "$readme" > $docroot/plugins/app/README.md; page; titles+="$(shown "$p//li[.//input/@value='app.plg']//div[@class='aung-main']/strong")|"
 done
-expect "each README's title" "${titles%|}" 'Black Box|Appdata Cleanup Plus|Folder View|Image First|My Plugin|CA Mover Tuning|Zed App Pro|Ångström|Upper Case|0|Split Tag|Quoted Name|Star Run|Space Run|Encoded|Sonarr <-> Plex Sync|Link Name|After Comment|In Style Block|Shown Name|The Foo plugin does things|Plain Name|Bold in a heading|Italic starts this line|Broken Name|Summary Name|Nested Name|Under_Score_|Stray marks'
+expect "each README's title" "${titles%|}" 'Black Box|Appdata Cleanup Plus|Folder View|Image First|My Plugin|CA Mover Tuning|Zed App Pro|Ångström|Upper Case|0|Split Tag|Quoted Name|Star Run|Space Run|Encoded|Sonarr <-> Plex Sync|Link Name|After Comment|In Style Block|Shown Name|The Foo plugin does things|Plain Name|Bold in a heading|Italic starts this line|Broken Name|Summary Name|Nested Name|Under_Score_|Stray marks|Spaced Marks'
 echo '**Zed App**' > $docroot/plugins/app/README.md; page
 expect 'the selected plugins are on' "$(switches "$p" checked) $(switches "$p" disabled)" 'app.plg local9.plg|Local10.plg'
 # Under All every switch is locked: on for what can be updated, with the saved choice kept. The owner of a network is gone

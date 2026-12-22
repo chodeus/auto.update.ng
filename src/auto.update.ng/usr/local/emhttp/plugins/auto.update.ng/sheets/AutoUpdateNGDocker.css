@@ -240,7 +240,7 @@
 .aung-open:focus-visible,
 .aung-flag:focus-visible,
 .aung-help:focus-visible { outline: 2px solid #ff8c2f; outline-offset: 2px; }
-/* Apply and Done: the page's two actions, a size up from Unraid's buttons */
+/* Apply and Done, at the size of Unraid's buttons */
 .aung-foot {
   display: flex;
   flex-wrap: wrap;
@@ -251,13 +251,7 @@
 /* Unraid's tab panel above this page's forms: a little less room on top */
 .tab-content:has(> form.aung, > .aung) { padding-top: .75rem; }
 .aung-foot button,
-.aung-foot input {
-  min-width: 120px;
-  min-height: 38px;
-  margin: 0;
-  padding: 6px 28px;
-  font-size: 1.35rem;
-}
+.aung-foot input { margin: 0; }
 .aung-status { color: var(--aung-muted); }
 /* A row and a list item have a display of their own here: the hidden attribute must still win */
 .aung [hidden] { display: none !important; }
@@ -754,6 +748,7 @@ i.aung-pic {
   font-size: 1.2rem;
   /* Closed it takes no room at all: a hidden popup under the last row would make the page taller than its content */
   display: none;
+  flex-direction: column;
   opacity: 0;
   transform: translateY(-6px);
   /* It waits a little before it closes: time for the pointer to reach it */
@@ -800,7 +795,7 @@ i.aung-pic {
 }
 /* The card's own :focus-within: as focus goes from the picture to a link in the popup, only the card keeps it, and a closed popup's link takes none */
 .aung-compact li:is(:has(.aung-open:hover, .aung-flag:hover, .aung-pop:hover), :focus-within:not(:has(.aung-head :focus, .aung-side :focus))) .aung-pop {
-  display: block;
+  display: flex;
   opacity: 1;
   transform: none;
   transition: opacity .18s ease .35s, transform .18s ease .35s, display 0s allow-discrete .35s;
@@ -910,9 +905,12 @@ i.aung-pic {
 .aung-result.aung-good { color: var(--aung-good); }
 .aung-result.aung-alert { color: var(--aung-alert); }
 .aung-pop-link { color: var(--aung-link); }
+/* Compact: the facts and the foot are the popup's own parts, the foot its last */
+.aung-pop-facts { display: contents; }
 /* The foot: Update now as a small filled button, then the support link */
 .aung-pop-foot {
   display: flex;
+  order: 1;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 16px;
@@ -945,21 +943,19 @@ i.aung-pic {
 .aung-detail .aung-pop dt { display: none; }
 .aung-detail ul { grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); }
 .aung-detail li {
-  flex-wrap: wrap;
-  align-content: flex-start;
-  align-items: flex-start;
+  display: grid;
+  grid-template: auto 1fr / auto minmax(0, 1fr);
+  align-items: start;
   gap: 0 12px;
   padding: 9px 12px;
 }
-.aung-detail .aung-main { flex-basis: 0; }
 /* Under the text: the picture's width and the gap are its indent */
 .aung-detail .aung-pop {
   position: static;
   display: flex;
-  flex: 1 0 100%;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 12px;
+  grid-column: 1 / -1;
+  align-self: stretch;
+  gap: 4px;
   margin-top: -6px;
   padding: 0 0 0 54px;
   border: 0;
@@ -978,29 +974,41 @@ i.aung-pic {
   min-width: 0;
 }
 .aung-detail .aung-pop dd { color: var(--aung-faint); }
-/* The facts and the foot share a line; the rest takes one each */
-.aung-detail .aung-pop-foot {
-  order: 1;
-  margin: 0;
+/* The facts and the foot share a line when they fit */
+.aung-detail .aung-pop-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
 }
+.aung-detail .aung-pop-foot { margin: 0; }
 .aung-detail .aung-pop-update { padding: 2px 10px; }
+/* One line of its own, plus the height a taller card in its row leaves free. Each step below is one more line of its 1.45 line-height */
 .aung-detail .aung-pop-desc {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 1;
-  line-clamp: 1;
-  flex: 1 0 100%;
-  order: 2;
-  overflow: hidden;
+  container: aung-desc / size;
+  flex: 1 0 1.45em;
+  order: 1;
   margin: 0;
   padding: 0;
   border: 0;
 }
+.aung-detail .aung-pop-desc span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+  overflow: hidden;
+}
+@container aung-desc (min-height: 2.9em) { .aung-detail .aung-pop-desc span { -webkit-line-clamp: 2; line-clamp: 2; } }
+@container aung-desc (min-height: 4.35em) { .aung-detail .aung-pop-desc span { -webkit-line-clamp: 3; line-clamp: 3; } }
+@container aung-desc (min-height: 5.8em) { .aung-detail .aung-pop-desc span { -webkit-line-clamp: 4; line-clamp: 4; } }
+@container aung-desc (min-height: 7.25em) { .aung-detail .aung-pop-desc span { -webkit-line-clamp: 5; line-clamp: 5; } }
+@container aung-desc (min-height: 8.7em) { .aung-detail .aung-pop-desc span { -webkit-line-clamp: 6; line-clamp: 6; } }
+@container aung-desc (min-height: 10.15em) { .aung-detail .aung-pop-desc span { -webkit-line-clamp: 7; line-clamp: 7; } }
+@container aung-desc (min-height: 11.6em) { .aung-detail .aung-pop-desc span { -webkit-line-clamp: 8; line-clamp: 8; } }
 .aung-detail .aung-pop .aung-note,
 .aung-detail .aung-pop .aung-result {
-  flex: 1 0 100%;
-  order: 3;
-  box-sizing: border-box;
+  order: 1;
   margin: 0;
   padding: 3px 8px;
 }

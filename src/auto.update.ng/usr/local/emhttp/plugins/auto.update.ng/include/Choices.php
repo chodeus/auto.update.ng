@@ -223,20 +223,20 @@ final class Choices
     private function details(array $row, string $status, string $result): string
     {
         $out = '<div class="aung-pop"><div class="aung-pop-head aung-compact-only">' . $row['picture'] . ' <div class="aung-pop-title">' . Page::esc($row['title']) . '</div></div>';
-        if ($row['description'] !== '') $out .= ' <p class="aung-pop-desc">' . Page::esc($row['description']) . '</p>';
-        $out .= ' <dl>';
+        if ($row['description'] !== '') $out .= ' <p class="aung-pop-desc"><span>' . Page::esc($row['description']) . '</span></p>';
+        $out .= ' <div class="aung-pop-facts"><dl>';
         foreach ($row['facts'] as [$label, $value, $class]) $out .= "<dt>$label:</dt> <dd class=\"$class\">" . Page::esc($value) . '</dd> ';
         $version = $row['version'] === '' ? '' : '<dt>Version:</dt> <dd class="aung-compact-only">' . Page::esc($row['version']) . '</dd> ';
         $out .= "$version<dt>Status:</dt> <dd class=\"aung-compact-only\">$status</dd></dl>";
+        $foot = [];
+        if ($row['apply'] !== '') $foot[] = "<a class=\"exec aung-apply aung-pop-update\" href=\"#\"{$row['apply']}><i class=\"fa fa-cloud-download\" aria-hidden=\"true\"></i> Update now</a>";
+        if ($row['link'] !== '') $foot[] = '<a class="aung-pop-link" href="' . Page::esc($row['link']) . '" target="_blank" rel="noopener">Support thread <i class="fa fa-external-link" aria-hidden="true"></i></a>';
+        $out .= ($foot ? ' <div class="aung-pop-foot">' . implode(' ', $foot) . '</div>' : '') . '</div>';
         foreach ($row['notes'] as [$note, $act]) {
             [$class, $icon] = self::NOTES[$act];
             $out .= " <p class=\"aung-note $class\"><i class=\"fa fa-$icon\" aria-hidden=\"true\"></i> " . Page::esc($note) . '.</p>';
         }
-        $out .= $result === '' ? '' : " $result";
-        $foot = [];
-        if ($row['apply'] !== '') $foot[] = "<a class=\"exec aung-apply aung-pop-update\" href=\"#\"{$row['apply']}><i class=\"fa fa-cloud-download\" aria-hidden=\"true\"></i> Update now</a>";
-        if ($row['link'] !== '') $foot[] = '<a class="aung-pop-link" href="' . Page::esc($row['link']) . '" target="_blank" rel="noopener">Support thread <i class="fa fa-external-link" aria-hidden="true"></i></a>';
-        return $out . ($foot ? ' <div class="aung-pop-foot">' . implode(' ', $foot) . '</div>' : '') . '</div>';
+        return $out . ($result === '' ? '' : " $result") . '</div>';
     }
 
     /** @return array{string, ?array{string, string}} the last run's word on $name (its outcome, how long ago, its reason), '' with none, and its sign's class and icon, null when it went well */

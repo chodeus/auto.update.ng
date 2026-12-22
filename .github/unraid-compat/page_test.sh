@@ -233,9 +233,9 @@ echo '{"app.plg": {"waiting": [{"version": "2026.02.02", "seen": 1796778000}, {"
 # The last run shows each plugin by its title, kept with the run; a title that is not text leaves the file name
 two=$(( $(date +%s) - 7200 )); echo '{"time": '$two', "counts": {"updated": 1, "not updated": 1}, "lines": ["app.plg: not updated: version 2026.02.05 did not install: check the Log tab", "gone.plg: updated"], "titles": {"app.plg": "Zed App", "gone.plg": 5}, "ended": "Plugins: 1 updated, 1 not updated"}' > $flash/last-run-plugins.json; page
 expect 'the last plugin run, by title' "$(ran "$p")" "Last run $(date -d "@$two" '+%A %-d %B %Y, %H:%M')|1 Updated|gone.plg|1 Not updated|Zed App Version 2026.02.05 did not install: check the Log tab|0 Needs attention|0 Could not check|Zed App: version 2026.02.05 did not install: check the Log tab"
-# A card: its title, version and Unraid's status; then its popup: the title again, its README's description, its facts, its notes,
-# the last run's word, and Update now when an update is ready
-expect 'the plugins' "$(listed "$p")" 'Plugins 1 of 6 selected|a<b>c 1 not available a<b>c File: a<b>c.plg Version: 1 Status: not available|Auto Update NG 2026.12.12.1 up-to-date Auto Update NG Scheduled updates for Docker containers and plugins. File: auto.update.ng.plg Version: 2026.12.12.1 Status: up-to-date Goes last when it is updated.|local9 1 not available local9 File: local9.plg Version: 1 Status: not available Not updated here: its .plg names no address to check for updates.|Local10 unknown not available Local10 File: Local10.plg Version: unknown Status: not available Not updated here: its .plg names no address to check for updates.|new 1 update incompatible new File: new.plg Author: Ann & Bo Version: 1 Status: update incompatible Support thread|Zed App 2026.01.01 update ready update ready Zed App File: app.plg Version: 2026.01.01 Status: update ready Version 2026.02.02 waits: due at the next run. Version 2026.02.05 waits: due at the next run. Version beta2 waits: due in 2 days. Last run Not updated, 2 hours ago: version 2026.02.05 did not install: check the Log tab Update now'
+# A card: its title, version and Unraid's status; then its popup: the title again, its README's description, its facts, Update now
+# when an update is ready, its notes and the last run's word
+expect 'the plugins' "$(listed "$p")" 'Plugins 1 of 6 selected|a<b>c 1 not available a<b>c File: a<b>c.plg Version: 1 Status: not available|Auto Update NG 2026.12.12.1 up-to-date Auto Update NG Scheduled updates for Docker containers and plugins. File: auto.update.ng.plg Version: 2026.12.12.1 Status: up-to-date Goes last when it is updated.|local9 1 not available local9 File: local9.plg Version: 1 Status: not available Not updated here: its .plg names no address to check for updates.|Local10 unknown not available Local10 File: Local10.plg Version: unknown Status: not available Not updated here: its .plg names no address to check for updates.|new 1 update incompatible new File: new.plg Author: Ann & Bo Version: 1 Status: update incompatible Support thread|Zed App 2026.01.01 update ready update ready Zed App File: app.plg Version: 2026.01.01 Status: update ready Update now Version 2026.02.02 waits: due at the next run. Version 2026.02.05 waits: due at the next run. Version beta2 waits: due in 2 days. Last run Not updated, 2 hours ago: version 2026.02.05 did not install: check the Log tab'
 expect 'only a web address is a support link' "$(shown "$p//a[@class='aung-pop-link']/@href")" https://example.test/new
 expect 'the sign of each plugin' "$(shown "$p$flags/@class" | sign)" 'info|info|info|warn'
 # Unraid 7.4's check refused a newer version: its flag says so, and that version waits for no run
@@ -289,13 +289,13 @@ readmes=($'# Folder View\n\nGroups containers.\n\n<script>const names = {};</scr
 	'**Black Box** — “Smart” logs' $'Ångström\n===\n\nångström is a unit & more' $'# Only a title' "# Long$long"
 	$'# Tool\n\n*.mkv files are supported.' $'# Tool\n\n.NET is needed.' $'**\n\n# Zed App\n\nDoes one thing.' '**Zed App**. Does one thing.')
 told=''; for readme in "${readmes[@]}"; do
-	printf '%s\n' "$readme" > $docroot/plugins/app/README.md; page; told+="$(shown "$p//li[.//input/@value='app.plg']//p[@class='aung-pop-desc']")|"
+	printf '%s\n' "$readme" > $docroot/plugins/app/README.md; page; told+="$(shown "$p//li[.//input/@value='app.plg']//p[@class='aung-pop-desc']/span")|"
 done
 expect "each README's description" "${told%|}" 'Groups containers.|Does one thing.|“Smart” logs|Ångström is a unit & more|||*.mkv files are supported.|.NET is needed.|Does one thing.|Does one thing.'
 printf '# Long\n\n%s.\n' "${long# }" > $docroot/plugins/app/README.md; page
-expect 'a long description, cut at a word' "$(shown "$p//li[.//input/@value='app.plg']//p[@class='aung-pop-desc']")" "Word$(printf ' word%.0s' {1..63})…"
+expect 'a long description, cut at a word' "$(shown "$p//li[.//input/@value='app.plg']//p[@class='aung-pop-desc']/span")" "Word$(printf ' word%.0s' {1..63})…"
 printf '# Long\n\nword%s.\n' "$(printf ', word%.0s' {1..69})" > $docroot/plugins/app/README.md; page
-expect 'a long description, cut after a comma' "$(shown "$p//li[.//input/@value='app.plg']//p[@class='aung-pop-desc']")" "Word$(printf ', word%.0s' {1..52})…"
+expect 'a long description, cut after a comma' "$(shown "$p//li[.//input/@value='app.plg']//p[@class='aung-pop-desc']/span")" "Word$(printf ', word%.0s' {1..52})…"
 echo '**Zed App**' > $docroot/plugins/app/README.md; page
 expect 'the selected plugins are on' "$(switches "$p" checked) $(switches "$p" disabled)" 'app.plg local9.plg|Local10.plg'
 saved '{"selected": ["second", "api", "<i>gone</i>"]}' '{"selected": ["app.plg", "local9.plg"]}'

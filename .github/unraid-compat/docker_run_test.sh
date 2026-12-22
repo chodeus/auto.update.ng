@@ -234,6 +234,17 @@ expect "a rebuilt sharer's time zone and server name" "$(engine GET /containers/
 none='and Unraid has no template to rebuild it from: make it again with the tool that made it'
 says 'a third-party sharer' "stack-app: needs attention: it uses the network of vpn, which this run updated, $none"
 notified 'an updated owner' alert 'Docker: 1 updated, 1 needs attention'
+# The page starts a run for the containers it names, whatever is saved, with no check of every image first: Unraid's flag is what the page showed
+remote $T/vpn:latest vpn2b; $dockerman/scripts/dockerupdate.real check nonotify; echo '{"docker": {"selected": ["app"]}}' > $settings; : > /tmp/checks; out=$($plugin/scripts/update_containers vpn 2>&1)
+says 'the owner, named by the page' 'vpn: updated'; says 'its sharer' 'app: rebuilt: uses the network of vpn, which this run updated'; expect 'no check first' "$(wc -l < /tmp/checks)" 0
+expect 'the sharer runs on the network of the new owner' "$(inspect app State Status) $(inspect app HostConfig NetworkMode)" "running container:$(inspect vpn Id)"
+notified 'the owner, named by the page' normal 'Docker: 1 updated'
+# A scheduled run that comes due while the page's run goes waits for it, then does its own work
+remote $T/vpn:latest vpn2c; $dockerman/scripts/dockerupdate.real check nonotify; mkdir -p $hooks/before; rm -f /tmp/go /tmp/waiting; echo 'touch /tmp/waiting; while [ ! -e /tmp/go ]; do sleep 0.1; done' > $hooks/before/vpn
+$plugin/scripts/update_containers vpn > /tmp/named-run 2>&1 & named=$!
+for _ in $(seq 100); do [ -e /tmp/waiting ] && break; sleep 0.1; done; [ -e /tmp/waiting ] || fail "the page's run did not reach its hook: $(cat /tmp/named-run)"
+(sleep 3; touch /tmp/go) & run '{"selected": ["app"]}'; wait "$named"; rm -r $hooks
+expect "a scheduled run due during the page's run" "$out $(grep -x 'vpn: updated' /tmp/named-run)" 'Docker: nothing to report vpn: updated'; notified "a scheduled run due during the page's run" normal 'Docker: 1 updated'
 
 # Owner and sharer both have an update: the owner goes first, and its sharer is updated, not rebuilt. A chain is followed.
 # A rebuild never changes an image: a sharer whose tag this run pulled for another container is left as it is

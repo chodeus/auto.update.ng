@@ -3,7 +3,8 @@
   const RUNNING = 3000, IDLE = 10000;
   const NO_ANSWER = 'Asking the server for the log failed: asking again.';
 
-  for (const section of document.querySelectorAll('section.aung-log')) {
+  /** Keeps a section on its area's log, asking first after wait milliseconds. settings.js uses it for the window of an update */
+  function follow(section, wait) {
     const said = section.querySelector('p');
     const lines = section.querySelector('pre');
     let every = section.hasAttribute('data-running') ? RUNNING : IDLE;
@@ -22,6 +23,9 @@
         said.textContent = NO_ANSWER;
         setTimeout(ask, every);
       });
-    setTimeout(ask, every);
+    setTimeout(ask, wait ?? every);
   }
+  window.aungFollow = follow;
+
+  for (const section of document.querySelectorAll('section.aung-log')) follow(section);
 })();

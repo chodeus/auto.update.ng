@@ -1,7 +1,8 @@
 # Hooks
 
 A hook is a script of yours that a Docker update run starts at a fixed point. Use one to stop a container
-that depends on another, to back up a database first, or to send your own message.
+that depends on another, to back up a database first, or to send your own message. **Update now** and **Update all**
+on the Docker tab start such a run too.
 
 ## Where to put a hook
 

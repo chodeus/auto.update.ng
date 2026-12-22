@@ -199,10 +199,20 @@ expect "Unraid's flag: update ready, as the link that applies Unraid's update" "
 expect "the card's details offer the same update" "$(shown "$row//a[contains(@class, 'aung-pop-update')] | $row//a[contains(@class, 'aung-pop-update')]/@data-name")" 'Update now|second'
 lost="$d//li[.//input/@value='lost']//span[@class='aung-side']"
 expect "update ready with no apply update where Unraid's update cannot run: no template" "$(shown "$lost" "count($lost/a)")" 'update ready|0'
-# Apply update asks Unraid's question, then runs Unraid's own update, whose window reloads the page; with unsaved changes it asks to apply them first
-calls='const calls = []; window.swal = (o, then) => { calls.push(o.title + " / " + o.text); then?.(true); }; for (const f of ["openDocker", "openPlugin"]) window[f] = (...a) => calls.push(f + " " + a.join(" | "));'
+# Update now asks Unraid's question, then sends the container's name and opens its log; with unsaved changes it asks to apply them first. The real run is below
+calls='const calls = []; window.swal = (o, then) => { calls.push(o.title + " / " + (o.text.includes("aung-log") ? "(its log)" : o.text)); then?.(true); };
+	window.$.post = (url, sent) => { calls.push(url.split("/").pop() + " " + sent.names.join("|")); return window.$.Deferred(); }; window.openPlugin = (...a) => calls.push("openPlugin " + a.join(" | "));
+	const made = async n => { for (let tries = 0; tries < 200 && calls.length < n; tries++) await pause(50); return calls.join(" / "); };'
 expect 'apply update' "$(browse "$calls"' const link = d.querySelector(".aung-apply[data-name=second]"); link.click(); set(d, "hour", "5"); link.click(); return calls.join(" / ")')" \
-	'Are you sure? / Update container: second / openDocker update_container second | Update container: second |  | refresh / Unsaved changes / Apply or undo them first: an update reloads this page.'
+	'Are you sure? / Update container: second / Update container: second / (its log) / UpdateNow.php second / Unsaved changes / Apply or undo them first: an update reloads this page.'
+# Update all takes the cards that are on and have an update ready: here one of three, then as the switches change, and none with none on
+all='const button = form => form.querySelector(".aung-update-all"); const all = form => calls.push(button(form).hidden ? "no button" : button(form).textContent.trim());'
+expect 'update all: only what is on' "$(browse "$calls$all"' all(d); button(d).click(); flip(d, "first"); all(d); button(d).click(); flip(d, "first"); flip(d, "second"); all(d); set(d, "mode", "all"); all(d); return calls.join(" / ")')" \
+	'Update all (1) / Are you sure? / Update container: second / Update container: second / (its log) / UpdateNow.php second / Update all (2) / Unsaved changes / Apply or undo them first: an update reloads this page. / no button / Update all (3)'
+saved '{"mode": "all"}' '{}'
+expect 'update all: several containers in one run' "$(browse "$calls$all"' button(d).click(); return calls.join(" / ")')" \
+	'Are you sure? / Update 3 containers: first, rider, second / Update 3 containers / (its log) / UpdateNow.php first|rider|second'
+saved '{"selected": ["second", "api", "<i>gone</i>"]}' '{"selected": ["app.plg", "old.plg"]}'
 flagged sha256:1
 expect "Unraid's flag: up-to-date, with no apply update" "$(shown "$side | $side/span/@class | $side/span/i/@class" "count($side/a)")" 'up-to-date|green-text|fa fa-check fa-fw|0'
 expect "the icon Unraid cached" "$(shown "$row/span[@class='aung-picbox']/img/@src")" /state/plugins/dynamix.docker.manager/images/second-icon.png
@@ -243,14 +253,27 @@ echo '{"version": "2026.02.05", "summary": "no space"}' > /tmp/plugins/app.plg.i
 expect "a version Unraid's check refused" "$(shown "$p//li[.//input/@value='app.plg']")" "Zed App 2026.01.01 update validation failed Zed App File: app.plg Version: 2026.01.01 Status: update validation failed Version 2026.02.02 waits: due at the next run. Version 2026.02.05 waits: Unraid's check refused it. Version beta2 waits: due in 2 days. Last run Not updated, 2 hours ago: version 2026.02.05 did not install: check the Log tab"
 expect 'the refused version asks for something' "$(shown "$p//li[.//input/@value='app.plg']//p[starts-with(@class, 'aung-note')]/@class")" 'aung-note aung-info|aung-note aung-warn|aung-note aung-info'
 rm /tmp/plugins/app.plg.invalid; page
-expect 'apply update of a plugin' "$(browse "$calls"' p.querySelector(".aung-apply").click(); return calls.join(" / ")')" \
+expect 'apply update of a plugin' "$(browse "$calls"' p.querySelector(".aung-apply").click(); return made(2)')" \
 	'Are you sure? / Update plugin: Zed App / openPlugin plugin update app.plg | Update plugin: Zed App | app:update | refresh'
+expect 'apply update of a plugin: a double click' "$(browse 'const calls = []; window.openPlugin = command => calls.push(command); p.querySelector(".aung-apply").click(); await confirm(); await confirm(); await pause(2000); return calls.join(" / ")')" 'plugin update app.plg'
 # The new version's alert, from the .plg Unraid's check downloaded, comes first as text: Proceed runs the update, Cancel does not
 echo '<?xml version="1.0"?><PLUGIN name="app" version="2026.02.05"><ALERT><![CDATA[ Back up <b>first</b>. ]]></ALERT></PLUGIN>' > /tmp/plugins/app.plg
-expect "apply update of a plugin: the new version's alert first" "$(browse "$calls"' p.querySelector(".aung-apply").click(); return calls.join(" / ")')" \
-	'Are you sure? / Update plugin: Zed App / Alert Message / <pre>Back up &lt;b&gt;first&lt;/b&gt;.</pre> / openPlugin plugin update app.plg | Update plugin: Zed App | app:update | refresh'
-expect "apply update of a plugin: its alert cancelled" "$(browse "$calls"' const ask = window.swal; window.swal = (o, then) => ask(o, o.title === "Alert Message" ? () => then(false) : then); p.querySelector(".aung-apply").click(); return calls.join(" / ")')" \
-	'Are you sure? / Update plugin: Zed App / Alert Message / <pre>Back up &lt;b&gt;first&lt;/b&gt;.</pre>'
+expect "apply update of a plugin: the new version's alert first" "$(browse "$calls"' p.querySelector(".aung-apply").click(); return made(3)')" \
+	'Are you sure? / Update plugin: Zed App / Alert Message / <pre class="aung-alert">Back up &lt;b&gt;first&lt;/b&gt;.</pre> / openPlugin plugin update app.plg | Update plugin: Zed App | app:update | refresh'
+expect "apply update of a plugin: its alert cancelled" "$(browse "$calls"' const ask = window.swal; window.swal = (o, then) => ask(o, o.title === "Alert Message" ? () => then(false) : then); p.querySelector(".aung-apply").click(); return made(2)')" \
+	'Are you sure? / Update plugin: Zed App / Alert Message / <pre class="aung-alert">Back up &lt;b&gt;first&lt;/b&gt;.</pre>'
+# While the scheduled run goes, neither starts beside it
+mkdir -p /var/run/auto.update.ng; bash -c 'exec -a update_plugins sleep 300' & run=$!; echo $run > /var/run/auto.update.ng/update_plugins.pid
+expect 'apply update of a plugin while a run goes' "$(browse "$calls"' p.querySelector(".aung-apply").click(); return made(2)')" \
+	'Are you sure? / Update plugin: Zed App / Not started / A plugin update run is still going. The Log tab shows that run: try again once it has ended.'
+kill $run; rm /var/run/auto.update.ng/update_plugins.pid
+# Update all: every alert under its plugin's title, and this plugin last whatever its title
+echo '<?xml version="1.0"?><PLUGIN name="auto.update.ng" version="2026.12.13"><ALERT>Read this</ALERT></PLUGIN>' > /tmp/plugins/aung.plg
+saved '{"selected": ["second", "api", "<i>gone</i>"]}' '{"mode": "all"}'
+expect 'update all: several plugins in one update' "$(browse "$calls$all"' all(p); button(p).click(); return made(4)')" \
+	$'Update all (2) / Are you sure? / Update 2 plugins: Zed App, Auto Update NG / Alert Message / <pre class="aung-alert">Zed App\n\nBack up &lt;b&gt;first&lt;/b&gt;.\n\nAuto Update NG\n\nRead this</pre> / openPlugin multiplugin update app.plg*auto.update.ng.plg | Update 2 plugins |  | refresh'
+plg /tmp/plugins/aung.plg 'name="auto.update.ng" version="2026.12.12.1"'
+saved '{"selected": ["second", "api", "<i>gone</i>"]}' '{"selected": ["app.plg", "old.plg"]}'
 plg /tmp/plugins/app.plg 'name="app" version="2026.02.05"'
 expect "each plugin's picture, as Unraid's Plugins page finds it" "$(shown "$p//li/span[@class='aung-picbox']/img/@src | $p//li/span[@class='aung-picbox']/i/@class")" \
 	'/plugins/dynamix.plugin.manager/images/dynamix.plugin.manager.png|/plugins/auto.update.ng/images/pic.png|/plugins/local9/local9.png|aung-pic icon-hardware|/webGui/images/plg.png|aung-pic fa fa-wrench'
@@ -406,6 +429,47 @@ wait $run; when=$(date -u -d "@$(php -n -r 'echo json_decode(file_get_contents($
 expect 'a page opened while no run goes, then a run' "$later" "The last run, on $first: $lines|after-all hook: done|Docker: 1 not updated / A run is going. Its lines so far: $lines / The last run, on $when: $lines|after-all hook: done|Docker: 1 not updated"
 rm /tmp/go /tmp/waiting $flash/hooks/before-all; echo true > $flash/hooks/after-all
 
+# Update all for real, in Unraid's own dialog: one run of the cards that are on, held in a before hook with its log so far in the window;
+# meanwhile no second run starts; then the log the run kept, and Close reloads the page
+start_run() { local n sent=(); for n in "$@"; do sent+=(--data-urlencode "names[]=$n"); done; curl -s --data csrf_token=compat-test-token "${sent[@]}" $web/plugins/auto.update.ng/include/UpdateNow.php; }
+managed third $T/web:latest; managed fourth $T/web:latest; remote $T/web:latest web3; $dockerman/scripts/dockerupdate check nonotify || fail "Unraid's update check"
+echo 'touch /tmp/waiting; while [ ! -e /tmp/go ]; do sleep 0.1; done' > $flash/hooks/before/third; was=$(inspect fourth Id)
+two=$(( $(date +%s) - 7200 )); echo '{"time": '$two', "counts": {"not updated": 1, "could not check": 1}, "lines": ["second: not updated: pull failed", "plain: could not check: no answer"], "ended": ""}' > $flash/last-run-docker.json
+last=$(md5sum $flash/last-run-docker.json); saved '{"selected": ["second", "third"]}' '{}'
+(for _ in $(seq 600); do grep -qF 'GET /robots.txt?held' /var/log/web.log && break; sleep 0.1; done; start_run fourth > /tmp/second-start; touch /tmp/go) &
+ran=$(browse 'd.querySelector(".aung-update-all").click(); const out = [dialog()]; await confirm(); out.push(dialog()); await told("second: updated"); out.push(dialog()); window.$.get("/robots.txt?held");
+	await told("The last run"); window.document.querySelector(".sweet-alert button.confirm").dispatchEvent(new window.KeyboardEvent("keydown", {keyCode: 27, bubbles: true}));
+	out.push(dialog(), window.document.querySelector(".sweet-alert").classList.contains("visible"), reloads()); await confirm(); return out.concat(reloads()).join(" / ")')
+when=$(date -u -d "@$(php -n -r 'echo json_decode(file_get_contents($argv[1]), true)["time"];' $flash/last-run-docker-now.json)" '+%A %-d %B %Y, %H:%M'); window='Update 2 containers'
+lines="pulling $T/web:latest|before hook second: done|second: updating|after hook second: done|second: updated"
+expect 'update all, for real' "$ran" "Are you sure? / $window: second, third / $window / Starting the update.  / $window / A run is going. Its lines so far: $lines / $window / The last run, on $when: $lines|before hook third: done|third: updating|third: updated|after-all hook: done|$(logged docker-now | grep '^old image ' | tr '\n' '|')Docker: 2 updated / true / 0 / 1"
+new=$(answer Id GET "/images/$T/web:latest/json"); expect 'update all, for real: the containers' "$(inspect second Image) $(inspect third Image) $(inspect fourth Id)" "$new $new $was"
+expect 'a start while a run is going' "$(cat /tmp/second-start)" '{"started":false,"error":"Another Docker update run is still going, so this one was not started. The Log tab shows that run: try again once it has ended."}'
+# The scheduled run's results stay, on its tiles and on the cards the page's run did not name, until the next scheduled run
+page; result() { shown "$d//li[.//input/@value='$1']//p[starts-with(@class, 'aung-result')]"; }
+expect "both runs' results" "$(md5sum $flash/last-run-docker.json) $(ran "$d") $(result second) $(result plain)" \
+	"$last Last scheduled run $(date -d "@$two" '+%A %-d %B %Y, %H:%M')|0 Updated|1 Not updated|second Pull failed|0 Needs attention|1 Could not check|plain No answer|second: pull failed|plain: no answer Last run Updated, 1 minute ago Last run Could not check, 2 hours ago: no answer"
+expect "the Log tab: the page's run, the later one" "$(shown "${logs}[@data-area='docker']/p")" "The last run, on $when:"
+sed -i "s/\"time\": $two/\"time\": $(date +%s)/" $flash/last-run-docker.json; page
+expect 'a scheduled run after both' "$(shown "$d//div[@class='aung-last']/span[1]") $(result second)" 'Last run Last run Not updated, 1 minute ago: pull failed'
+# What starts no run: a GET, a page Unraid turns away, names that are none, and a run that cannot start
+last=$(md5sum $flash/last-run-docker-now.json)
+expect 'a start with a GET' "$(curl -s -o /dev/null -w '%{http_code}' "$web/plugins/auto.update.ng/include/UpdateNow.php?names\[\]=fourth")" 405
+expect 'a start with a token Unraid turns away' "$(browse 'window.csrf_token = "stale"; d.querySelector(".aung-apply[data-name=fourth]").click(); await confirm(); await told("The start"); return dialog()')" \
+	'Update container: fourth / The start was not confirmed. The Log tab shows whether the run goes. '
+none_sent='{"started":false,"error":"The server did not get the names of the containers, so nothing was started."}'
+expect 'a start with no name' "$(start_run)" "$none_sent"
+for name in '' 'four th' --help $'fourth\n'; do expect "a start with a name that is none: [$name]" "$(start_run fourth "$name")" "$none_sent"; done
+for sent in names=fourth 'names[a][]=fourth'; do expect "a start with $sent" "$(curl -s --data csrf_token=compat-test-token --data "$sent" $web/plugins/auto.update.ng/include/UpdateNow.php)" "$none_sent"; done
+chmod -x $docroot/plugins/auto.update.ng/scripts/update_containers
+expect 'a run that cannot start' "$(start_run fourth)" '{"started":false,"error":"The run did not start. Unraid'"'"'s system log may say why."}'
+chmod +x $docroot/plugins/auto.update.ng/scripts/update_containers
+# One that has not begun after 5 seconds may begin yet
+mv $docroot/plugins/auto.update.ng/scripts/update_containers{,.real}; printf '#!/bin/bash\nsleep 7\n' > $docroot/plugins/auto.update.ng/scripts/update_containers; chmod +x $docroot/plugins/auto.update.ng/scripts/update_containers
+expect 'a run that begins late' "$(start_run fourth)" '{"started":false,"error":null}'; mv $docroot/plugins/auto.update.ng/scripts/update_containers{.real,}
+expect 'none of them started a run' "$(md5sum $flash/last-run-docker-now.json) $(inspect fourth Id)" "$last $was"
+rm /tmp/go /tmp/waiting $flash/hooks/before/third; for c in third fourth; do engine DELETE "/containers/$c?force=1" >/dev/null; rm "$templates/my-$c.xml"; done
+
 # Never both: while Unraid lists ca.update.applications as installed, both tabs say that runs are paused, and each tab's schedule
 # is marked Paused where it is told; Apply is as for any saved settings
 ln -s /boot/config/plugins/ca.update.applications.plg /var/log/plugins/ca.update.applications.plg || fail 'no link for the other plugin'
@@ -413,6 +477,7 @@ paused='Auto Update NG is paused. ca.update.applications is still installed, and
 pill="$lead/h2/span[@class='aung-paused']"
 page; expect 'the other plugin is installed' "$(shown "//form/div[@class='aung-banner'] | //form/div[@class='aung-banner']/a/@href")|$(shown "count($lead/h2)")|$(shown "$pill")" "$paused|/Plugins|$paused|/Plugins|2|Paused|Paused"
 expect 'the other plugin is installed: nothing to apply' "$(browse 'return apply()')" "$none"
+expect 'the other plugin is installed: no update now' "$(start_run second)" '{"started":false,"error":"Auto Update NG is paused: ca.update.applications is still installed, and only one of the two may run updates."}'
 rm /var/log/plugins/ca.update.applications.plg; page; expect 'the other plugin is gone' "$(shown "count(//div[@class='aung-banner'])")|$(shown "count($lead/h2)")|$(shown "count($pill)")" '0|2|0'
 
 # The one-time import: GET only offers it; a protected POST copies what ca.update.applications left on the flash. Its folder is only read

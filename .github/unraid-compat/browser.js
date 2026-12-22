@@ -67,9 +67,22 @@ JSDOM.fromURL(url, { runScripts: 'dangerously', resources: 'usable', virtualCons
     settled: () => new Promise(done => setTimeout(done, 100)),
     pause: ms => new Promise(done => setTimeout(done, ms)),
     // The Log tab: what an area's section says, then its lines with | between them; how many times it asked Log.php for an area
-    logged: area => {
-      const section = document.querySelector(`section.aung-log[data-area=${area}]`);
-      return section.querySelector('p').textContent + ' ' + section.querySelector('pre').textContent.split('\n').join('|') + (section.querySelector('pre *') ? ' (MARKUP)' : '');
+    logged: area => names.log(document.querySelector(`section.aung-log[data-area=${area}]`)),
+    log: section => section.querySelector('p').textContent + ' ' + section.querySelector('pre').textContent.split('\n').join('|') + (section.querySelector('pre *') ? ' (MARKUP)' : ''),
+    // Unraid's dialog (sweetalert): its title, then its text, or its update log as logged() gives one
+    dialog: () => {
+      const box = document.querySelector('.sweet-alert');
+      const log = box.querySelector('.aung-log');
+      return `${box.querySelector('h2').textContent} / ${log ? names.log(log) : box.querySelector('p').textContent}`;
+    },
+    // Its blue button, which it takes half a second after it opens; then waits up to a minute for the dialog to hold the text
+    confirm: async () => {
+      const box = document.querySelector('.sweet-alert');
+      for (let tries = 0; tries < 100 && !box.classList.contains('visible'); tries++) await names.pause(50);
+      box.querySelector('button.confirm').click();
+    },
+    told: async text => {
+      for (let tries = 0; tries < 600 && !names.dialog().includes(text); tries++) await names.pause(100);
     },
     asked: area => asks.filter(target => target.includes(`area=${area}`)).length,
     // Waits up to 30 seconds for what an area's section says to start with the text

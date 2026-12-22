@@ -1,11 +1,11 @@
 <?php
 namespace AutoUpdateNG;
 
-/** The frame of a cron entry: one run at a time; a run still going an hour later, or one that stops, is "could not check". */
+/** The frame of a cron entry, and of a run the page starts: one run at a time; a run still going an hour later, or one that stops, is "could not check". */
 final class Entry
 {
-    /** Calls $run(the settings of $group) under the lock of $script; every start but a paused or a second one is left for the settings page. @return int the exit status: 1 when the run stopped */
-    public static function run(string $script, Report $report, string $group, string $stuck, callable $run): int
+    /** Calls $run(the settings of $group) under the lock of $script; every start but a paused or a second one is left for the settings page; $now: the page started this run, and it keeps a record of its own. @return int the exit status: 1 when the run stopped */
+    public static function run(string $script, Report $report, string $group, string $stuck, callable $run, bool $now = false): int
     {
         $notify = Settings::DEFAULTS[$group]['notify'];
         $status = 0;
@@ -42,7 +42,7 @@ final class Entry
             $status = 1;
         }
         // A second start leaves the last run to the run that is going
-        $kept = Report::kept($group);
+        $kept = Report::kept($group, $now);
         if (!$second && !$report->keep($kept)) $report->add('needs attention', 'Auto Update NG', "$kept->file could not be written, so the settings page does not show this run: check the flash drive");
         $report->notify();
         return $status;

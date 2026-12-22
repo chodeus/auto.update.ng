@@ -82,10 +82,12 @@ final class Page
     {
         [$lead, $more] = $this->headline($list);
         [$when, $body] = $this->lastRun($list);
+        // The tiles are the schedule's: a run the page started later shows on its cards and in the Log tab
+        $run = count(Report::records($this->area)) > 1 ? 'Last scheduled run' : 'Last run';
         return '<section class="aung-summary" aria-label="' . ($this->area === 'docker' ? 'Docker' : 'Plugin') . ' update summary">'
             // The last run's time heads the panel, over the headline; its tiles go beside them when the width allows (the sheet)
             // A space between the parts: text read out of the page (a screen reader, a copy) keeps its words apart
-            . "<div class=\"aung-lead\"><div class=\"aung-last\"><span>Last run</span> $when</div> " . $lead . ($more === '' ? '' : " <p class=\"aung-more\">$more</p>") . '</div>'
+            . "<div class=\"aung-lead\"><div class=\"aung-last\"><span>$run</span> $when</div> " . $lead . ($more === '' ? '' : " <p class=\"aung-more\">$more</p>") . '</div>'
             . " <div class=\"aung-run\">$body</div></section>";
     }
 

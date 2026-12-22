@@ -10,7 +10,7 @@ final class DockerRun
     /** @var array<string, string> tag => the digest Docker named when this run pulled it */
     private array $digests = [];
 
-    /** @param array{mode: string, selected: list<string>, notify: bool} $settings */
+    /** @param array{mode: string, selected: list<string>, notify: bool, check: bool} $settings */
     public function __construct(private Docker $docker, private Report $report, private Hooks $hooks, private Network $network, private array $settings) {}
 
     public function run(): void
@@ -23,7 +23,7 @@ final class DockerRun
             $this->report->log('No container is selected: nothing was checked');
             return;
         }
-        if (!$this->docker->refreshFlags()) {
+        if ($this->settings['check'] && !$this->docker->refreshFlags()) {
             $this->report->add('could not check', "Unraid's update check", 'it ended with an error, so its update flags may be old');
         }
         $containers = $this->docker->containers();

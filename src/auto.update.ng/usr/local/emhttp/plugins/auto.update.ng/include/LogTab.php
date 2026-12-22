@@ -1,7 +1,7 @@
 <?php
 namespace AutoUpdateNG;
 
-/** The Log tab: an area's run as it goes, else the log its last run kept. Every line is escaped where it is shown. */
+/** The Log tab: an area's run as it goes, else the log its last run kept, scheduled or started by the page. Every line is escaped where it is shown. */
 final class LogTab
 {
     /** @return array{running: bool, said: string, lines: list<string>} what the tab shows for $area, 'docker' or 'plugins' */
@@ -12,7 +12,8 @@ final class LogTab
             if ($lines === false) return self::answer(true, 'A run is going. ' . Report::live($area) . ' could not be read.');
             return self::answer(true, 'A run is going. Its lines so far:', $lines);
         }
-        $state = Report::kept($area);
+        $records = Report::records($area);
+        $state = end($records);
         $run = $state->data;
         if (!$run && !$state->unreadable) return self::answer(false, 'No run yet.');
         if (!is_int($run['time'] ?? null)) return self::answer(false, "$state->file could not be read.");

@@ -229,7 +229,7 @@ expect "apply update of a plugin: its alert cancelled" "$(browse "$calls"' const
 plg /tmp/plugins/app.plg 'name="app" version="2026.02.05"'
 expect "each plugin's picture, as Unraid's Plugins page finds it" "$(shown "$p//li/img/@src | $p//li/i/@class")" \
 	'/plugins/dynamix.plugin.manager/images/dynamix.plugin.manager.png|/plugins/auto.update.ng/images/pic.png|/plugins/local9/local9.png|aung-pic icon-hardware|/webGui/images/plg.png|aung-pic fa fa-wrench'
-# A plugin's title is the first line of the heading, bold text or page holding the first text its README shows through Unraid's Markdown()
+# A plugin's title is the line, from the first text its README shows through Unraid's Markdown(), of the heading, bold text or page holding it
 readmes=('**Black Box** — streams your syslog to the array'
 	$'<div id="acp-plugin-description" lang="en-US" dir="ltr">\n<p><strong data-acp-plugin-text="title">Appdata Cleanup Plus</strong></p>\n<p data-acp-plugin-text="summary">Finds appdata.</p>\n</div>'
 	$'<p align="center"><img src="logo.png"></p>\n\n# Folder View\n\n**Fast** folders' $'![logo](logo.png)\n\n# Image First\n\n**Fast** folders'
@@ -240,11 +240,11 @@ readmes=('**Black Box** — streams your syslog to the array'
 	$'<script>var name = "Script";</script>\n<noscript><b>No Script</b></noscript>\n<template><b>Template</b></template>\n<p hidden><b>Hidden</b></p>\n\n**Shown Name**'
 	'The **Foo** plugin does things' $'Plain Name\nmore text on the next line' '## **Bold** in a heading' '*Italic* starts this line'
 	'<b>Broken Name<br>its tagline</b>' '<details><summary>Summary Name</summary>what it hides</details>'
-	'<div align="center">Nested Name<div>its tagline</div></div>')
+	'<div align="center">Nested Name<div>its tagline</div></div>' '# Under_Score_' '** *Stray* marks')
 titles=''; for readme in "${readmes[@]}"; do
 	printf '%s\n' "$readme" > $docroot/plugins/app/README.md; page; titles+="$(shown "$p//li[.//input/@value='app.plg']//div[@class='aung-main']/strong")|"
 done
-expect "each README's title" "${titles%|}" 'Black Box|Appdata Cleanup Plus|Folder View|Image First|My Plugin|CA Mover Tuning|Zed App Pro|Ångström|Upper Case|0|Split Tag|Quoted Name|Star Run|Space Run|Encoded|Sonarr <-> Plex Sync|Link Name|After Comment|In Style Block|Shown Name|The Foo plugin does things|Plain Name|Bold in a heading|Italic starts this line|Broken Name|Summary Name|Nested Name'
+expect "each README's title" "${titles%|}" 'Black Box|Appdata Cleanup Plus|Folder View|Image First|My Plugin|CA Mover Tuning|Zed App Pro|Ångström|Upper Case|0|Split Tag|Quoted Name|Star Run|Space Run|Encoded|Sonarr <-> Plex Sync|Link Name|After Comment|In Style Block|Shown Name|The Foo plugin does things|Plain Name|Bold in a heading|Italic starts this line|Broken Name|Summary Name|Nested Name|Under_Score_|Stray marks'
 echo '**Zed App**' > $docroot/plugins/app/README.md; page
 expect 'the selected plugins are on' "$(switches "$p" checked) $(switches "$p" disabled)" 'app.plg local9.plg|Local10.plg'
 # Under All every switch is locked: on for what can be updated, with the saved choice kept. The owner of a network is gone

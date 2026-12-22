@@ -14,7 +14,7 @@ final class Plugins
     private const UNSEEN = '//script | //style | //template | //noscript | //*[@hidden]';
     // A browser starts a line at each of these
     private const BLOCKS = '//*[contains(" p div h1 h2 h3 h4 h5 h6 ul ol li dl dt dd table caption tr td th blockquote pre hr center section article header footer main aside nav figure figcaption details summary address form fieldset legend ", concat(" ", name(), " "))]';
-    // A README's first text names the plugin by the first line of the heading that holds it, else of the bold text, else of the page
+    // A README's first text names the plugin by its line, from it on, in the heading that holds it, else the bold text, else the page
     private const HEADING = 'ancestor::*[self::h1 or self::h2 or self::h3 or self::h4 or self::h5 or self::h6][1]';
     private const BOLD = 'ancestor::*[self::strong or self::b][1]';
     /** Unraid's Plugins page's picture for a .png icon it cannot find (ShowPlugins.php) */
@@ -60,17 +60,22 @@ final class Plugins
         return str_ends_with($name, '.plg') ? self::title(self::folder(self::attributes($file), $name)) : $name;
     }
 
-    /** The name Unraid's Plugins page shows for the plugin whose folder is $name: the first line of the heading, bold text or page holding the first text its README shows there; else $name */
+    /** The name Unraid's Plugins page shows for the plugin whose folder is $name: the line, from the first text its README shows there, of the heading, bold text or page holding it; else $name */
     public static function title(string $name): string
     {
         $page = self::shownText((string)@file_get_contents(self::DOCROOT . "/plugins/$name/README.md"));
         if ($page === null) return $name;
         foreach ($page->query('//body//text()') as $text) {
-            if (self::plain($text->textContent) === '') continue;
+            if (self::blank($text->textContent)) continue;
             $holder = $page->query(self::HEADING, $text)->item(0) ?? $page->query(self::BOLD, $text)->item(0) ?? $page->query('//body')->item(0);
-            // The text before it there is blank: its first line with text holds it
-            foreach (explode("\n", $holder->textContent) as $line) {
-                if (self::plain($line) !== '') return self::plain($line);
+            // Its holder's text from it on: what comes before it there is blank
+            $before = '';
+            foreach ($page->query('.//text()', $holder) as $part) {
+                if ($part->isSameNode($text)) break;
+                $before .= $part->textContent;
+            }
+            foreach (explode("\n", substr($holder->textContent, strlen($before))) as $line) {
+                if (!self::blank($line)) return self::plain($line);
             }
         }
         return $name;
@@ -99,10 +104,16 @@ final class Plugins
         return $page;
     }
 
-    /** $text with each run of white space (a no-break space too: the u flag) as one space, and no * or _ at its ends: a run of Markdown's marks alone is blank */
+    /** $text with each run of white space (a no-break space too: the u flag) as one space, none at its ends */
     private static function plain(string $text): string
     {
-        return trim(preg_replace('~\s+~u', ' ', $text), ' *_');
+        return trim(preg_replace('~\s+~u', ' ', $text));
+    }
+
+    /** Whether $text shows nothing but white space and Markdown's marks a renderer left (** **, ****) */
+    private static function blank(string $text): bool
+    {
+        return trim(self::plain($text), '*_') === '';
     }
 
     /** The picture Unraid's Plugins page shows for the plugin $name: a .png path from the docroot, or an icon font's name (ShowPlugins.php, icon() of PluginHelpers.php) */

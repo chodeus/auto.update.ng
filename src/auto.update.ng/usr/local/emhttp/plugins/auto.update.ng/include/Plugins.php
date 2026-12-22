@@ -103,7 +103,7 @@ final class Plugins
     private static function decodedNames(string $html): string
     {
         return (string)preg_replace_callback('~&[A-Za-z][A-Za-z0-9]*;~', fn(array $name): string => strtr(
-            // What it gives is escaped again: a <, >, &, " or ' as a name, a tab or line break as a number, so neither ends an attribute
+            // What it gives is escaped again: a <, >, &, " or ' as a reference, a tab or line break as a number, so neither ends an attribute
             htmlspecialchars(html_entity_decode($name[0], ENT_QUOTES | ENT_HTML5, 'UTF-8')),
             ["\t" => '&#9;', "\n" => '&#10;']
         ), $html);

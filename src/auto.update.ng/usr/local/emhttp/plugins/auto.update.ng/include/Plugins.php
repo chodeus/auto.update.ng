@@ -14,7 +14,7 @@ final class Plugins
     private const UNSEEN = '//script | //style | //template | //noscript | //*[@hidden]';
     // A browser starts a line at each of these
     private const BLOCKS = '//*[contains(" p div h1 h2 h3 h4 h5 h6 ul ol li dl dt dd table caption tr td th blockquote pre hr center section article header footer main aside nav figure figcaption details summary address form fieldset legend ", concat(" ", name(), " "))]';
-    // A README's first text names the plugin by its line, from it on, in the heading that holds it, else the bold text, else the page
+    // A README's first text names the plugin by its line in the heading that holds it, else the bold text, else the page
     private const HEADING = 'ancestor::*[self::h1 or self::h2 or self::h3 or self::h4 or self::h5 or self::h6][1]';
     private const BOLD = 'ancestor::*[self::strong or self::b][1]';
     /** Unraid's Plugins page's picture for a .png icon it cannot find (ShowPlugins.php) */
@@ -60,7 +60,7 @@ final class Plugins
         return str_ends_with($name, '.plg') ? self::title(self::folder(self::attributes($file), $name)) : $name;
     }
 
-    /** The name Unraid's Plugins page shows for the plugin whose folder is $name: the line, from the first text its README shows there, of the heading, bold text or page holding it; else $name */
+    /** The name Unraid's Plugins page shows for the plugin whose folder is $name: the line of the heading, bold text or page holding the first text its README shows there; else $name */
     public static function title(string $name): string
     {
         $page = self::shownText((string)@file_get_contents(self::DOCROOT . "/plugins/$name/README.md"));
@@ -68,14 +68,9 @@ final class Plugins
         foreach ($page->query('//body//text()') as $text) {
             if (self::blank($text->textContent)) continue;
             $holder = $page->query(self::HEADING, $text)->item(0) ?? $page->query(self::BOLD, $text)->item(0) ?? $page->query('//body')->item(0);
-            // Its holder's text from it on: what comes before it there is blank
-            $before = '';
-            foreach ($page->query('.//text()', $holder) as $part) {
-                if ($part->isSameNode($text)) break;
-                $before .= $part->textContent;
-            }
-            foreach (explode("\n", substr($holder->textContent, strlen($before))) as $line) {
-                if (!self::blank($line)) return self::plain($line);
+            // The text before it there is blank: its first line with text holds it
+            foreach (explode("\n", $holder->textContent) as $line) {
+                if (!self::blank($line)) return self::name($line);
             }
         }
         return $name;
@@ -92,10 +87,8 @@ final class Plugins
             // No Markdown(), or a PCRE limit that hands its typed code a false: Unraid's own page cannot show this README either
             return null;
         }
-        // libxml before 2.14 knows only HTML 4's entity names: each is decoded here, once, and any <, >, &, " or ' it gives escaped again
-        $html = preg_replace_callback('~&[A-Za-z][A-Za-z0-9]*;~', fn(array $name) => htmlspecialchars(html_entity_decode($name[0], ENT_QUOTES | ENT_HTML5, 'UTF-8')), $html);
         $dom = new \DOMDocument();
-        @$dom->loadHTML('<?xml encoding="UTF-8"><body>' . $html . '</body>');
+        @$dom->loadHTML('<?xml encoding="UTF-8"><body>' . self::decodedNames($html) . '</body>');
         $page = new \DOMXPath($dom);
         foreach ($page->query(self::UNSEEN) as $unseen) $unseen->parentNode->removeChild($unseen);
         foreach ($page->query('//br') as $br) $br->parentNode->replaceChild($dom->createTextNode("\n"), $br);
@@ -104,6 +97,22 @@ final class Plugins
             $block->appendChild($dom->createTextNode("\n"));
         }
         return $page;
+    }
+
+    /** $html with each entity name decoded once, here: libxml before 2.14 knows only HTML 4's names */
+    private static function decodedNames(string $html): string
+    {
+        return (string)preg_replace_callback('~&[A-Za-z][A-Za-z0-9]*;~', fn(array $name): string => strtr(
+            // What it gives is escaped again: a <, >, &, " or ' as a name, a tab or line break as a number, so neither ends an attribute
+            htmlspecialchars(html_entity_decode($name[0], ENT_QUOTES | ENT_HTML5, 'UTF-8')),
+            ["\t" => '&#9;', "\n" => '&#10;']
+        ), $html);
+    }
+
+    /** $line as a name: plain(), without a run of Markdown's marks standing alone at either end (** Name **), so _Foo keeps its _ */
+    private static function name(string $line): string
+    {
+        return (string)preg_replace('~^(?:[*_]+ )+|(?: [*_]+)+$~', '', self::plain($line));
     }
 
     /** $text with each run of white space (a no-break space too: the u flag) as one space, none at its ends */

@@ -4,14 +4,20 @@
 <!ENTITY author "chodeus">
 <!ENTITY launch "Settings/AutoUpdateNG">
 <!ENTITY pluginURL "https://raw.githubusercontent.com/chodeus/auto.update.ng/beta/auto.update.ng.plg">
-<!ENTITY version "2026.12.22.1">
-<!ENTITY md5 "498d7db5911f0d68aa281be419aaeafd">
+<!ENTITY version "2026.12.22.2">
+<!ENTITY md5 "0ec900ceb18aca105ce6357195ec150d">
 <!ENTITY package "&name;-&version;-noarch-1">
 ]>
 
 <PLUGIN name="&name;" author="&author;" version="&version;" launch="&launch;" pluginURL="&pluginURL;" icon="auto.update.ng.png" support="https://github.com/chodeus/auto.update.ng/issues" min="7.0.0">
 
 <CHANGES>
+
+###2026.12.22.2
+- fix: read a plugin's title from its README's first line with text (#46)
+- fix: help labels are spans with the role of a button, so a theme cannot draw them as buttons (#47)
+- fix: read a plugin's title from its README as Unraid's Markdown() renders it (#51)
+- feat: cards with popups, a Compact or Detail view, and colours that follow the theme (#48)
 
 ###2026.12.22.1
 - fix: the Docker page reads up to date when the run finds containers already on the newest image (#43)

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2026.12.22.2 (beta)
 
 - fix: read a plugin's title from its README's first line with text (#46)
 - fix: help labels are spans with the role of a button, so a theme cannot draw them as buttons (#47)

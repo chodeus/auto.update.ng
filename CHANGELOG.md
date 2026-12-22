@@ -1,16 +1,38 @@
 # Changelog
 
-## 2026.12.17
+## 2026.12.22.1 (beta)
 
-- Opening the settings page no longer copies CA Auto Update Applications' settings: choose Import settings to copy them
-- After a reboot the saved schedules run, without saving the settings again
-- The Plugins tab no longer says the Unraid OS is never updated
+- fix: the Docker page reads up to date when the run finds containers already on the newest image (#43)
 
 ## 2026.12.17.1 (beta)
 
 - Opening the settings page no longer copies CA Auto Update Applications' settings: choose Import settings to copy them
 - After a reboot the saved schedules run, without saving the settings again
 - The Plugins tab no longer says the Unraid OS is never updated
+
+## 2026.12.17
+
+- Opening the settings page no longer copies CA Auto Update Applications' settings: choose Import settings to copy them
+- After a reboot the saved schedules run, without saving the settings again
+- The Plugins tab no longer says the Unraid OS is never updated
+
+## 2026.12.15.3 (beta)
+
+- New icon: Unraid's own update glyph (cloud-download), on the Plugins page and in Settings
+- The installer shows a banner, says installed or updated, and warns while CA Auto Update Applications is installed
+
+## 2026.12.15.2 (beta)
+
+- Unraid's Plugins page no longer says this plugin is in development
+
+## 2026.12.15.1 (beta)
+
+- A new plugin version's wait counts from the date in its version number
+- Notifications list the counts, then each container or plugin, problems first
+- Docker rows show Unraid's icon, state, image, update status and last result
+- Plugin rows show the name, icon, version and status of Unraid's Plugins page
+- A plugin version that waits says when it is due
+- "apply update" under "update ready" runs Unraid's own update for that row
 
 ## 2026.12.15
 
@@ -32,24 +54,6 @@
 - The Log tab shows each run's lines, live while it runs
 - Paused while CA Auto Update Applications is installed; copies its settings once
 - The installer shows a banner, says installed or updated, and warns while CA Auto Update Applications is installed
-
-## 2026.12.15.3 (beta)
-
-- New icon: Unraid's own update glyph (cloud-download), on the Plugins page and in Settings
-- The installer shows a banner, says installed or updated, and warns while CA Auto Update Applications is installed
-
-## 2026.12.15.2 (beta)
-
-- Unraid's Plugins page no longer says this plugin is in development
-
-## 2026.12.15.1 (beta)
-
-- A new plugin version's wait counts from the date in its version number
-- Notifications list the counts, then each container or plugin, problems first
-- Docker rows show Unraid's icon, state, image, update status and last result
-- Plugin rows show the name, icon, version and status of Unraid's Plugins page
-- A plugin version that waits says when it is due
-- "apply update" under "update ready" runs Unraid's own update for that row
 
 ## 2026.12.12.1 (beta) - First release
 

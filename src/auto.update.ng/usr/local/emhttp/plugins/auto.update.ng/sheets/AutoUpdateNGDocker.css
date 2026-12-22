@@ -117,7 +117,7 @@
 }
 .aung-row:first-of-type { margin-top: 8px; }
 .aung-row > :first-child { color: var(--aung-muted); }
-/* A label with help: no <button>, so no theme's button look can reach it (Tab.php) */
+/* A label with help: no <button>, so no theme's or custom sheet's button look can reach it (Tab.php) */
 .aung-help {
   display: flex;
   align-items: center;

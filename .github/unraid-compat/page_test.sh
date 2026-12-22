@@ -236,6 +236,16 @@ expect "apply update of a plugin: its alert cancelled" "$(browse "$calls"' const
 plg /tmp/plugins/app.plg 'name="app" version="2026.02.05"'
 expect "each plugin's picture, as Unraid's Plugins page finds it" "$(shown "$p//li/span[@class='aung-picbox']/img/@src | $p//li/span[@class='aung-picbox']/i/@class")" \
 	'/plugins/dynamix.plugin.manager/images/dynamix.plugin.manager.png|/plugins/auto.update.ng/images/pic.png|/plugins/local9/local9.png|aung-pic icon-hardware|/webGui/images/plg.png|aung-pic fa fa-wrench'
+# A plugin's title is its README's first line with text: a heading, else its first bold text that is not blank, else the line
+readmes=('**Black Box** — streams your syslog to the array'
+	$'<div id="acp-plugin-description" lang="en-US" dir="ltr">\n<p><strong data-acp-plugin-text="title">Appdata Cleanup Plus</strong></p>\n<p data-acp-plugin-text="summary">Finds appdata.</p>\n</div>'
+	$'<p align="center"><img src="logo.png"></p>\n\n# Folder View\n\n**Fast** folders' $'My Plugin\n=========\n\nThis plugin **requires** Unraid 7.'
+	'####CA Mover Tuning###' '# Zed **App** Pro' '# Ångström' '<B>Upper Case</B> — in capitals' $'<p>&nbsp;</p>\n<b>&nbsp;</b>**0** — a name that is a zero')
+titles=''; for readme in "${readmes[@]}"; do
+	printf '%s\n' "$readme" > $docroot/plugins/app/README.md; page; titles+="$(shown "$p//li[.//input/@value='app.plg']//div[@class='aung-main']/strong")|"
+done
+expect "each README's title" "${titles%|}" 'Black Box|Appdata Cleanup Plus|Folder View|My Plugin|CA Mover Tuning|Zed App Pro|Ångström|Upper Case|0'
+echo '**Zed App**' > $docroot/plugins/app/README.md; page
 expect 'the selected plugins are on' "$(switches "$p" checked) $(switches "$p" disabled)" 'app.plg local9.plg|Local10.plg'
 # Under All every switch is locked: on for what can be updated, with the saved choice kept. The owner of a network is gone
 engine DELETE '/containers/first?force=1' >/dev/null; saved '{"mode": "all", "selected": ["second", "api", "<i>gone</i>"]}' '{"mode": "all", "selected": ["app.plg", "old.plg"]}'
@@ -253,6 +263,12 @@ expect 'a change, and the change taken back' "$(browse 'set(p, "hour", "5"); con
 # Help is closed until asked for: a click on its label opens it and the next closes it, and Unraid's Help button opens all of it
 expect "a label's help, and Unraid's Help button" "$(browse 'const out = [helps()]; for (const form of [d, d, p]) out.push(await help(form, "Update")); window.HelpButton(); await settled(); return out.concat(helps()).join(" / ")')" \
 	'0 / All updates every container in the list that can be updated, and each one added later /  / All updates every plugin in the list that can be updated, each one added later, and the language packs / 3'
+# A label with help is no <button>, so a sheet that styles every button cannot reach it; each takes keyboard focus
+expect 'the labels with help' "$(shown "count(//div[@class='aung-row']/button)" "count(//div[@class='aung-row']/span[@class='aung-help'][@role='button'][@tabindex='0'])")" '0|7'
+# By keyboard, as a button: Enter opens the help and Space closes it, a held key toggles it once, another key is left to the page
+update_help='All updates every container in the list that can be updated, and each one added later'
+expect "a label's help by keyboard" "$(browse 'const out = []; for (const [k, held] of [["Enter"], [" "], [" "], [" ", true], ["x"]]) out.push(await help(d, "Update", k, held)); return out.join(" / ")')" \
+	"$update_help /  / $update_help / $update_help / $update_help [default]"
 # browser.js gives its browser the rule that closes help: from 7.2 jsdom reads Unraid's sheet only in part
 sheets=$(shown "//link[@rel='stylesheet'][contains(@href, '/webGui/styles/')]/@href")
 expect "Unraid's own sheets close help" "$(for css in ${sheets//|/ }; do curl -s "$web$css"; done | tr -d '\n' | grep -cE '(^|[},/])\s*\.inline_help\s*\{[^}]*display:\s*none')" 1

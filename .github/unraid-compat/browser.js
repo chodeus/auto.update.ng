@@ -39,14 +39,15 @@ JSDOM.fromURL(url, { runScripts: 'dangerously', resources: 'usable', virtualCons
     press: form => form.elements.apply.click(),
     // The labels of the rows a tab shows
     rows: form => [...form.querySelectorAll('.aung-row')].filter(row => !row.hidden).map(row => row.firstElementChild.textContent).join('|'),
-    // How many help texts the page shows, in rows it shows; the user clicks a row's label: the first sentence of the help the row then shows
+    // How many help texts the page shows, in rows it shows; the user clicks a row's label, or presses a key on it (repeat: held):
+    // the first sentence of the help the row then shows, and [default] when the page may still act on the key
     helps: () => [...document.querySelectorAll('form.aung blockquote')].filter(help => open(help) && !help.closest('[hidden]')).length,
-    help: async (form, label) => {
+    help: async (form, label, key, repeat = false) => {
       const help = [...form.querySelectorAll('.aung-row > .aung-help')].find(help => help.textContent === label);
-      help.click();
+      const left = key ? help.dispatchEvent(new window.KeyboardEvent('keydown', { key, repeat, bubbles: true, cancelable: true })) : (help.click(), false);
       await names.settled();
       const text = help.parentElement.querySelector('blockquote');
-      return open(text) ? text.textContent.split('.')[0] : '';
+      return (open(text) ? text.textContent.split('.')[0] : '') + (left ? ' [default]' : '');
     },
     list: form => {
       const switches = [...form.querySelectorAll('[role=switch][name=selected]')];

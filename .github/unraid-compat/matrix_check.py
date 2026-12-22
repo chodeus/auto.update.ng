@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ci.yml's Unraid matrix has one release row per minor from the .plg's min to the newest, and one for any newer release."""
+"""ci.yml's Unraid matrix has the .plg's min, one release row per minor from it to the newest, and one for any newer release."""
 import pathlib
 import re
 import sys
@@ -8,7 +8,7 @@ import yaml  # python3-yaml, installed by ci.yml: without it the check fails
 
 # The one row form renovate.json's regex managers read: a row written another way is never moved
 ROW = re.compile(r"^[ \t]*- \{unraid: '([^']+)', php: '([^']+)'(?:, row: '([^']+)')?\}", re.M)
-FLOOR = re.compile(r'<PLUGIN\s[^>]*?\bmin\s*=\s*(["\'])(\d+)\.(\d+)\.\d+\1')
+FLOOR = re.compile(r'<PLUGIN\s[^>]*?\bmin\s*=\s*(["\'])((\d+)\.(\d+)\.\d+)\1')
 RELEASE = re.compile(r'(\d+)\.(\d+)\.\d+')
 # The pre-release form Renovate's allowedVersions takes for the 'newest tag' row
 TAG = re.compile(r'(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.]+)?')
@@ -45,8 +45,14 @@ def form_problems(ci, rows):
 def label_problems(rows, tags):
     out = [] if len(tags) == 1 else [f"ci.yml needs exactly one 'newest tag' row, not {len(tags)}"]
     # ci.yml runs any other label as a release row, which this check would not count
-    return out + [f"row {version} has the label '{row}': 'newest tag' is the only one" for version, _, row in rows
-                  if row and row != 'newest tag']
+    return out + [f"row {version} has the label '{row}': 'newest tag' and 'min' are the only ones" for version, _, row in rows
+                  if row and row not in ('newest tag', 'min')]
+
+
+def min_problems(mins, least):
+    # Renovate never moves a 'min' row, so only this check keeps it on the .plg's min
+    out = [] if len(mins) == 1 else [f"ci.yml needs exactly one 'min' row, at the .plg's min {least}, not {len(mins)}"]
+    return out + [f"the 'min' row {version} is not the .plg's min {least}" for version in mins if version != least]
 
 
 def by_minor(releases):
@@ -109,12 +115,13 @@ def problems(ci, plg):
     floor = FLOOR.search(plg)
     if not floor:
         return ['auto.update.ng.plg names no min="x.y.z"']
-    floor = (int(floor[2]), int(floor[3]))
+    least, floor = floor[2], (int(floor[3]), int(floor[4]))
     rows = matrix_rows(ci)
     releases = [version for version, _, row in rows if not row]
     tags = [version for version, _, row in rows if row == 'newest tag']
+    mins = [version for version, _, row in rows if row == 'min']
     minors, malformed = by_minor(releases)
-    out = form_problems(ci, rows) + label_problems(rows, tags) + malformed
+    out = form_problems(ci, rows) + label_problems(rows, tags) + min_problems(mins, least) + malformed
     if not minors:
         return out + ['ci.yml has no Unraid release rows']
     return out + minor_problems(minors, floor) + gap_problems(minors, tags, floor) + tag_problems(minors, releases, tags)

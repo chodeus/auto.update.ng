@@ -99,6 +99,8 @@ jobs:
         # One release row per minor from the .plg's min, on the PHP its release notes name; Renovate moves each to its newest
         # patch, and the 'newest tag' row to any newer tag. matrix_check.py fails when a release has no row of its own.
         include:
+          # The .plg's min itself: Renovate never moves a 'min' row
+          - {unraid: '7.0.0', php: '8.3', row: 'min'}
           # 7.2.0 to 7.2.7 ship PHP 8.3, which only the 7.0 and 7.1 rows test: before the .plg's min passes 7.1, teach
           # matrix_check.py a second 7.2 row
           - {unraid: '7.0.1', php: '8.3'}

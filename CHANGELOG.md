@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- fix: read a plugin's title from its README's first line with text (#46)
+- fix: help labels are spans with the role of a button, so a theme cannot draw them as buttons (#47)
+- fix: read a plugin's title from its README as Unraid's Markdown() renders it (#51)
+- feat: cards with popups, a Compact or Detail view, and colours that follow the theme (#48)
+
 ## 2026.12.22.1 (beta)
 
 - fix: the Docker page reads up to date when the run finds containers already on the newest image (#43)

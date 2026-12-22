@@ -28,14 +28,16 @@ Inspired by Squid's CA Auto Update Applications. Written from scratch.
   version that has waited.
 - **It leaves alone what it should.** It never updates a container that Unraid did not make (Compose, for
   example). It updates itself last.
-- **Update one now.** Each row shows what Unraid's own Docker and Plugins pages show. **apply update** under an update
-  that is ready runs Unraid's own update of that one container or plugin.
+- **Update one now.** Each card shows what Unraid's own Docker and Plugins pages show. **Update now** on a card with an
+  update ready runs Unraid's own update of that one container or plugin.
+- **Two views.** Detail shows the details on each card, with one line of a plugin's description. Compact shows a small
+  card, and all its details when you point at its picture.
 
 ## Screenshots
 
-![The Docker tab: containers on a VPN container's network, and two with an update ready](docs/images/docker.png)
+![The Docker tab in Detail: containers on a VPN container's network, and two with an update ready](docs/images/docker.png)
 
-![The Plugins tab: every day at 23:30, after a 3 day wait](docs/images/plugins.png)
+![The Plugins tab in Compact, with one plugin's details open: every day at 23:30, after a 3 day wait](docs/images/plugins.png)
 
 ## Also
 

@@ -133,6 +133,26 @@
     });
   }
 
+  /** The view is no setting: it changes at once in both tabs, and the cookie keeps it (Choices::view()) */
+  function view(chosen) {
+    $.cookie(chosen.closest('.aung-view').dataset.cookie, chosen.value, {expires: 3650, path: '/'});
+    for (const list of document.querySelectorAll('.aung-choices')) {
+      list.classList.add('aung-switching');
+      for (const radio of list.querySelectorAll('.aung-view input')) {
+        radio.checked = radio.value === chosen.value;
+        list.classList.toggle(`aung-${radio.value}`, radio.checked);
+      }
+      // Laid out now, with no transition: else every popup fades out over the cards
+      list.getBoundingClientRect();
+      list.classList.remove('aung-switching');
+    }
+  }
+  for (const radio of document.querySelectorAll('.aung-view input')) radio.addEventListener('change', () => view(radio));
+
+  // Unraid 7.0 names no theme colours: the sheet takes the page's own from here, for the Log tab too, which comes after this script
+  const page = getComputedStyle(document.body);
+  document.documentElement.style.setProperty('--aung-page', page.backgroundColor);
+  document.documentElement.style.setProperty('--aung-text', page.color);
   for (const form of forms) {
     form.querySelector('.aung-import button')?.addEventListener('click', importSettings);
     form.querySelector('.aung-dismiss button')?.addEventListener('click', event => dismiss(event.target));
@@ -140,7 +160,8 @@
       form.addEventListener(type, event => {
         if (event.target.name === 'selected') event.target.toggleAttribute('data-chosen', event.target.checked);
         show(form);
-        state();
+        // The view and the filter are no settings: why a save was refused stays
+        if (!event.target.matches('.lock')) state();
       });
     }
     form.elements.apply.addEventListener('click', save);
@@ -156,6 +177,16 @@
       const label = event.target.closest('.aung-help');
       if (label) help(label);
     });
+    // A card's popup opens above it when the room below is short and above is more (Unraid's fixed footer counted): the sheet's .aung-up
+    const place = event => {
+      const li = event.target.closest('.aung-open, .aung-flag')?.closest('li');
+      if (!li) return;
+      const box = li.getBoundingClientRect();
+      const below = window.innerHeight - (document.getElementById('footer')?.offsetHeight ?? 0) - box.bottom;
+      li.classList.toggle('aung-up', below < 380 && box.top > below);
+    };
+    form.addEventListener('mouseover', place);
+    form.addEventListener('focusin', place);
     form.addEventListener('keydown', event => {
       const label = event.target.closest('.aung-help');
       if (!label || (event.key !== 'Enter' && event.key !== ' ')) return;

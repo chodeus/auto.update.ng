@@ -1019,6 +1019,12 @@ i.aung-pic {
     width: auto;
   }
   .aung-tile .aung-tpop::before { content: none; }
+  /* Its popup sits below both rows, so it opens by a tap or click alone: a pointer on its way there crosses the other row */
+  .aung-tile:hover:not(:focus-within) .aung-tpop {
+    display: none;
+    opacity: 0;
+    transform: translateY(-6px);
+  }
 }
 /* The Log tab: each area's lines in a box that scrolls, long lines wrapped */
 .aung-log p { margin: 10px; }

@@ -36,7 +36,7 @@ final class Readme
         return null;
     }
 
-    /** What $readme shows on Unraid's Plugins page after the title $title, on one line of $max characters at most; '' when it shows nothing more */
+    /** What $readme shows on Unraid's Plugins page after the title $title, on one line: at most $max characters, then … where it is cut; '' when it shows nothing more */
     public static function description(string $readme, string $title, int $max = 320): string
     {
         $text = self::plain(self::shownText($readme)?->query('//body')->item(0)?->textContent ?? '');

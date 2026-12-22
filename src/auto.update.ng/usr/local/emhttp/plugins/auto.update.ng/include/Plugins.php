@@ -10,8 +10,8 @@ final class Plugins
     private const OUTPUT = Lock::DIR . '/plugin.out';
     private const DOCROOT = '/usr/local/emhttp';
     private const MARKDOWN = self::DOCROOT . '/webGui/include/MarkdownExtra.inc.php';
-    // What a browser does not show of a README, left out before its text is read
-    private const UNSEEN = '//script | //style | //template | //noscript | //*[@hidden]';
+    // Hidden by HTML's rendering rules in a browser with scripts on (Unraid's pages need them), so left out before a README is read; inline display:none is undisplayed()'s
+    private const UNSEEN = '//*[@hidden or contains(" script style template noscript title datalist noembed noframes rp video audio iframe canvas ", concat(" ", name(), " "))] | //dialog[not(@open)] | //details[not(@open)]/node()[not(self::summary[not(preceding-sibling::summary)])]';
     // A browser starts a line at each of these
     private const BLOCKS = '//*[contains(" p div h1 h2 h3 h4 h5 h6 ul ol li dl dt dd table caption tr td th blockquote pre hr center section article header footer main aside nav figure figcaption details summary address form fieldset legend ", concat(" ", name(), " "))]';
     // A README's first text names the plugin by its line in the heading that holds it, else the bold text, else the page
@@ -91,6 +91,9 @@ final class Plugins
         @$dom->loadHTML('<?xml encoding="UTF-8"><body>' . self::decodedNames($html) . '</body>');
         $page = new \DOMXPath($dom);
         foreach ($page->query(self::UNSEEN) as $unseen) $unseen->parentNode->removeChild($unseen);
+        foreach ($page->query('//*[@style]') as $styled) {
+            if (self::undisplayed($styled->getAttribute('style'))) $styled->parentNode->removeChild($styled);
+        }
         foreach ($page->query('//br') as $br) $br->parentNode->replaceChild($dom->createTextNode("\n"), $br);
         foreach ($page->query(self::BLOCKS) as $block) {
             $block->parentNode->insertBefore($dom->createTextNode("\n"), $block);
@@ -107,6 +110,15 @@ final class Plugins
             htmlspecialchars(html_entity_decode($name[0], ENT_QUOTES | ENT_HTML5, 'UTF-8')),
             ["\t" => '&#9;', "\n" => '&#10;']
         ), $html);
+    }
+
+    /** Whether the style attribute $style hides its element: the last display it sets, of the !important ones if any, is none */
+    private static function undisplayed(string $style): bool
+    {
+        preg_match_all('~(?:^|;)\s*display\s*:\s*([^;!]*?)\s*(!\s*important\s*)?(?=;|$)~i', $style, $displays, PREG_SET_ORDER);
+        $important = array_filter($displays, fn(array $display): bool => isset($display[2]));
+        $last = array_pop($important) ?? array_pop($displays);
+        return $last !== null && strcasecmp($last[1], 'none') === 0;
     }
 
     /** $line as a name: plain(), without a run of Markdown's marks standing alone at either end (** Name **), so _Foo keeps its _ */

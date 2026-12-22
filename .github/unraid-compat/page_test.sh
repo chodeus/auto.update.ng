@@ -242,11 +242,14 @@ readmes=('**Black Box** — streams your syslog to the array'
 	'<b>Broken Name<br>its tagline</b>' '<details><summary>Summary Name</summary>what it hides</details>'
 	'<div align="center">Nested Name<div>its tagline</div></div>' '# Under_Score_' '** *Stray* marks' $'\\*\\* \\*\\*\n\n# Spaced Marks'
 	'**Dean&apos;s &check; Tools**' '<b>&NewLine;</b><b>Line Name</b> — description' '**&amp;NewLine; &lt;b&gt; Literal**'
-	'<h1>_<em>Foo</em></h1>' $'<b title=x&Tab;hidden>Tab Kept</b>\n\n# Other Name' $'<b title=x&NewLine;hidden>Line Kept</b>\n\n# Other Name')
+	'<h1>_<em>Foo</em></h1>' $'<b title=x&Tab;hidden>Tab Kept</b>\n\n# Other Name' $'<b title=x&NewLine;hidden>Line Kept</b>\n\n# Other Name'
+	'<span style="color: red; DISPLAY : None !important; display: inline">Draft</span> **Actual Name**' '<span style="display: none; display: inline; --display: none">Later Display</span>'
+	$'<title>Title</title><datalist><option>Option</option></datalist><noembed>No Embed</noembed><noframes>No Frames</noframes><dialog>Closed Dialog</dialog><video>No Video</video><audio>No Audio</audio><iframe>No Frame</iframe><canvas>No Canvas</canvas><details><summary></summary>Closed Body<summary>Second Summary</summary></details>\n\n**<rp>(</rp>Rendered Name<rp>)</rp>**'
+	'<dialog open><b>Open Dialog</b></dialog>' '<details open><summary></summary>Open Body</details>' '<details open><summary>Open Summary</summary>its body</details>')
 titles=''; for readme in "${readmes[@]}"; do
 	printf '%s\n' "$readme" > $docroot/plugins/app/README.md; page; titles+="$(shown "$p//li[.//input/@value='app.plg']//div[@class='aung-main']/strong")|"
 done
-expect "each README's title" "${titles%|}" 'Black Box|Appdata Cleanup Plus|Folder View|Image First|My Plugin|CA Mover Tuning|Zed App Pro|Ångström|Upper Case|0|Split Tag|Quoted Name|Star Run|Space Run|Encoded|Sonarr <-> Plex Sync|Link Name|After Comment|In Style Block|Shown Name|The Foo plugin does things|Plain Name|Bold in a heading|Italic starts this line|Broken Name|Summary Name|Nested Name|Under_Score_|Stray marks|Spaced Marks|Dean'\''s ✓ Tools|Line Name|&NewLine; <b> Literal|_Foo|Tab Kept|Line Kept'
+expect "each README's title" "${titles%|}" 'Black Box|Appdata Cleanup Plus|Folder View|Image First|My Plugin|CA Mover Tuning|Zed App Pro|Ångström|Upper Case|0|Split Tag|Quoted Name|Star Run|Space Run|Encoded|Sonarr <-> Plex Sync|Link Name|After Comment|In Style Block|Shown Name|The Foo plugin does things|Plain Name|Bold in a heading|Italic starts this line|Broken Name|Summary Name|Nested Name|Under_Score_|Stray marks|Spaced Marks|Dean'\''s ✓ Tools|Line Name|&NewLine; <b> Literal|_Foo|Tab Kept|Line Kept|Actual Name|Later Display|Rendered Name|Open Dialog|Open Body|Open Summary'
 echo '**Zed App**' > $docroot/plugins/app/README.md; page
 expect 'the selected plugins are on' "$(switches "$p" checked) $(switches "$p" disabled)" 'app.plg local9.plg|Local10.plg'
 # Under All every switch is locked: on for what can be updated, with the saved choice kept. The owner of a network is gone

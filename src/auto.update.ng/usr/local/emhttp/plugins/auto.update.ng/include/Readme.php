@@ -40,8 +40,13 @@ final class Readme
     public static function description(string $readme, string $title, int $max = 320): string
     {
         $text = self::plain(self::shownText($readme)?->query('//body')->item(0)?->textContent ?? '');
-        // The title leads the text, often with a dash or a colon after it. By character, never by byte: it may be UTF-8
-        if ($title !== '' && mb_stripos($text, $title) === 0) $text = preg_replace('~^[\s\-–—·:|.*_]+~u', '', mb_substr($text, mb_strlen($title)));
+        // The title leads the text, maybe after marks title() skips, often with a dash or a colon after it; a . * or _ only standing alone (*.mkv keeps it)
+        foreach ($title === '' ? [] : [$text, (string)preg_replace('~^[\s*_]+~', '', $text)] as $lead) {
+            if (mb_stripos($lead, $title) !== 0) continue;
+            // By character, never by byte: it may be UTF-8
+            $text = preg_replace('~^(?:[\s\-–—·:|]+|[.*_]+(?=[\s\-–—·:|]|$))+~u', '', mb_substr($lead, mb_strlen($title)));
+            break;
+        }
         $text = mb_strtoupper(mb_substr($text, 0, 1)) . mb_substr($text, 1);
         if (mb_strlen($text) <= $max) return $text;
         $cut = mb_substr($text, 0, $max);

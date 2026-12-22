@@ -286,11 +286,12 @@ expect "each README's title" "${titles%|}" 'Black Box|Appdata Cleanup Plus|Folde
 # Its description is what the README shows after that title
 long=$(printf ' word%.0s' {1..70})
 readmes=($'# Folder View\n\nGroups containers.\n\n<script>const names = {};</script>' $'# Badge\n\n[![build](badge.svg)](https://example.com)\n\nDoes **one** [thing](https://example.com).'
-	'**Black Box** — “Smart” logs' $'Ångström\n===\n\nångström is a unit & more' $'# Only a title' "# Long$long")
+	'**Black Box** — “Smart” logs' $'Ångström\n===\n\nångström is a unit & more' $'# Only a title' "# Long$long"
+	$'# Tool\n\n*.mkv files are supported.' $'# Tool\n\n.NET is needed.' $'**\n\n# Zed App\n\nDoes one thing.' '**Zed App**. Does one thing.')
 told=''; for readme in "${readmes[@]}"; do
 	printf '%s\n' "$readme" > $docroot/plugins/app/README.md; page; told+="$(shown "$p//li[.//input/@value='app.plg']//p[@class='aung-pop-desc']")|"
 done
-expect "each README's description" "${told%|}" 'Groups containers.|Does one thing.|“Smart” logs|Ångström is a unit & more||'
+expect "each README's description" "${told%|}" 'Groups containers.|Does one thing.|“Smart” logs|Ångström is a unit & more|||*.mkv files are supported.|.NET is needed.|Does one thing.|Does one thing.'
 printf '# Long\n\n%s.\n' "${long# }" > $docroot/plugins/app/README.md; page
 expect 'a long description, cut at a word' "$(shown "$p//li[.//input/@value='app.plg']//p[@class='aung-pop-desc']")" "Word$(printf ' word%.0s' {1..63})…"
 printf '# Long\n\nword%s.\n' "$(printf ', word%.0s' {1..69})" > $docroot/plugins/app/README.md; page

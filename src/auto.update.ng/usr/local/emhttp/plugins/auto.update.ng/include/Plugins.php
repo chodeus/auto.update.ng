@@ -92,6 +92,8 @@ final class Plugins
             // No Markdown(), or a PCRE limit that hands its typed code a false: Unraid's own page cannot show this README either
             return null;
         }
+        // libxml before 2.14 knows only HTML 4's entity names: each is decoded here, once, and a <, &, " or ' it gives escaped again
+        $html = preg_replace_callback('~&[A-Za-z][A-Za-z0-9]*;~', fn(array $name) => htmlspecialchars(html_entity_decode($name[0], ENT_QUOTES | ENT_HTML5, 'UTF-8')), $html);
         $dom = new \DOMDocument();
         @$dom->loadHTML('<?xml encoding="UTF-8"><body>' . $html . '</body>');
         $page = new \DOMXPath($dom);

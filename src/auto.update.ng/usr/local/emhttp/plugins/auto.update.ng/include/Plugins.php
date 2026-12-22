@@ -1,6 +1,8 @@
 <?php
 namespace AutoUpdateNG;
 
+require_once __DIR__ . '/Readme.php';
+
 /** The only file that runs Unraid's plugin and language scripts or reads the folders they keep. A language pack is lang-<name>.xml. */
 final class Plugins
 {
@@ -9,14 +11,6 @@ final class Plugins
     private const OS = ['unRAIDServer.plg', 'unRAIDServer-.plg'];
     private const OUTPUT = Lock::DIR . '/plugin.out';
     private const DOCROOT = '/usr/local/emhttp';
-    private const MARKDOWN = self::DOCROOT . '/webGui/include/MarkdownExtra.inc.php';
-    // Hidden by HTML's rendering rules in a browser with scripts on (Unraid's pages need them), so left out before a README is read; inline display:none is undisplayed()'s
-    private const UNSEEN = '//*[@hidden or contains(" script style template noscript title datalist noembed noframes rp video audio iframe canvas ", concat(" ", name(), " "))] | //dialog[not(@open)] | //details[not(@open)]/node()[not(self::summary[not(preceding-sibling::summary)])]';
-    // A browser starts a line at each of these
-    private const BLOCKS = '//*[contains(" p div h1 h2 h3 h4 h5 h6 ul ol li dl dt dd table caption tr td th blockquote pre hr center section article header footer main aside nav figure figcaption details summary address form fieldset legend ", concat(" ", name(), " "))]';
-    // A README's first text names the plugin by its line in the heading that holds it, else the bold text, else the page
-    private const HEADING = 'ancestor::*[self::h1 or self::h2 or self::h3 or self::h4 or self::h5 or self::h6][1]';
-    private const BOLD = 'ancestor::*[self::strong or self::b][1]';
     /** Unraid's Plugins page's picture for a .png icon it cannot find (ShowPlugins.php) */
     public const GENERIC = '/plugins/dynamix.plugin.manager/images/dynamix.plugin.manager.png';
 
@@ -60,83 +54,10 @@ final class Plugins
         return str_ends_with($name, '.plg') ? self::title(self::folder(self::attributes($file), $name)) : $name;
     }
 
-    /** The name Unraid's Plugins page shows for the plugin whose folder is $name: the line of the heading, bold text or page holding the first text its README shows there; else $name */
+    /** The name Unraid's Plugins page shows for the plugin whose folder is $name: the title its README gives it there, else $name */
     public static function title(string $name): string
     {
-        $page = self::shownText((string)@file_get_contents(self::DOCROOT . "/plugins/$name/README.md"));
-        if ($page === null) return $name;
-        foreach ($page->query('//body//text()') as $text) {
-            if (self::blank($text->textContent)) continue;
-            $holder = $page->query(self::HEADING, $text)->item(0) ?? $page->query(self::BOLD, $text)->item(0) ?? $page->query('//body')->item(0);
-            // The text before it there is blank: its first line with text holds it
-            foreach (explode("\n", $holder->textContent) as $line) {
-                if (!self::blank($line)) return self::name($line);
-            }
-        }
-        return $name;
-    }
-
-    /** $readme as Unraid's Plugins page shows it, without what a browser hides, a line break at each <br> and block; null when Markdown() cannot render it */
-    private static function shownText(string $readme): ?\DOMXPath
-    {
-        try {
-            // The Markdown() Unraid's Plugins page renders a README with (ShowPlugins.php), from the file Unraid's pages load (PageBuilder.php)
-            @include_once self::MARKDOWN;
-            $html = @\Markdown($readme);
-        } catch (\Throwable) {
-            // No Markdown(), or a PCRE limit that hands its typed code a false: Unraid's own page cannot show this README either
-            return null;
-        }
-        $dom = new \DOMDocument();
-        @$dom->loadHTML('<?xml encoding="UTF-8"><body>' . self::decodedNames($html) . '</body>');
-        $page = new \DOMXPath($dom);
-        foreach ($page->query(self::UNSEEN) as $unseen) $unseen->parentNode->removeChild($unseen);
-        foreach ($page->query('//*[@style]') as $styled) {
-            if (self::undisplayed($styled->getAttribute('style'))) $styled->parentNode->removeChild($styled);
-        }
-        foreach ($page->query('//br') as $br) $br->parentNode->replaceChild($dom->createTextNode("\n"), $br);
-        foreach ($page->query(self::BLOCKS) as $block) {
-            $block->parentNode->insertBefore($dom->createTextNode("\n"), $block);
-            $block->appendChild($dom->createTextNode("\n"));
-        }
-        return $page;
-    }
-
-    /** $html with each entity name decoded once, here: libxml before 2.14 knows only HTML 4's names */
-    private static function decodedNames(string $html): string
-    {
-        return (string)preg_replace_callback('~&[A-Za-z][A-Za-z0-9]*;~', fn(array $name): string => strtr(
-            // What it gives is escaped again: a <, >, &, " or ' as a reference, a tab or line break as a number, so neither ends an attribute
-            htmlspecialchars(html_entity_decode($name[0], ENT_QUOTES | ENT_HTML5, 'UTF-8')),
-            ["\t" => '&#9;', "\n" => '&#10;']
-        ), $html);
-    }
-
-    /** Whether the style attribute $style hides its element: the last display it sets, of the !important ones if any, is none */
-    private static function undisplayed(string $style): bool
-    {
-        preg_match_all('~(?:^|;)\s*display\s*:\s*([^;!]*?)\s*(!\s*important\s*)?(?=;|$)~i', $style, $displays, PREG_SET_ORDER);
-        $important = array_filter($displays, fn(array $display): bool => isset($display[2]));
-        $last = array_pop($important) ?? array_pop($displays);
-        return $last !== null && strcasecmp($last[1], 'none') === 0;
-    }
-
-    /** $line as a name: plain(), without a run of Markdown's marks standing alone at either end (** Name **), so _Foo keeps its _ */
-    private static function name(string $line): string
-    {
-        return (string)preg_replace('~^(?:[*_]+ )+|(?: [*_]+)+$~', '', self::plain($line));
-    }
-
-    /** $text with each run of white space (a no-break space too: the u flag) as one space, none at its ends */
-    private static function plain(string $text): string
-    {
-        return trim(preg_replace('~\s+~u', ' ', $text));
-    }
-
-    /** Whether $text shows nothing but white space and Markdown's marks a renderer left (** **, ****) */
-    private static function blank(string $text): bool
-    {
-        return trim(self::plain($text), ' *_') === '';
+        return Readme::title((string)@file_get_contents(self::DOCROOT . "/plugins/$name/README.md")) ?? $name;
     }
 
     /** The picture Unraid's Plugins page shows for the plugin $name: a .png path from the docroot, or an icon font's name (ShowPlugins.php, icon() of PluginHelpers.php) */

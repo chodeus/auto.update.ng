@@ -30,7 +30,7 @@ Inspired by Squid's CA Auto Update Applications. Written from scratch.
   example). It updates itself last.
 - **Update one now.** Each card shows what Unraid's own Docker and Plugins pages show. **Update now** on a card with an
   update ready runs Unraid's own update of that one container or plugin.
-- **Two views.** Detail shows the details on each card, with one line of a plugin's description. Compact shows a small
+- **Two views.** Detail shows the details on each card, with the start of a plugin's description. Compact shows a small
   card, and all its details when you point at its picture.
 
 ## Screenshots

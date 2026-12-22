@@ -9,6 +9,14 @@ final class Plugins
     private const OS = ['unRAIDServer.plg', 'unRAIDServer-.plg'];
     private const OUTPUT = Lock::DIR . '/plugin.out';
     private const DOCROOT = '/usr/local/emhttp';
+    private const MARKDOWN = self::DOCROOT . '/webGui/include/MarkdownExtra.inc.php';
+    // What a browser does not show of a README, left out before its text is read
+    private const UNSEEN = '//script | //style | //template | //noscript | //*[@hidden]';
+    // A browser starts a line at each of these
+    private const BLOCKS = '//*[contains(" p div h1 h2 h3 h4 h5 h6 ul ol li dl dt dd table caption tr td th blockquote pre hr center section article header footer main aside nav figure figcaption details summary address form fieldset legend ", concat(" ", name(), " "))]';
+    // A README's first text names the plugin by the first line of the heading that holds it, else of the bold text, else of the page
+    private const HEADING = 'ancestor::*[self::h1 or self::h2 or self::h3 or self::h4 or self::h5 or self::h6][1]';
+    private const BOLD = 'ancestor::*[self::strong or self::b][1]';
     /** Unraid's Plugins page's picture for a .png icon it cannot find (ShowPlugins.php) */
     public const GENERIC = '/plugins/dynamix.plugin.manager/images/dynamix.plugin.manager.png';
 
@@ -52,31 +60,49 @@ final class Plugins
         return str_ends_with($name, '.plg') ? self::title(self::folder(self::attributes($file), $name)) : $name;
     }
 
-    /** The name Unraid's Plugins page shows for the plugin whose folder is $name: its README's first line with text, as a heading, else its first bold text that is not blank, else whole; else $name */
+    /** The name Unraid's Plugins page shows for the plugin whose folder is $name: the first line of the heading, bold text or page holding the first text its README shows there; else $name */
     public static function title(string $name): string
     {
-        $text = (string)@file_get_contents(self::DOCROOT . "/plugins/$name/README.md");
-        // Not preg_split on \R: without the u flag it splits a UTF-8 character at a 0x85 byte. plain() trims a CRLF's \r
-        foreach (explode("\n", $text) as $line) {
-            $title = self::plain($line);
-            if ($title === '') continue;
-            if (str_starts_with(ltrim($line), '#')) return $title;
-            preg_match_all('~\*\*(.+?)\*\*|__(.+?)__|<(strong|b)\b[^>]*>(.*?)</\3\s*>~i', $line, $spans, PREG_SET_ORDER);
-            foreach ($spans as $span) {
-                // One capture is set and the others empty or absent: joined, not chosen by truth, so a bold "0" stays a name
-                $bold = self::plain($span[1] . ($span[2] ?? '') . ($span[4] ?? ''));
-                if ($bold !== '') return $bold;
+        $page = self::shownText((string)@file_get_contents(self::DOCROOT . "/plugins/$name/README.md"));
+        if ($page === null) return $name;
+        foreach ($page->query('//body//text()') as $text) {
+            if (self::plain($text->textContent) === '') continue;
+            $holder = $page->query(self::HEADING, $text)->item(0) ?? $page->query(self::BOLD, $text)->item(0) ?? $page->query('//body')->item(0);
+            // The text before it there is blank: its first line with text holds it
+            foreach (explode("\n", $holder->textContent) as $line) {
+                if (self::plain($line) !== '') return self::plain($line);
             }
-            return $title;
         }
         return $name;
     }
 
-    /** $line without HTML tags, entities or Markdown's bold marks, nor a # or * at its ends; a no-break space is a space */
-    private static function plain(string $line): string
+    /** $readme as Unraid's Plugins page shows it, without what a browser hides, a line break at each <br> and block; null when Markdown() cannot render it */
+    private static function shownText(string $readme): ?\DOMXPath
     {
-        $line = str_replace("\u{A0}", ' ', html_entity_decode(strip_tags($line), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
-        return trim(str_replace(['**', '__'], '', $line), " \t\r#*");
+        try {
+            // The Markdown() Unraid's Plugins page renders a README with (ShowPlugins.php), from the file Unraid's pages load (PageBuilder.php)
+            @include_once self::MARKDOWN;
+            $html = @\Markdown($readme);
+        } catch (\Throwable) {
+            // No Markdown(), or a PCRE limit that hands its typed code a false: Unraid's own page cannot show this README either
+            return null;
+        }
+        $dom = new \DOMDocument();
+        @$dom->loadHTML('<?xml encoding="UTF-8"><body>' . $html . '</body>');
+        $page = new \DOMXPath($dom);
+        foreach ($page->query(self::UNSEEN) as $unseen) $unseen->parentNode->removeChild($unseen);
+        foreach ($page->query('//br') as $br) $br->parentNode->replaceChild($dom->createTextNode("\n"), $br);
+        foreach ($page->query(self::BLOCKS) as $block) {
+            $block->parentNode->insertBefore($dom->createTextNode("\n"), $block);
+            $block->appendChild($dom->createTextNode("\n"));
+        }
+        return $page;
+    }
+
+    /** $text with each run of white space (a no-break space too: the u flag) as one space, and no * or _ at its ends: a run of Markdown's marks alone is blank */
+    private static function plain(string $text): string
+    {
+        return trim(preg_replace('~\s+~u', ' ', $text), ' *_');
     }
 
     /** The picture Unraid's Plugins page shows for the plugin $name: a .png path from the docroot, or an icon font's name (ShowPlugins.php, icon() of PluginHelpers.php) */

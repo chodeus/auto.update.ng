@@ -72,10 +72,17 @@ says 'a language pack is no plugin to select' 'lang-xx_XX.xml: skipped, it is no
 unsaid 'a plugin that is not selected' other.plg; notified 'a wait is not news'
 aged 69; file=$(stat -c %i $seen); run "$S"; says 'two days on' 'app.plg: waiting: version 2099.02.01 has waited 2 days of 3 days'
 expect 'the record is written only when it changes' "$(stat -c %i $seen)" "$file"
-# A daily run can start a little early, and a day can have 23 hours
-aged 1; run "$S"; says 'after the wait' 'app.plg: updated: from 2099.01.01 to 2099.02.01'; told 'after the wait' '1 updated.' 'Updated<br>• app: from 2099.01.01 to 2099.02.01'; notified 'after the wait' normal 'Plugins: 1 updated'
+# A daily run can start a little early, and a day can have 23 hours. The run names a plugin as Unraid's Markdown() shows its README
+mkdir -p $docroot/plugins/app && echo '**Zed App** — the test plugin' > $docroot/plugins/app/README.md
+aged 1; run "$S"; says 'after the wait' 'app.plg: updated: from 2099.01.01 to 2099.02.01'; told 'after the wait' '1 updated.' 'Updated<br>• Zed App: from 2099.01.01 to 2099.02.01'; notified 'after the wait' normal 'Plugins: 1 updated'
 expect 'after the wait' "$status $(at app) $(at other) $(cat $seen)" '0 2099.02.01 2099.01.01 []'
-expect 'the run left for the page' "$(kept plugins)" '{"counts":{"updated":1,"not updated":0,"needs attention":0,"could not check":0},"lines":["app.plg: updated: from 2099.01.01 to 2099.02.01"],"titles":{"app.plg":"app"},"ended":"Plugins: 1 updated"}'
+expect 'the run left for the page' "$(kept plugins)" '{"counts":{"updated":1,"not updated":0,"needs attention":0,"could not check":0},"lines":["app.plg: updated: from 2099.01.01 to 2099.02.01"],"titles":{"app.plg":"Zed App"},"ended":"Plugins: 1 updated"}'
+# A README Markdown() cannot render (a PCRE limit makes it throw), or no Markdown(), and a plugin is named by its folder, with no warning
+title='foreach (["Lock", "Plugins"] as $c) require "$argv[1]/include/$c.php"; echo AutoUpdateNG\Plugins::title("app");'
+expect "Markdown() fails: the folder's name" "$(php -d display_errors=1 -d error_reporting=-1 -d pcre.jit=0 -d pcre.backtrack_limit=1 -r "$title" $plugin 2>&1)" app
+md=$docroot/webGui/include/MarkdownExtra.inc.php; mv $md $md.off
+expect "no Markdown(): the folder's name" "$(php -d display_errors=1 -d error_reporting=-1 -r "$title" $plugin 2>&1)" app
+mv $md.off $md; rm $docroot/plugins/app/README.md
 expect "the run's log as it went, and as kept" "$(cat $live)|$(logged plugins)" "$(printf '%s\n' 'removed.plg: skipped, it is not an installed plugin' 'lang-xx_XX.xml: skipped, it is not an installed plugin' \
 	'local.plg: skipped, its .plg names no address to check for updates' 'app.plg: updating from 2099.01.01 to 2099.02.01' 'app.plg: updated: from 2099.01.01 to 2099.02.01' 'Plugins: 1 updated')|$out"
 # A record keeps the last 1,000 lines of a run. A live log that cannot be written is told, and the run goes on

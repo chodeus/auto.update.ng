@@ -1,6 +1,6 @@
 Menu="Utilities"
 Title="Auto Update NG"
-Icon="cloud-download"
+Icon="auto.update.ng.png"
 Tag="cloud-download"
 Type="xmenu"
 Tabs="true"

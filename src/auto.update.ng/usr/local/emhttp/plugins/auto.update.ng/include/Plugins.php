@@ -1,6 +1,8 @@
 <?php
 namespace AutoUpdateNG;
 
+require_once __DIR__ . '/Readme.php';
+
 /** The only file that runs Unraid's plugin and language scripts or reads the folders they keep. A language pack is lang-<name>.xml. */
 final class Plugins
 {
@@ -52,60 +54,22 @@ final class Plugins
         return str_ends_with($name, '.plg') ? self::title(self::folder(self::attributes($file), $name)) : $name;
     }
 
-    /** The name Unraid's Plugins page shows for the plugin whose folder is $name: its README's first line with text, as a heading, else its first bold text that is not blank, else whole; else $name */
+    /** The name Unraid's Plugins page shows for the plugin whose folder is $name: the title its README gives it there, else $name */
     public static function title(string $name): string
     {
-        $text = (string)@file_get_contents(self::DOCROOT . "/plugins/$name/README.md");
-        // Not preg_split on \R: without the u flag it splits a UTF-8 character at a 0x85 byte. plain() trims a CRLF's \r
-        foreach (explode("\n", $text) as $line) {
-            $title = self::plain($line);
-            if ($title === '') continue;
-            if (str_starts_with(ltrim($line), '#')) return $title;
-            preg_match_all('~\*\*(.+?)\*\*|__(.+?)__|<(strong|b)\b[^>]*>(.*?)</\3\s*>~i', $line, $spans, PREG_SET_ORDER);
-            foreach ($spans as $span) {
-                // One capture is set and the others empty or absent: joined, not chosen by truth, so a bold "0" stays a name
-                $bold = self::plain($span[1] . ($span[2] ?? '') . ($span[4] ?? ''));
-                if ($bold !== '') return $bold;
-            }
-            return $title;
-        }
-        return $name;
+        return Readme::title(self::readme($name)) ?? $name;
     }
 
-    /**
-     * What the plugin whose folder is $name says it does: the text of its README after its title, as Unraid's Plugins page shows it,
-     * flattened to one paragraph with its markup taken off, at most $max characters (cut at a word, with …). '' with none.
-     */
-    public static function description(string $name, int $max = 320): string
+    /** What the plugin whose folder is $name says it does: its README's text after the title $title, as Unraid's Plugins page shows it */
+    public static function description(string $name, string $title): string
     {
-        $text = (string)@file_get_contents(self::DOCROOT . "/plugins/$name/README.md");
-        if (trim($text) === '') return '';
-        // Block ends of HTML become line ends; links keep their words; images go
-        $text = preg_replace('~<(br|/p|/div|/li|/h[1-6])\b[^>]*>~i', "\n", $text);
-        $text = preg_replace(['~!\[[^\]]*\]\([^)]*\)~', '~\[([^\]]+)\]\([^)]*\)~'], ['', '$1'], $text);
-        $text = html_entity_decode(strip_tags($text), ENT_QUOTES | ENT_HTML5, 'UTF-8');
-        $text = str_replace(['**', '__', '`'], '', $text);
-        $text = preg_replace('~(?<![\w*])\*(?=\S)([^*\n]*?\S)\*(?![\w*])~', '$1', $text);
-        $lines = [];
-        foreach (explode("\n", $text) as $line) {
-            // A heading's marks, with or without a space (####Title####), and a list's or quote's mark
-            $line = trim(preg_replace(['~^\s*#+\s*|\s*#+\s*$~', '~^\s*([-*+>]|\d+\.)\s+~'], '', $line));
-            if ($line !== '') $lines[] = $line;
-        }
-        $text = preg_replace('~\s+~', ' ', implode(' ', $lines));
-        // The title leads it, often with a dash or a colon after it: the description is what follows
-        $title = self::title($name);
-        if ($title !== '' && stripos($text, $title) === 0) $text = ltrim(substr($text, strlen($title)), " \t-–—:|.");
-        $text = mb_strtoupper(mb_substr($text, 0, 1)) . mb_substr($text, 1);
-        if (mb_strlen($text) > $max) $text = rtrim(mb_substr($text, 0, mb_strrpos(mb_substr($text, 0, $max), ' ') ?: $max), ' ,;:.-') . '…';
-        return $text;
+        return Readme::description(self::readme($name), $title);
     }
 
-    /** $line without HTML tags, entities or Markdown's bold marks, nor a # or * at its ends; a no-break space is a space */
-    private static function plain(string $line): string
+    /** The README.md of the plugin whose folder is $name; '' with none */
+    private static function readme(string $name): string
     {
-        $line = str_replace("\u{A0}", ' ', html_entity_decode(strip_tags($line), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
-        return trim(str_replace(['**', '__'], '', $line), " \t\r#*");
+        return (string)@file_get_contents(self::DOCROOT . "/plugins/$name/README.md");
     }
 
     /** The picture Unraid's Plugins page shows for the plugin $name: a .png path from the docroot, or an icon font's name (ShowPlugins.php, icon() of PluginHelpers.php) */

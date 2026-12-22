@@ -77,10 +77,7 @@ final class Page
         return '<p class="red-text" role="alert" data-defaults>' . self::esc($this->unread) . '. This page shows the defaults: Apply saves what it shows over that file.</p>';
     }
 
-    /**
-     * The panel above the settings. Its top line: what the saved settings update and when; a quieter line under it; then the last
-     * run's time over one tile per outcome of that run, each with its count (and its names in a popup).
-     */
+    /** The panel above the settings: what the saved settings update and when, beside the last run's tiles */
     public function summary(Choices $list): string
     {
         [$lead, $more] = $this->headline($list);
@@ -92,10 +89,7 @@ final class Page
             . " <div class=\"aung-run\">$body</div></section>";
     }
 
-    /**
-     * @return array{string, string} what the saved settings update and when (an h2), and the line under it. Both '' when the settings file
-     * cannot be read (no schedule to tell). While paused the line is said, marked paused: the banner above says why no run follows it.
-     */
+    /** @return array{string, string} what the saved settings update and when, and the line under it; both '' when the settings file cannot be read */
     private function headline(Choices $list): array
     {
         if ($this->unread !== null) return ['', ''];
@@ -151,15 +145,13 @@ final class Page
         return self::esc((string)$this->settings[$key]);
     }
 
-    /** How each outcome shows in its tile's popup: its class and Font Awesome icon */
-    private const OUTCOME_LOOK = ['updated' => ['aung-good', 'check-circle'], 'not updated' => ['aung-skip', 'minus-circle'],
-        'needs attention' => ['aung-alert', 'exclamation-triangle'], 'could not check' => ['aung-warn', 'question-circle']];
+    /** How each outcome shows, on its tile and on a card: its class and Font Awesome icon. Trouble is named in this order */
+    public const OUTCOME_LOOK = ['needs attention' => ['aung-alert', 'exclamation-triangle'], 'not updated' => ['aung-warn', 'minus-circle'],
+        'could not check' => ['aung-warn', 'question-circle'], 'updated' => ['aung-good', 'check-circle']];
+    /** How many names with trouble the panel tells: the tiles' popups have them all */
+    private const TOLD = 3;
 
-    /**
-     * This area's last run as its record tells it, or why there is none to show.
-     * @return array{string, string} its time (for the top line), and its tiles: each outcome's count and label. A tile with names
-     * opens a popup over it (the sheet's :hover and :focus-within) with each name's picture and its reason.
-     */
+    /** @return array{string, string} this area's last run as its record tells it: its time, or why there is none to show; then its tiles and the names with trouble */
     private function lastRun(Choices $list): array
     {
         $state = Report::kept($this->area);
@@ -168,33 +160,48 @@ final class Page
         if (!is_int($run['time'] ?? null) || !is_array($run['counts'] ?? null) || !is_array($run['lines'] ?? null) || !is_string($run['ended'] ?? null)) {
             return ['<span class="orange-text">' . self::esc($state->file) . ' could not be read</span>', ''];
         }
-        // Each outcome's names, in the run's order; a line that names no outcome stays out of the tiles
+        // Each outcome's names, in the run's order, as [title, reason, picture]; a line that names no outcome stays out
         $titles = is_array($run['titles'] ?? null) ? $run['titles'] : [];
         $names = [];
         foreach (array_filter($run['lines'], 'is_string') as $line) {
             [$name, $outcome, $reason] = Report::parse($line);
-            if ($outcome === null) continue;
-            $title = is_string($titles[$name] ?? null) ? $titles[$name] : $name;
             // A missing picture keeps its place, so the names line up
-            $picture = $list->pictureOf($name) ?: '<span class="aung-pic aung-nopic"></span>';
-            $why = $reason === '' ? '' : '<span>' . self::esc($outcome === 'updated' ? "Updated $reason" : ucfirst($reason)) . '</span>';
-            $names[$outcome][] = "<li>$picture <div><b>" . self::esc($title) . '</b>' . ($why === '' ? '' : " $why") . '</div></li>';
+            if ($outcome !== null) $names[$outcome][] = [is_string($titles[$name] ?? null) ? $titles[$name] : $name, $reason, $list->pictureOf($name) ?: '<span class="aung-pic aung-nopic"></span>'];
         }
-        $out = '<div class="aung-counts">';
-        $when = date('l j F, H:i', $run['time']);
-        foreach (Report::OUTCOMES as $outcome) {
-            $count = (int)($run['counts'][$outcome] ?? 0);
-            [$look, $icon] = self::OUTCOME_LOOK[$outcome];
-            $class = $count === 0 ? ' aung-zero' : " $look";
-            $pop = '';
-            if (!empty($names[$outcome])) {
-                $pop = " <div class=\"aung-tpop\" role=\"tooltip\"><div class=\"aung-tpop-head\"><i class=\"fa fa-$icon\" aria-hidden=\"true\"></i>"
-                    . " <div><b>$count " . self::esc($outcome) . "</b> <span>Last run, $when</span></div></div> <ul>" . implode(' ', $names[$outcome]) . '</ul></div>';
-            }
-            // The count and its label in their own box: what the tile says, apart from its popup
-            $out .= "<div class=\"aung-tile$class\"" . ($pop === '' ? '' : ' tabindex="0"') . "><div class=\"aung-num\"><strong>$count</strong> <span>" . ucfirst($outcome) . "</span></div>$pop</div> ";
+        $tiles = '';
+        foreach (Report::OUTCOMES as $outcome) $tiles .= self::tile($outcome, (int)($run['counts'][$outcome] ?? 0), $names[$outcome] ?? [], $run['time']);
+        // A run with no outcome has nothing in its tiles: its last line says why
+        $told = $names ? self::told($names) : '<p>Its log ended with: ' . self::esc($run['ended']) . '</p>';
+        return ['<span>' . date(self::DATE, $run['time']) . '</span>', "<div class=\"aung-counts\">$tiles</div>$told"];
+    }
+
+    /** One outcome's count over its label, with a popup of its $names when there are any */
+    private static function tile(string $outcome, int $count, array $names, int $time): string
+    {
+        [$look, $icon] = self::OUTCOME_LOOK[$outcome];
+        $class = $count === 0 ? 'aung-zero' : $look;
+        // The count and its label in their own box: what the tile says, apart from its popup
+        $num = "<div class=\"aung-num\"><strong>$count</strong> <span>" . ucfirst($outcome) . '</span></div>';
+        if (!$names) return "<div class=\"aung-tile $class\">$num</div> ";
+        $items = [];
+        foreach ($names as [$title, $reason, $picture]) {
+            $why = $reason === '' ? '' : ' <span>' . self::esc($outcome === 'updated' ? "Updated $reason" : ucfirst($reason)) . '</span>';
+            $items[] = "<li>$picture <div><b>" . self::esc($title) . "</b>$why</div></li>";
         }
-        return ['<span>' . date(self::DATE, $run['time']) . '</span>', "$out</div><p class=\"aung-ended\">Its log ended with: " . self::esc($run['ended']) . '</p>'];
+        return "<div class=\"aung-tile $class\" tabindex=\"0\">$num <div class=\"aung-tpop\"><div class=\"aung-tpop-head\"><i class=\"fa fa-$icon\" aria-hidden=\"true\"></i>"
+            . " <div><b>$count " . self::esc($outcome) . '</b> <span>Last run, ' . date('l j F, H:i', $time) . '</span></div></div> <ul>' . implode(' ', $items) . '</ul></div></div> ';
+    }
+
+    /** The first names with trouble and why, the worst first; the tiles' popups have them all */
+    private static function told(array $names): string
+    {
+        $told = [];
+        foreach (self::OUTCOME_LOOK as $outcome => [$look]) {
+            if ($outcome === 'updated') continue;
+            foreach ($names[$outcome] ?? [] as [$title, $reason]) $told[] = "<p class=\"$look\">" . self::esc($title . ($reason === '' ? '' : ": $reason")) . '</p>';
+        }
+        $more = count($told) - self::TOLD;
+        return implode(' ', array_slice($told, 0, self::TOLD)) . ($more > 0 ? " <p>and $more more</p>" : '');
     }
 
     /** How long ago $time was: minutes, then hours, then days by the server's calendar */

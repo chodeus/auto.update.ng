@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2026.12.23
 
 - New: Each container and plugin has its own card (hernandito)
 - New: Compact view keeps the cards small, and Detail view shows everything on them (hernandito)

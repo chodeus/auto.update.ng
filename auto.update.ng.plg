@@ -4,14 +4,29 @@
 <!ENTITY author "chodeus">
 <!ENTITY launch "Settings/AutoUpdateNG">
 <!ENTITY pluginURL "https://raw.githubusercontent.com/chodeus/auto.update.ng/main/auto.update.ng.plg">
-<!ENTITY version "2026.12.17">
-<!ENTITY md5 "b2a9131b97bb3c3a0e646801091ba6b0">
+<!ENTITY version "2026.12.23">
+<!ENTITY md5 "952dbe326925a671bf1afca828a33da1">
 <!ENTITY package "&name;-&version;-noarch-1">
 ]>
 
 <PLUGIN name="&name;" author="&author;" version="&version;" launch="&launch;" pluginURL="&pluginURL;" icon="auto.update.ng.png" support="https://github.com/chodeus/auto.update.ng/issues" min="7.0.0">
 
 <CHANGES>
+
+###2026.12.23
+- New: Each container and plugin has its own card (hernandito)
+- New: Compact view keeps the cards small, and Detail view shows everything on them (hernandito)
+- New: Update all updates every switched-on card you see that has an update ready
+- New: The plugin has its own icon (hernandito)
+- Improved: Colours follow your Unraid theme, custom themes too (hernandito)
+- Improved: Update now starts on one click, with no question first
+- Improved: Update now on a container also runs your own scripts
+- Fixed: Update now no longer cuts off containers that use the updated container's network
+- Fixed: A paused container stays paused when you press Update now
+- Fixed: "update ready" no longer stays on Unraid's Docker page when a container is already on the newest image
+- Fixed: Plugins with an unusual README show their real name (hernandito)
+- Fixed: Help labels keep their look under custom CSS that restyles buttons (hernandito)
+- Fixed: A plugin no longer shows an older version as waiting once a newer one is installed
 
 ###2026.12.17
 - Opening the settings page no longer copies CA Auto Update Applications' settings: choose Import settings to copy them

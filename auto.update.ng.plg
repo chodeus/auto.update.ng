@@ -4,14 +4,17 @@
 <!ENTITY author "chodeus">
 <!ENTITY launch "Settings/AutoUpdateNG">
 <!ENTITY pluginURL "https://raw.githubusercontent.com/chodeus/auto.update.ng/beta/auto.update.ng.plg">
-<!ENTITY version "2026.12.23.1">
-<!ENTITY md5 "1db6d8c30584925cef2f38872a07596c">
+<!ENTITY version "2026.12.23.2">
+<!ENTITY md5 "dd63e8fb054fd1484dc9db18896180b3">
 <!ENTITY package "&name;-&version;-noarch-1">
 ]>
 
 <PLUGIN name="&name;" author="&author;" version="&version;" launch="&launch;" pluginURL="&pluginURL;" icon="auto.update.ng.png" support="https://github.com/chodeus/auto.update.ng/issues" min="7.0.0">
 
 <CHANGES>
+
+###2026.12.23.2
+- fix: a plugin's card no longer says a version waits once that version or a newer one is installed (#56)
 
 ###2026.12.23.1
 - fix: a description fills the height its row leaves free, and Apply and Done are the size of Unraid's buttons (#53)

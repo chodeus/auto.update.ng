@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2026.12.23.2 (beta)
 
 - fix: a plugin's card no longer says a version waits once that version or a newer one is installed (#56)
 

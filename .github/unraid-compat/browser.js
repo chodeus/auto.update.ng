@@ -81,6 +81,14 @@ JSDOM.fromURL(url, { runScripts: 'dangerously', resources: 'usable', virtualCons
       for (let tries = 0; tries < 100 && !box.classList.contains('visible'); tries++) await names.pause(50);
       box.querySelector('button.confirm').click();
     },
+    // A double click on a link: the second click lands beside the dialog that the first one opened
+    twice: async link => {
+      link.click();
+      await names.pause(400);
+      document.querySelector('.sweet-overlay').click();
+    },
+    // sweetalert keeps the text of a dialog it has closed
+    showing: () => !document.querySelector('.sweet-alert').classList.contains('hideSweetAlert'),
     told: async text => {
       for (let tries = 0; tries < 600 && !names.dialog().includes(text); tries++) await names.pause(100);
     },

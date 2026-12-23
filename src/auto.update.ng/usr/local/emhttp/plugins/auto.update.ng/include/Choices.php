@@ -109,7 +109,7 @@ final class Choices
         return "<span class=\"$colour\"><i class=\"fa fa-$icon fa-fw\" aria-hidden=\"true\"></i> $words</span>";
     }
 
-    /** What a link of class aung-apply carries: settings.js asks Unraid's question, shows $alert, then starts the update */
+    /** What a link of class aung-apply carries: settings.js shows $alert, when there is one, then starts the update */
     private static function apply(string $kind, string $name, string $title, string $alert = ''): string
     {
         return " data-kind=\"$kind\" data-name=\"" . Page::esc($name) . '" data-title="' . Page::esc($title) . ($alert === '' ? '' : '" data-alert="' . Page::esc($alert)) . '"';
@@ -175,10 +175,10 @@ final class Choices
         return "$title<ul>$items</ul><p class=\"aung-none\" hidden>No $one matches that filter.</p>$kept</section>";
     }
 
-    /** Updates every card that is on and has an Update now button: settings.js counts them, and shows it when there are any */
+    /** Updates every card that is shown, is on and has an Update now button: settings.js counts them, and shows it when there are any */
     private static function updateAll(string $one): string
     {
-        return '<a class="exec aung-update-all" href="#" title="Update every ' . $one . ' that is switched on and has an Update now button" hidden>'
+        return '<a class="exec aung-update-all" href="#" title="Update every ' . $one . ' shown here that is switched on and has an Update now button" hidden>'
             . '<i class="fa fa-cloud-download" aria-hidden="true"></i> <span>Update all</span></a>';
     }
 

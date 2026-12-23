@@ -40,9 +40,10 @@
     if (count) count.textContent = every ? count.dataset.all : switches(form).filter(sw => sw.checked && can(sw)).length + count.dataset.of;
   }
 
-  /** The Update now buttons of the cards Update all takes, those switched on. This plugin goes last, as in a run */
+  /** The Update now buttons of the cards Update all takes, those shown and switched on. This plugin goes last, as in a run */
   function ready(form) {
-    const links = switches(form).filter(sw => sw.checked).map(sw => sw.closest('li').querySelector('.aung-pop-update')).filter(link => link);
+    const cards = switches(form).filter(sw => sw.checked).map(sw => sw.closest('li')).filter(li => !li.hidden);
+    const links = cards.map(li => li.querySelector('.aung-pop-update')).filter(link => link);
     return links.sort((a, b) => a.hasAttribute('data-last') - b.hasAttribute('data-last'));
   }
   /** Update all, with how many it takes: hidden with none, not there for a list with no row */
@@ -65,7 +66,7 @@
     }
     form.querySelector('.aung-none').hidden = rows.some(row => !row.hidden);
   }
-  const show = form => { showRows(form); showSwitches(form); showUpdateAll(form); showFilter(form); };
+  const show = form => { showRows(form); showSwitches(form); showFilter(form); showUpdateAll(form); };
 
   // What the page held as it loaded, or null while what the file holds is not known: the defaults shown (Page::problem()), a save unconfirmed.
   // Read from the live controls: the form's autocomplete=off (Tab.php) keeps a browser from refilling unsaved values on Back or reload
@@ -131,26 +132,23 @@
     });
   }
 
-  /** Updates what these links name, after Unraid's own question */
+  /** Updates what these links name, at once: only a plugin's own alert asks first */
   function update(links) {
     if (all() !== loaded) return swal({title: 'Unsaved changes', text: 'Apply or undo them first: an update reloads this page.', type: 'warning'});
     const items = links.map(link => link.dataset);
-    const one = items.length === 1;
     const docker = items[0].kind === 'docker';
     const noun = docker ? 'container' : 'plugin';
-    const what = one ? `Update ${noun}: ${items[0].title}` : `Update ${items.length} ${noun}s`;
-    const asked = one ? what : `${what}: ${items.map(item => item.title).join(', ')}`;
-    // The loader turns the buttons off while updatePlugins asks the server: a double click starts one update
-    swal({title: 'Are you sure?', text: asked, type: 'warning', showCancelButton: true, closeOnConfirm: false, showLoaderOnConfirm: !docker, confirmButtonText: `Yes, update ${one ? 'it' : 'them'}!`, cancelButtonText: 'Cancel'},
-      () => docker ? updateContainers(items, what) : updatePlugins(items, what));
+    const what = items.length === 1 ? `Update ${noun}: ${items[0].title}` : `Update ${items.length} ${noun}s`;
+    if (docker) updateContainers(items, what);
+    else updatePlugins(items, what);
   }
 
   /** The plugin's own Docker run, for these alone, and its log as it goes. Unraid's update_container cuts off the containers on an updated one's network, and runs no hook */
   function updateContainers(items, what) {
     const log = '<div class="aung"><section class="aung-log" data-area="docker" data-now data-running><p role="status">Starting the update.</p><pre></pre></section></div>';
-    // Esc would close it with no reload, and the cards would still say update ready
-    swal({title: what, text: log, html: true, confirmButtonText: 'Close', closeOnConfirm: false, allowEscapeKey: false}, () => location.reload());
-    // This window's Close is the button just clicked: a double click must not reload the page
+    // Esc, or the second click of a double click, would close it with no reload, and the cards would still say update ready
+    swal({title: what, text: log, html: true, confirmButtonText: 'Close', closeOnConfirm: false, closeOnCancel: false}, () => location.reload());
+    // Close may be where the click was, and takes the focus: a double click or a held Enter must not reload the page
     swal.disableButtons();
     const section = document.querySelector('.sweet-alert .aung-log');
     const failed = answer => { section.querySelector('p').textContent = answer?.error || 'The start was not confirmed. The Log tab shows whether the run goes.'; };
@@ -166,22 +164,26 @@
     const one = items.length === 1;
     const open = one ? () => openPlugin('plugin update ' + name, what, name.replace(/\.plg$/, '') + ':update', 'refresh')
       : () => openPlugin('multiplugin update ' + items.map(item => item.name).join('*'), what, '', 'refresh');
-    const install = () => {
-      const asked = document.querySelector('.sweet-alert h2').textContent;
+    const starting = 'Starting the update';
+    const start = () => {
+      swal({title: starting, text: what, closeOnCancel: false});
+      // Its button is off and takes the focus from the link: a double click or a held Enter starts one update
+      swal.disableButtons();
+      // A click beside a dialog in its first half second closes it (sweetalert): Unraid's window opens after that
+      setTimeout(look, 600);
+    };
+    // Unraid would run this beside the scheduled run, and two updates of one plugin write the same files
+    const look = () => $.getJSON('/plugins/auto.update.ng/include/Log.php', {area: 'plugins'}).always(log => {
+      if (log?.running === true) return notStarted('A plugin update run is still going. The Log tab shows that run: try again once it has ended.');
       open();
       // openPlugin says nothing when Unraid starts nothing: this dialog would stay as it is
       setTimeout(() => {
-        const box = document.querySelector('.sweet-alert');
-        if (box.classList.contains('visible') && box.querySelector('h2').textContent === asked) notStarted('Unraid did not start this update. It may still be running another plugin update: try again once that has ended.');
+        if (document.querySelector('.sweet-alert h2').textContent === starting) notStarted('Unraid did not start this update. It may still be running another plugin update: try again once that has ended.');
       }, 5000);
-    };
-    const alert = items.filter(item => item.alert).map(item => (one ? '' : `${item.title}\n\n`) + item.alert).join('\n\n');
-    // Unraid would run this beside the scheduled run, and two updates of one plugin write the same files
-    $.getJSON('/plugins/auto.update.ng/include/Log.php', {area: 'plugins'}).always(log => {
-      if (log?.running === true) return notStarted('A plugin update run is still going. The Log tab shows that run: try again once it has ended.');
-      if (alert) showAlert(alert, install);
-      else install();
     });
+    const alert = items.filter(item => item.alert).map(item => (one ? '' : `${item.title}\n\n`) + item.alert).join('\n\n');
+    if (alert) showAlert(alert, start);
+    else start();
   }
 
   function notStarted(text) {
@@ -189,11 +191,11 @@
   }
 
   /** The new versions' alerts first, with Proceed or Cancel, as Unraid's Update button shows one (openAlert) */
-  function showAlert(alert, install) {
+  function showAlert(alert, start) {
     const text = document.createElement('pre');
     text.className = 'aung-alert';
     text.textContent = alert;
-    swal({title: 'Alert Message', text: text.outerHTML, html: true, showCancelButton: true, closeOnConfirm: false, confirmButtonText: 'Proceed', cancelButtonText: 'Cancel'}, proceed => proceed && install());
+    swal({title: 'Alert Message', text: text.outerHTML, html: true, showCancelButton: true, closeOnConfirm: false, confirmButtonText: 'Proceed', cancelButtonText: 'Cancel'}, proceed => proceed && start());
   }
 
   /** The view is no setting: it changes at once in both tabs, and the cookie keeps it (Choices::view()) */

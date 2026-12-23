@@ -108,6 +108,7 @@ final class Report
         foreach (self::records($group) as $record) {
             $run = $record->data;
             if (!is_int($run['time'] ?? null) || !is_array($run['lines'] ?? null)) continue;
+            if (is_array($run['earlier'] ?? null)) $out = $run['earlier'] + $out;
             foreach (array_filter($run['lines'], 'is_string') as $line) {
                 [$name, $outcome, $reason] = self::parse($line);
                 if ($outcome !== null) $out[$name] = [$outcome, $reason, $run['time']];
@@ -126,13 +127,13 @@ final class Report
         return [$name, null, $rest];
     }
 
-    /** Leaves the run for the settings page: when it started, each outcome's count, the outcome lines and the titles they show, its last log line and its log. @return bool false when it could not be written */
-    public function keep(State $file): bool
+    /** Leaves the run for the settings page: when it started, each outcome's count, the outcome lines and the titles they show, its last log line and its log; $earlier: the results() before it, which its record would replace. @return bool false when it could not be written */
+    public function keep(State $file, array $earlier = []): bool
     {
         $counts = [];
         foreach (self::OUTCOMES as $outcome) $counts[$outcome] = count($this->lines[$outcome] ?? []);
         $run = ['time' => $this->started, 'counts' => $counts, 'lines' => $this->outcomeLines()] + ($this->titles ? ['titles' => $this->titles] : [])
-            + ['ended' => (string)end($this->logged), 'log' => array_slice($this->logged, -self::LOG_LINES)];
+            + ['ended' => (string)end($this->logged), 'log' => array_slice($this->logged, -self::LOG_LINES)] + ($earlier ? ['earlier' => $earlier] : []);
         return $file->save($run);
     }
 

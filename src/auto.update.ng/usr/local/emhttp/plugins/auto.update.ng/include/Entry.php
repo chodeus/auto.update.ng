@@ -43,7 +43,7 @@ final class Entry
         }
         // A second start leaves the last run to the run that is going
         $kept = Report::kept($group, $now);
-        if (!$second && !$report->keep($kept)) $report->add('needs attention', 'Auto Update NG', "$kept->file could not be written, so the settings page does not show this run: check the flash drive");
+        if (!$second && !$report->keep($kept, $now ? Report::results($group) : [])) $report->add('needs attention', 'Auto Update NG', "$kept->file could not be written, so the settings page does not show this run: check the flash drive");
         $report->notify();
         return $status;
     }

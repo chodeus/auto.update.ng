@@ -64,11 +64,11 @@ final class PluginRun
         return $records;
     }
 
-    /** @return list<array{version: string, seen: int}> the versions that wait in one plugin's record, oldest first, each with the run that first saw it */
-    public static function waiting(mixed $record): array
+    /** @return list<array{version: string, seen: int}> the versions newer than $installed that wait in one plugin's record, oldest first, each with the run that first saw it */
+    public static function waiting(mixed $record, string $installed = ''): array
     {
         $list = is_array($record) && is_array($record['waiting'] ?? null) ? $record['waiting'] : [];
-        return array_values(array_filter($list, fn($v) => is_array($v) && is_string($v['version'] ?? null) && is_int($v['seen'] ?? null)));
+        return array_values(array_filter($list, fn($v) => is_array($v) && is_string($v['version'] ?? null) && is_int($v['seen'] ?? null) && strcmp($v['version'], $installed) > 0));
     }
 
     /** When a version's wait began: the day its number names, or the run that first saw it when that is earlier or it names no day */
@@ -166,9 +166,9 @@ final class PluginRun
     {
         $old = is_array($this->seen->data[$name] ?? null) ? $this->seen->data[$name] : [];
         $waiting = [];
-        foreach (self::waiting($old) as ['version' => $version, 'seen' => $seen]) {
-            // Installed since, taken back by its author, or no longer the newest with no .plg kept
-            if (strcmp($version, $from) <= 0 || strcmp($version, $to) > 0 || ($version !== $to && !is_file(Kept::file($name, $version)))) continue;
+        foreach (self::waiting($old, $from) as ['version' => $version, 'seen' => $seen]) {
+            // Taken back by its author, or no longer the newest with no .plg kept
+            if (strcmp($version, $to) > 0 || ($version !== $to && !is_file(Kept::file($name, $version)))) continue;
             // A time ahead of the clock was written while the clock was wrong
             $waiting[] = ['version' => $version, 'seen' => min($seen, $now)];
         }

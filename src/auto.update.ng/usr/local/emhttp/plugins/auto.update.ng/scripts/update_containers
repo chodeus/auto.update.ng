@@ -1,14 +1,19 @@
 #!/usr/bin/php -q
 <?php
-// Cron entry point of the Docker run. Unraid's files set globals as they load: they load here, never inside a function.
+// Entry point of the Docker run: cron starts it with no argument, UpdateNow.php with the containers to update. Unraid's files set globals as they load: they load here, never inside a function.
 namespace AutoUpdateNG;
 
 $docroot ??= ($_SERVER['DOCUMENT_ROOT'] ?: '/usr/local/emhttp');
 require_once "$docroot/plugins/dynamix.docker.manager/include/DockerClient.php";
 foreach (['Settings', 'Report', 'Lock', 'State', 'Entry', 'Plugins', 'Guard', 'Hooks', 'Docker', 'TemplateNetwork', 'Network', 'DockerRun'] as $file) require_once dirname(__DIR__) . "/include/$file.php";
 
+$now = array_slice($argv, 1);
+// The page's run updates only what it names: a scheduled run waits for it, an hour at most
+for ($i = 0; !$now && $i < 3600 && Lock::named(basename(__FILE__)); $i++) sleep(1);
 $report = new Report('Docker');
-exit(Entry::run(basename(__FILE__), $report, 'docker', 'a hook or Docker may be stuck', function (array $settings) use ($report): void {
+exit(Entry::run(basename(__FILE__), $report, 'docker', 'a hook or Docker may be stuck', function (array $settings) use ($report, $now): void {
+    // The page showed these with an update ready: their pull tells what is new, with no check of every image first
+    $settings = ['check' => !$now] + ($now ? ['mode' => 'selected', 'selected' => $now] : []) + $settings;
     $docker = new Docker(new \DockerClient(), new \DockerTemplates());
     (new DockerRun($docker, $report, new Hooks($report), new Network($docker, $report), $settings))->run();
-}));
+}, (bool)$now));

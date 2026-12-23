@@ -87,21 +87,32 @@ final class Report
         return $out;
     }
 
-    /** The file a run of $group ('docker' or 'plugins') leaves for the settings page */
-    public static function kept(string $group): State
+    /** The file a run of $group ('docker' or 'plugins') leaves for the settings page; $now: the file of a run the page started, which leaves the scheduled run's alone */
+    public static function kept(string $group, bool $now = false): State
     {
-        return new State(State::DIR . "/last-run-$group.json");
+        return new State(State::DIR . "/last-run-$group" . ($now ? '-now' : '') . '.json');
     }
 
-    /** @return array<string, array{string, string, int}> each name in the last kept run of $group => its outcome, its reason and when the run started; empty when there is none to read */
+    /** @return non-empty-list<State> what the last scheduled run of $group kept, then what a run the page started after it kept */
+    public static function records(string $group): array
+    {
+        $run = self::kept($group);
+        $now = self::kept($group, true);
+        return ($now->data['time'] ?? 0) > ($run->data['time'] ?? 0) ? [$run, $now] : [$run];
+    }
+
+    /** @return array<string, array{string, string, int}> each name in the records() of $group => its last outcome, its reason and when that run started; empty when there is none to read */
     public static function results(string $group): array
     {
-        $run = self::kept($group)->data;
-        if (!is_int($run['time'] ?? null) || !is_array($run['lines'] ?? null)) return [];
         $out = [];
-        foreach (array_filter($run['lines'], 'is_string') as $line) {
-            [$name, $outcome, $reason] = self::parse($line);
-            if ($outcome !== null) $out[$name] = [$outcome, $reason, $run['time']];
+        foreach (self::records($group) as $record) {
+            $run = $record->data;
+            if (!is_int($run['time'] ?? null) || !is_array($run['lines'] ?? null)) continue;
+            if (is_array($run['earlier'] ?? null)) $out = $run['earlier'] + $out;
+            foreach (array_filter($run['lines'], 'is_string') as $line) {
+                [$name, $outcome, $reason] = self::parse($line);
+                if ($outcome !== null) $out[$name] = [$outcome, $reason, $run['time']];
+            }
         }
         return $out;
     }
@@ -116,13 +127,13 @@ final class Report
         return [$name, null, $rest];
     }
 
-    /** Leaves the run for the settings page: when it started, each outcome's count, the outcome lines and the titles they show, its last log line and its log. @return bool false when it could not be written */
-    public function keep(State $file): bool
+    /** Leaves the run for the settings page: when it started, each outcome's count, the outcome lines and the titles they show, its last log line and its log; $earlier: the results() before it, which its record would replace. @return bool false when it could not be written */
+    public function keep(State $file, array $earlier = []): bool
     {
         $counts = [];
         foreach (self::OUTCOMES as $outcome) $counts[$outcome] = count($this->lines[$outcome] ?? []);
         $run = ['time' => $this->started, 'counts' => $counts, 'lines' => $this->outcomeLines()] + ($this->titles ? ['titles' => $this->titles] : [])
-            + ['ended' => (string)end($this->logged), 'log' => array_slice($this->logged, -self::LOG_LINES)];
+            + ['ended' => (string)end($this->logged), 'log' => array_slice($this->logged, -self::LOG_LINES)] + ($earlier ? ['earlier' => $earlier] : []);
         return $file->save($run);
     }
 

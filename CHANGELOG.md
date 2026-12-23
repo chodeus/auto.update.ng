@@ -1,5 +1,25 @@
 # Changelog
 
+## 2026.12.23.2 (beta)
+
+- fix: a plugin's card no longer says a version waits once that version or a newer one is installed (#56)
+
+## 2026.12.23.1 (beta)
+
+- fix: a description fills the height its row leaves free, and Apply and Done are the size of Unraid's buttons (#53)
+- feat: Update all, one button for every card that is switched on and has an update ready (#55)
+
+## 2026.12.22.2 (beta)
+
+- fix: read a plugin's title from its README's first line with text (#46)
+- fix: help labels are spans with the role of a button, so a theme cannot draw them as buttons (#47)
+- fix: read a plugin's title from its README as Unraid's Markdown() renders it (#51)
+- feat: cards with popups, a Compact or Detail view, and colours that follow the theme (#48)
+
+## 2026.12.22.1 (beta)
+
+- fix: the Docker page reads up to date when the run finds containers already on the newest image (#43)
+
 ## 2026.12.17
 
 - Opening the settings page no longer copies CA Auto Update Applications' settings: choose Import settings to copy them

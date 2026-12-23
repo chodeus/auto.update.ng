@@ -1,6 +1,8 @@
 <?php
 namespace AutoUpdateNG;
 
+require_once __DIR__ . '/Readme.php';
+
 /** The only file that runs Unraid's plugin and language scripts or reads the folders they keep. A language pack is lang-<name>.xml. */
 final class Plugins
 {
@@ -52,12 +54,22 @@ final class Plugins
         return str_ends_with($name, '.plg') ? self::title(self::folder(self::attributes($file), $name)) : $name;
     }
 
-    /** The name Unraid's Plugins page shows for the plugin whose folder is $name: its README's first line without its markup, else $name */
+    /** The name Unraid's Plugins page shows for the plugin whose folder is $name: the title its README gives it there, else $name */
     public static function title(string $name): string
     {
-        $line = strtok((string)@file_get_contents(self::DOCROOT . "/plugins/$name/README.md"), "\n");
-        $title = trim(str_replace(['**', '__'], '', (string)$line), " \t\r#*");
-        return $title === '' ? $name : $title;
+        return Readme::title(self::readme($name)) ?? $name;
+    }
+
+    /** What the plugin whose folder is $name says it does: its README's text after the title $title, as Unraid's Plugins page shows it */
+    public static function description(string $name, string $title): string
+    {
+        return Readme::description(self::readme($name), $title);
+    }
+
+    /** The README.md of the plugin whose folder is $name; '' with none */
+    private static function readme(string $name): string
+    {
+        return (string)@file_get_contents(self::DOCROOT . "/plugins/$name/README.md");
     }
 
     /** The picture Unraid's Plugins page shows for the plugin $name: a .png path from the docroot, or an icon font's name (ShowPlugins.php, icon() of PluginHelpers.php) */

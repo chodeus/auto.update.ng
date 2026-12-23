@@ -101,6 +101,9 @@ function fake_pull(array &$s, string $tag): ?array {
         }
         $s['images'][$at]['RepoTags'][] = $tag;
     }
+    // A digest new to the image is added to it, as Docker does for a tag re-pushed with the same image
+    $at = fake_image($s, $remote['Id']);
+    if (!in_array("{$m[1]}@{$remote['Digest']}", $s['images'][$at]['RepoDigests'], true)) $s['images'][$at]['RepoDigests'][] = "{$m[1]}@{$remote['Digest']}";
     return [200, [...$lines, ['status' => "Digest: {$remote['Digest']}"], ['status' => 'Status: ' . ($new ? 'Downloaded newer image for ' : 'Image is up to date for ') . $tag]]];
 }
 
@@ -294,6 +297,17 @@ if ($mode === 'remote' && count($args) >= 2) {
     });
     exit(0);
 }
+// `repush <tag>`: the registry holds the tag's image under a new digest, as a rebuild for another platform leaves it
+if ($mode === 'repush' && count($args) === 1) {
+    $held = false;
+    fake_state(function (array &$s) use ($args, &$held) {
+        $remote = fake_remote($s, $args[0]);
+        if (!isset($remote['Id'], $remote['Digest'])) return;
+        $s['remote'][$args[0]] = ['Digest' => 'sha256:' . fake_id('repush', $remote['Digest'])] + $remote;
+        $held = true;
+    });
+    exit($held ? 0 : 1);
+}
 // `answer <method> <target> <status> <message>`: Docker answers that request so; `answer <method> <target>` ends it
 if ($mode === 'answer' && in_array(count($args), [2, 4], true)) {
     fake_state(function (array &$s) use ($args) {
@@ -356,6 +370,6 @@ if ($mode === 'serve') {
         }
     }
 }
-fwrite(STDERR, "usage: docker.php serve | cli <docker arguments> | remote <tag> <label> [unchecked] | remote <tag> error <status> <text>"
+fwrite(STDERR, "usage: docker.php serve | cli <docker arguments> | remote <tag> <label> [unchecked] | remote <tag> error <status> <text> | repush <tag>"
     . " | answer <method> <target> [<status> <message>] | fail <name> create|start|request <text> | crash <name> [back]\n");
 exit(2);

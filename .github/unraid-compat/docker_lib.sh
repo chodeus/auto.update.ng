@@ -87,6 +87,9 @@ engine() { curl -s --unix-socket /var/run/docker.sock -X "$1" "http://docker$2";
 answer() { engine "$2" "$3" | php -r 'echo json_decode(stream_get_contents(STDIN), true)[$argv[1]] ?? "";' "$1"; }
 # image <tag> <label>: the registry holds image <label> for the tag, and Docker has pulled it
 image() { remote "$1" "$2"; engine POST "/images/create?fromImage=$1" | grep -q '"Status: ' || fail "image $*"; }
+# flags <name>...: the update flag Unraid's Docker page shows for each container (getAllInfo()'s 'updated'), space-separated
+flags() { php -r 'require "/usr/local/emhttp/plugins/dynamix.docker.manager/include/DockerClient.php"; $i = (new DockerTemplates)->getAllInfo();
+	foreach (array_slice($argv, 1) as $n) echo $i[$n]["updated"] ?? "none", " ";' "$@"; }
 # inspect <name> <key>...: one value of Docker's own inspect answer
 inspect() {
 	engine GET "/containers/$1/json" | php -r '$v = json_decode(stream_get_contents(STDIN), true);

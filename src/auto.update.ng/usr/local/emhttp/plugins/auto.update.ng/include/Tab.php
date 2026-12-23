@@ -1,6 +1,6 @@
 <?php
 // One tab, required by its .page file: $aung is its AutoUpdateNG\Page, $aungList its Choices, $dockercfg from Unraid's DockerClient.php (Docker tab).
-// A row is a label and ONE value; a label with help is a button. Apply is a button: Unraid switches off every input valued Apply.
+// A row is a label and ONE value; a label with help is a span with role=button, out of reach of a sheet that styles every button. Apply is a button: Unraid switches off every input valued Apply.
 use AutoUpdateNG\Page;
 ?>
 <form class="aung" data-area="<?=$aung->area?>" autocomplete="off" onsubmit="return false">
@@ -13,15 +13,15 @@ use AutoUpdateNG\Page;
 <h3><?=Page::icon('clock')?>Schedule</h3>
 <div class="aung-row"><span>Run</span><select name="schedule" aria-label="Run"><?=$aung->options('schedule')?></select></div>
 <div class="aung-row"><span>Day</span><select name="weekday" aria-label="Day"><?=$aung->options('weekday')?></select></div>
-<div class="aung-row"><button type="button">Day of month</button><select name="day" aria-label="Day of month"><?=$aung->options('day')?></select>
+<div class="aung-row"><span class="aung-help" role="button" tabindex="0">Day of month</span><select name="day" aria-label="Day of month"><?=$aung->options('day')?></select>
 <blockquote class="inline_help">Day 1 to 28: every month has them. For day 29, 30 or 31, use a custom cron line.</blockquote></div>
 <div class="aung-row"><span>Time</span><span class="aung-pair"><select name="hour" aria-label="Hour"><?=$aung->options('hour')?></select> : <select name="minute" aria-label="Minute"><?=$aung->options('minute')?></select></span></div>
-<div class="aung-row"><button type="button">Cron line</button><input type="text" name="cron" aria-label="Cron line" value="<?=$aung->value('cron')?>">
+<div class="aung-row"><span class="aung-help" role="button" tabindex="0">Cron line</span><input type="text" name="cron" aria-label="Cron line" value="<?=$aung->value('cron')?>">
 <blockquote class="inline_help">Five fields with one space between them: minute, hour, day of month, month, day of week (0 is Sunday). Numbers only, with <code>* , - /</code>. <a href="https://github.com/chodeus/auto.update.ng/blob/main/docs/schedules.md">Examples</a>.</blockquote></div>
 </section>
 <section>
 <h3><?=Page::icon('options')?>Options</h3>
-<div class="aung-row"><button type="button">Update</button><span class="aung-mode" role="radiogroup" aria-label="Update">
+<div class="aung-row"><span class="aung-help" role="button" tabindex="0">Update</span><span class="aung-mode" role="radiogroup" aria-label="Update">
 <?foreach (['all' => 'All', 'selected' => 'Selected'] as $aungMode => $aungText):?>
 <label><input type="radio" name="mode" value="<?=$aungMode?>"<?=$aung->settings['mode'] === $aungMode ? ' checked' : ''?>><span><?=$aungText?></span></label>
 <?endforeach;?>
@@ -30,7 +30,7 @@ use AutoUpdateNG\Page;
     ? 'All updates every container in the list that can be updated, and each one added later. Selected updates only the containers switched on.'
     : 'All updates every plugin in the list that can be updated, each one added later, and the language packs. Selected updates only the plugins switched on.'?></blockquote></div>
 <?if ($aung->area === 'plugins'):?>
-<div class="aung-row"><button type="button">Wait before installing</button><span class="aung-pair"><input type="number" name="delay" min="0" max="<?=AutoUpdateNG\Settings::MAX_DELAY?>" aria-label="Days to wait before installing" value="<?=$aung->value('delay')?>"> days</span>
+<div class="aung-row"><span class="aung-help" role="button" tabindex="0">Wait before installing</span><span class="aung-pair"><input type="number" name="delay" min="0" max="<?=AutoUpdateNG\Settings::MAX_DELAY?>" aria-label="Days to wait before installing" value="<?=$aung->value('delay')?>"> days</span>
 <blockquote class="inline_help">Days a new version waits before it is installed, counted from the date in its version number, or from the run that first saw it when that is earlier or the number is no date. 0 installs it on the next run.</blockquote></div>
 <?endif;?>
 <div class="aung-row"><span>Notifications</span><input type="checkbox" name="notify" role="switch" aria-label="Notifications"<?=$aung->settings['notify'] ? ' checked' : ''?>></div>

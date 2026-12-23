@@ -205,7 +205,7 @@ calls='const calls = []; window.swal("open"); window.swal = (o, then) => { calls
 	const made = async n => { for (let tries = 0; tries < 200 && calls.length < n; tries++) await pause(50); return calls.join(" / "); };'
 expect 'apply update' "$(browse "$calls"' const link = d.querySelector(".aung-apply[data-name=second]"); link.click(); set(d, "hour", "5"); link.click(); return calls.join(" / ")')" \
 	'Are you sure? / Update container: second / Update container: second / (its log) / UpdateNow.php second / Unsaved changes / Apply or undo them first: an update reloads this page.'
-# Update all takes the cards that are on and have an update ready: here one of three, then as the switches change, and none with none on
+# Update all takes the cards that are on and have an Update now button: here one of three, then as the switches change, and none with none on
 all='const button = form => form.querySelector(".aung-update-all"); const all = form => calls.push(button(form).hidden ? "no button" : button(form).textContent.trim());'
 expect 'update all: only what is on' "$(browse "$calls$all"' all(d); button(d).click(); flip(d, "first"); all(d); button(d).click(); flip(d, "first"); flip(d, "second"); all(d); set(d, "mode", "all"); all(d); return calls.join(" / ")')" \
 	'Update all (1) / Are you sure? / Update container: second / Update container: second / (its log) / UpdateNow.php second / Update all (2) / Unsaved changes / Apply or undo them first: an update reloads this page. / no button / Update all (3)'
@@ -473,10 +473,11 @@ chmod +x $docroot/plugins/auto.update.ng/scripts/update_containers
 mv $docroot/plugins/auto.update.ng/scripts/update_containers{,.real}; printf '#!/bin/bash\nsleep 7\n' > $docroot/plugins/auto.update.ng/scripts/update_containers; chmod +x $docroot/plugins/auto.update.ng/scripts/update_containers
 expect 'a run that begins late' "$(start_run fourth)" '{"started":false,"error":null}'; mv $docroot/plugins/auto.update.ng/scripts/update_containers{.real,}
 expect 'none of them started a run' "$(md5sum $flash/last-run-docker-now.json) $(inspect fourth Id)" "$last $was"
-# A scheduled run that waited for the page's: the update's window stays on its own run, the Log tab goes on to the later one
+# A scheduled run that waited for the page's: the update's window, which asks once more after both, stays on its own run
 rm /tmp/go /tmp/waiting; mv $flash/hooks/before/{third,fourth}; saved '{"selected": ["second"]}' '{}'
-(for _ in $(seq 600); do grep -qF 'GET /robots.txt?due' /var/log/web.log && break; sleep 0.1; done; $docroot/plugins/auto.update.ng/scripts/update_containers > /tmp/run.out 2>&1 & due=$!; sleep 2; touch /tmp/go; wait $due) & run=$!
-ran=$(browse 'd.querySelector(".aung-apply[data-name=fourth]").click(); await confirm(); await told("fourth"); window.$.get("/robots.txt?due"); await told("The last run"); return dialog()'); wait $run
+(for _ in $(seq 600); do grep -qF 'GET /robots.txt?due' /var/log/web.log && break; sleep 0.1; done; for _ in $(seq 100); do [ -e /tmp/waiting ] && break; sleep 0.1; done
+	$docroot/plugins/auto.update.ng/scripts/update_containers > /tmp/run.out 2>&1 & due=$!; sleep 2; touch /tmp/go; wait $due) & run=$!
+ran=$(browse 'd.querySelector(".aung-apply[data-name=fourth]").click(); await confirm(); await told("pulling"); window.$.get("/robots.txt?due"); await told("The last run"); await pause(11000); return dialog()'); wait $run
 expect 'the scheduled run waited' "$(logged docker)" 'Docker: nothing to report'
 when=$(date -u -d "@$(php -n -r 'echo json_decode(file_get_contents($argv[1]), true)["time"];' $flash/last-run-docker-now.json)" '+%A %-d %B %Y, %H:%M')
 expect "the update's window, once both have ended" "$ran" "Update container: fourth / The last run, on $when: $(logged docker-now | paste -sd '|')"

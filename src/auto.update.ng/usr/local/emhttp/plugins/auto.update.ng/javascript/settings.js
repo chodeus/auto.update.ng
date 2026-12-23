@@ -40,7 +40,7 @@
     if (count) count.textContent = every ? count.dataset.all : switches(form).filter(sw => sw.checked && can(sw)).length + count.dataset.of;
   }
 
-  /** The update links of the cards Update all takes: switched on, with an update ready. This plugin goes last, as in a run */
+  /** The Update now buttons of the cards Update all takes, those switched on. This plugin goes last, as in a run */
   function ready(form) {
     const links = switches(form).filter(sw => sw.checked).map(sw => sw.closest('li').querySelector('.aung-pop-update')).filter(link => link);
     return links.sort((a, b) => a.hasAttribute('data-last') - b.hasAttribute('data-last'));

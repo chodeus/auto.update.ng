@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- fix: a plugin's card no longer says a version waits once that version or a newer one is installed (#56)
+
 ## 2026.12.23.1 (beta)
 
 - fix: a description fills the height its row leaves free, and Apply and Done are the size of Unraid's buttons (#53)

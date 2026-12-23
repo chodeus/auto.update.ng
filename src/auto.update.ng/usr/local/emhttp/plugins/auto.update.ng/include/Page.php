@@ -85,7 +85,7 @@ final class Page
         return '<section class="aung-summary" aria-label="' . ($this->area === 'docker' ? 'Docker' : 'Plugin') . ' update summary">'
             // The last run's time heads the panel, over the headline; its tiles go beside them when the width allows (the sheet)
             // A space between the parts: text read out of the page (a screen reader, a copy) keeps its words apart
-            . "<div class=\"aung-lead\"><div class=\"aung-last\"><span>Last run</span> $when</div> " . $lead . ($more === '' ? '' : " <p class=\"aung-more\">$more</p>") . '</div>'
+            . "<div class=\"aung-lead\"><div class=\"aung-last\"><span>{$this->ran()}</span> $when</div> " . $lead . ($more === '' ? '' : " <p class=\"aung-more\">$more</p>") . '</div>'
             . " <div class=\"aung-run\">$body</div></section>";
     }
 
@@ -169,14 +169,21 @@ final class Page
             if ($outcome !== null) $names[$outcome][] = [is_string($titles[$name] ?? null) ? $titles[$name] : $name, $reason, $list->pictureOf($name) ?: '<span class="aung-pic aung-nopic"></span>'];
         }
         $tiles = '';
-        foreach (Report::OUTCOMES as $outcome) $tiles .= self::tile($outcome, (int)($run['counts'][$outcome] ?? 0), $names[$outcome] ?? [], $run['time']);
+        $ran = $this->ran() . ', ' . date('l j F, H:i', $run['time']);
+        foreach (Report::OUTCOMES as $outcome) $tiles .= self::tile($outcome, (int)($run['counts'][$outcome] ?? 0), $names[$outcome] ?? [], $ran);
         // A run with no outcome has nothing in its tiles: its last line says why
         $told = $names ? self::told($names) : '<p>Its log ended with: ' . self::esc($run['ended']) . '</p>';
         return ['<span>' . date(self::DATE, $run['time']) . '</span>', "<div class=\"aung-counts\">$tiles</div>$told"];
     }
 
-    /** One outcome's count over its label, with a popup of its $names when there are any */
-    private static function tile(string $outcome, int $count, array $names, int $time): string
+    /** What the panel calls its run, always the schedule's: a run the page started later shows on its cards and in the Log tab */
+    private function ran(): string
+    {
+        return count(Report::records($this->area)) > 1 ? 'Last scheduled run' : 'Last run';
+    }
+
+    /** One outcome's count over its label, with a popup of its $names, and of which run ($ran), when there are any */
+    private static function tile(string $outcome, int $count, array $names, string $ran): string
     {
         [$look, $icon] = self::OUTCOME_LOOK[$outcome];
         $class = $count === 0 ? 'aung-zero' : $look;
@@ -189,7 +196,7 @@ final class Page
             $items[] = "<li>$picture <div><b>" . self::esc($title) . "</b>$why</div></li>";
         }
         return "<div class=\"aung-tile $class\" tabindex=\"0\">$num <div class=\"aung-tpop\"><div class=\"aung-tpop-head\"><i class=\"fa fa-$icon\" aria-hidden=\"true\"></i>"
-            . " <div><b>$count " . self::esc($outcome) . '</b> <span>Last run, ' . date('l j F, H:i', $time) . '</span></div></div> <ul>' . implode(' ', $items) . '</ul></div></div> ';
+            . " <div><b>$count " . self::esc($outcome) . '</b> <span>' . $ran . '</span></div></div> <ul>' . implode(' ', $items) . '</ul></div></div> ';
     }
 
     /** The first names with trouble and why, the worst first; the tiles' popups have them all */

@@ -78,7 +78,7 @@ final class Choices
             }
             $state = $c['Running'] ? ($c['Paused'] ? 'paused' : 'started') : 'stopped';
             $status = self::dockerStatus($c);
-            // Unraid's own update can change only what a run can: the rest has its status as words
+            // Only a container a run can update has the link: the rest has its status as words
             $apply = $why === null && $status === self::READY ? self::apply('docker', $name, $name) : '';
             // The usual manager is told in Compact alone. The class aung-facts: settings.js's filter looks in it
             $facts = [['Image', (string)$c['Image'], 'aung-facts'], match (true) {
@@ -109,7 +109,7 @@ final class Choices
         return "<span class=\"$colour\"><i class=\"fa fa-$icon fa-fw\" aria-hidden=\"true\"></i> $words</span>";
     }
 
-    /** What a link of class aung-apply carries to run Unraid's own update: settings.js asks Unraid's question, shows $alert, then runs it */
+    /** What a link of class aung-apply carries: settings.js shows $alert, when there is one, then starts the update */
     private static function apply(string $kind, string $name, string $title, string $alert = ''): string
     {
         return " data-kind=\"$kind\" data-name=\"" . Page::esc($name) . '" data-title="' . Page::esc($title) . ($alert === '' ? '' : '" data-alert="' . Page::esc($alert)) . '"';
@@ -149,7 +149,7 @@ final class Choices
             $support = $plg['support'] ?? '';
             $rows[] = ['name' => $name, 'title' => $title, 'state' => '', 'version' => ($plg['version'] ?? '') ?: 'unknown', 'can' => $can, 'notes' => $notes,
                 'picture' => self::picture(Plugins::icon($plugin, $plg['icon'] ?? ''), Plugins::GENERIC),
-                'status' => $ready ? self::READY : [...self::PLUGIN_FLAGS[$status], $status], 'apply' => $ready ? self::apply('plugin', $name, $title, Plugins::alert($plg)) : '',
+                'status' => $ready ? self::READY : [...self::PLUGIN_FLAGS[$status], $status], 'apply' => $ready ? self::apply('plugin', $name, $title, Plugins::alert($plg)) . ($name === PluginRun::OURS ? ' data-last' : '') : '',
                 'facts' => $facts, 'link' => preg_match('~^https?://~', $support) ? $support : '', 'description' => Plugins::description($plugin, $title)];
         }
         usort($rows, fn(array $a, array $b) => strnatcasecmp($a['title'], $b['title']));
@@ -171,8 +171,15 @@ final class Choices
         [$every, $of] = ["All $this->can that can be updated", " of $this->here selected"];
         // settings.js keeps the count in step from the two texts. The class lock keeps Unraid's own script off the filter
         $title .= " <span class=\"aung-count\" role=\"status\" data-all=\"$every\" data-of=\"$of\">" . ($all ? $every : $this->on . $of) . '</span></h3>';
-        if ($this->rows) $title .= '<div class="aung-find">' . Page::icon('search') . "<input type=\"text\" class=\"aung-filter lock\" placeholder=\"Filter by $in\" aria-label=\"Filter by $in\">" . self::views($view) . '</div>';
+        if ($this->rows) $title .= '<div class="aung-find">' . Page::icon('search') . "<input type=\"text\" class=\"aung-filter lock\" placeholder=\"Filter by $in\" aria-label=\"Filter by $in\">" . self::updateAll($one) . self::views($view) . '</div>';
         return "$title<ul>$items</ul><p class=\"aung-none\" hidden>No $one matches that filter.</p>$kept</section>";
+    }
+
+    /** Updates every card that is shown, is on and has an Update now button: settings.js counts them, and shows it when there are any */
+    private static function updateAll(string $one): string
+    {
+        return '<a class="exec aung-update-all" href="#" title="Update every ' . $one . ' shown here that is switched on and has an Update now button" hidden>'
+            . '<i class="fa fa-cloud-download" aria-hidden="true"></i> <span>Update all</span></a>';
     }
 
     /** The saved view; Detail for a browser with none */

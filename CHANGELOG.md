@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- fix: a description fills the height its row leaves free, and Apply and Done are the size of Unraid's buttons (#53)
+- feat: Update all, one button for every card that is switched on and has an update ready (#55)
+
 ## 2026.12.22.2 (beta)
 
 - fix: read a plugin's title from its README's first line with text (#46)

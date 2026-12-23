@@ -236,6 +236,11 @@ have re 2099.01.01; release re 2099.02.01; packaged re re-1.txz; R='{"selected":
 release re 2099.02.01; packaged re re-2.txz; rm $web/re-1.txz; run "$R"; aged 72; release re 2099.02.02; run "$R"
 says 'a version published again' 're.plg: updated: from 2099.01.01 to 2099.02.01'; notified 'a version published again' normal 'Plugins: 1 updated'
 
+# A newer version installed by hand while an older one waits: a run does not go back to the older one once its days are over
+have hand 2099.01.01; release hand 2099.02.01; H='{"selected": ["hand.plg"], "delay": 3}'; run "$H"; aged 72
+have hand 2099.02.02; release hand 2099.02.03; run "$H"; says 'a newer version by hand' 'hand.plg: waiting: version 2099.02.03 has waited 0 days of 3 days'
+notified 'a newer version by hand'; expect 'a newer version by hand' "$(at hand)" 2099.02.02
+
 # The folder of kept versions cannot be written: the run says so, and a version with no .plg kept is passed over once a newer one is out
 rm -rf $flash/waiting; touch $flash/waiting; release other 2099.07.01; run "$S"
 says 'a version that cannot be kept' "Auto Update NG: needs attention: $flash/waiting cannot be written, so a version that waits is passed over once a newer one is out: check the flash drive"

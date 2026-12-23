@@ -137,7 +137,7 @@ final class Choices
             if ($name === PluginRun::OURS) $notes[] = ['Goes last when it is updated', false];
             // Only a run that updates the plugin installs what waits; never a version Unraid's check refuses now
             $updated = $can && ($settings['mode'] === 'all' || $chosen);
-            foreach ($updated ? PluginRun::waiting($seen->data[$name] ?? null) : [] as $v) {
+            foreach ($updated ? PluginRun::waiting($seen->data[$name] ?? null, $plg['version'] ?? '') : [] as $v) {
                 $refused = $v['version'] === $plugins->refused($name);
                 $notes[] = ["Version {$v['version']} waits: " . ($refused ? "Unraid's check refused it" : 'due ' . Page::until(PluginRun::due($v, $settings['delay']))), $refused];
             }

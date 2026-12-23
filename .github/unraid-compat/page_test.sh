@@ -225,7 +225,7 @@ expect 'a pinned container' "$(shown "$d$list//li/div[@class='aung-pop'][starts-
 	"pinned Image: $T/web:${pin#@sha256:} Managed by: Unraid template Status: not available Not updated here: its Repository pins the image to a digest. lost|pinned|plain"
 engine DELETE '/containers/pinned?force=1' >/dev/null; rm $templates/my-pinned.xml
 # Every plugin Unraid lists, in A to Z order of its title, the OS and the language packs left out: its picture, title, .plg, version and Unraid's status;
-# one with no address to check; each newer version that waits, on a plugin a run updates; a selected plugin that is not installed
+# one with no address to check; each version that waits and is newer than the installed one, on a plugin a run updates; a selected plugin that is not installed
 mkdir -p /var/log/plugins /tmp/plugins && for n in app.plg auto.update.ng.plg 'a<b>c.plg' local9.plg Local10.plg new.plg unRAIDServer.plg lang-xx_XX.xml; do ln -s "/boot/config/plugins/$n" "/var/log/plugins/$n" || fail 'no plugin'; done
 plg() { echo "<?xml version=\"1.0\"?><PLUGIN $2/>" > "$1"; }
 plg /boot/config/plugins/app.plg 'name="app" version="2026.01.01" icon="wrench" pluginURL="http://example.test/app.plg"'
@@ -241,7 +241,7 @@ plg /boot/config/plugins/unRAIDServer.plg 'name="unRAIDServer" version="1" plugi
 mkdir -p $docroot/plugins/app $docroot/plugins/local9 $docroot/plugins/auto.update.ng/images && echo '**Zed App**' > $docroot/plugins/app/README.md
 : > $docroot/plugins/local9/local9.png; : > $docroot/plugins/auto.update.ng/images/pic.png
 soon=$(php -r 'echo strtotime("today 12:00") - 86400 + 7200;')
-echo '{"app.plg": {"waiting": [{"version": "2026.02.02", "seen": 1796778000}, {"version": "2026.02.05", "seen": 1796864400}, {"version": "beta2", "seen": '"$soon"'}], "since": 1796778000, "warned": false}, "a<b>c.plg": {"waiting": [{"version": 7, "seen": 1796778000}, {"version": "beta2", "seen": '"$soon"'}]}}' > "$flash/plugins-seen.json"
+echo '{"app.plg": {"waiting": [{"version": "2025.12.31", "seen": 1796778000}, {"version": "2026.01.01", "seen": 1796778000}, {"version": "2026.02.02", "seen": 1796778000}, {"version": "2026.02.05", "seen": 1796864400}, {"version": "beta2", "seen": '"$soon"'}], "since": 1796778000, "warned": false}, "a<b>c.plg": {"waiting": [{"version": 7, "seen": 1796778000}, {"version": "beta2", "seen": '"$soon"'}]}}' > "$flash/plugins-seen.json"
 # The last run shows each plugin by its title, kept with the run; a title that is not text leaves the file name
 two=$(( $(date +%s) - 7200 )); echo '{"time": '$two', "counts": {"updated": 1, "not updated": 1}, "lines": ["app.plg: not updated: version 2026.02.05 did not install: check the Log tab", "gone.plg: updated"], "titles": {"app.plg": "Zed App", "gone.plg": 5}, "ended": "Plugins: 1 updated, 1 not updated"}' > $flash/last-run-plugins.json; page
 expect 'the last plugin run, by title' "$(ran "$p")" "Last run $(date -d "@$two" '+%A %-d %B %Y, %H:%M')|1 Updated|gone.plg|1 Not updated|Zed App Version 2026.02.05 did not install: check the Log tab|0 Needs attention|0 Could not check|Zed App: version 2026.02.05 did not install: check the Log tab"

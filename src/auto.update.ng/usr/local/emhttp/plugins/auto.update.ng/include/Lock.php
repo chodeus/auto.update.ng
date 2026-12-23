@@ -30,7 +30,7 @@ final class Lock
     public static function named(string $script, string $dir = self::DIR): bool
     {
         $command = self::holder($script, $dir);
-        return $command !== '' && !str_ends_with($command, "$script\0");
+        return $command !== '' && !str_ends_with($command, "/$script\0");
     }
 
     /** The command line of the live process of $script, other than this one, that holds the lock, each argument ended by a null byte; '' when none does */

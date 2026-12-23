@@ -4,15 +4,16 @@ namespace AutoUpdateNG;
 /** The Log tab: an area's run as it goes, else the log its last run kept, scheduled or started by the page. Every line is escaped where it is shown. */
 final class LogTab
 {
-    /** @return array{running: bool, said: string, lines: list<string>} what the tab shows for $area, 'docker' or 'plugins' */
-    public static function read(string $area): array
+    /** @return array{running: bool, said: string, lines: list<string>} what the tab shows for $area, 'docker' or 'plugins'; $now: what an update's window shows, the runs the page starts alone */
+    public static function read(string $area, bool $now = false): array
     {
-        if (Lock::held(Cron::JOBS[$area])) {
+        $job = Cron::JOBS[$area];
+        if ($now ? Lock::named($job) : Lock::held($job)) {
             $lines = @file(Report::live($area), FILE_IGNORE_NEW_LINES);
             if ($lines === false) return self::answer(true, 'A run is going. ' . Report::live($area) . ' could not be read.');
             return self::answer(true, 'A run is going. Its lines so far:', $lines);
         }
-        $records = Report::records($area);
+        $records = $now ? [Report::kept($area, true)] : Report::records($area);
         $state = end($records);
         $run = $state->data;
         if (!$run && !$state->unreadable) return self::answer(false, 'No run yet.');

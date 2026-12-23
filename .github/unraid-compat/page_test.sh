@@ -200,7 +200,7 @@ expect "the card's details offer the same update" "$(shown "$row//a[contains(@cl
 lost="$d//li[.//input/@value='lost']//span[@class='aung-side']"
 expect "update ready with no apply update where Unraid's update cannot run: no template" "$(shown "$lost" "count($lost/a)")" 'update ready|0'
 # Update now asks Unraid's question, then sends the container's name and opens its log; with unsaved changes it asks to apply them first. The real run is below
-calls='const calls = []; window.swal = (o, then) => { calls.push(o.title + " / " + (o.text.includes("aung-log") ? "(its log)" : o.text)); then?.(true); };
+calls='const calls = []; window.swal("open"); window.swal = (o, then) => { calls.push(o.title + " / " + (o.text.includes("aung-log") ? "(its log)" : o.text)); then?.(true); }; window.swal.disableButtons = window.swal.enableButtons = () => {};
 	window.$.post = (url, sent) => { calls.push(url.split("/").pop() + " " + sent.names.join("|")); return window.$.Deferred(); }; window.openPlugin = (...a) => calls.push("openPlugin " + a.join(" | "));
 	const made = async n => { for (let tries = 0; tries < 200 && calls.length < n; tries++) await pause(50); return calls.join(" / "); };'
 expect 'apply update' "$(browse "$calls"' const link = d.querySelector(".aung-apply[data-name=second]"); link.click(); set(d, "hour", "5"); link.click(); return calls.join(" / ")')" \
@@ -256,6 +256,10 @@ rm /tmp/plugins/app.plg.invalid; page
 expect 'apply update of a plugin' "$(browse "$calls"' p.querySelector(".aung-apply").click(); return made(2)')" \
 	'Are you sure? / Update plugin: Zed App / openPlugin plugin update app.plg | Update plugin: Zed App | app:update | refresh'
 expect 'apply update of a plugin: a double click' "$(browse 'const calls = []; window.openPlugin = command => calls.push(command); p.querySelector(".aung-apply").click(); await confirm(); await confirm(); await pause(2000); return calls.join(" / ")')" 'plugin update app.plg'
+# Unraid's openPlugin opens no window when Unraid starts nothing (here: its own, with a server that answers so): the page says it. A window it opens stays
+expect 'apply update of a plugin: Unraid starts nothing' "$(browse 'window.$.post = (url, sent, done) => { done("0"); return window.$.Deferred(); }; p.querySelector(".aung-apply").click(); await confirm(); await told("Unraid did not"); return dialog()')" \
+	'Not started / Unraid did not start this update. It may still be running another plugin update: try again once that has ended.'
+expect "apply update of a plugin: Unraid's window stays" "$(browse 'window.openPlugin = (command, title) => window.swal({title, text: "its log"}); p.querySelector(".aung-apply").click(); await confirm(); await pause(7000); return dialog()')" 'Update plugin: Zed App / its log'
 # The new version's alert, from the .plg Unraid's check downloaded, comes first as text: Proceed runs the update, Cancel does not
 echo '<?xml version="1.0"?><PLUGIN name="app" version="2026.02.05"><ALERT><![CDATA[ Back up <b>first</b>. ]]></ALERT></PLUGIN>' > /tmp/plugins/app.plg
 expect "apply update of a plugin: the new version's alert first" "$(browse "$calls"' p.querySelector(".aung-apply").click(); return made(3)')" \
@@ -437,7 +441,7 @@ echo 'touch /tmp/waiting; while [ ! -e /tmp/go ]; do sleep 0.1; done' > $flash/h
 two=$(( $(date +%s) - 7200 )); echo '{"time": '$two', "counts": {"not updated": 1, "could not check": 1}, "lines": ["second: not updated: pull failed", "plain: could not check: no answer"], "ended": ""}' > $flash/last-run-docker.json
 last=$(md5sum $flash/last-run-docker.json); saved '{"selected": ["second", "third"]}' '{}'
 (for _ in $(seq 600); do grep -qF 'GET /robots.txt?held' /var/log/web.log && break; sleep 0.1; done; start_run fourth > /tmp/second-start; touch /tmp/go) &
-ran=$(browse 'd.querySelector(".aung-update-all").click(); const out = [dialog()]; await confirm(); out.push(dialog()); await told("second: updated"); out.push(dialog()); window.$.get("/robots.txt?held");
+ran=$(browse 'd.querySelector(".aung-update-all").click(); const out = [dialog()]; await confirm(); await confirm(); out.push(dialog()); await told("second: updated"); out.push(dialog()); window.$.get("/robots.txt?held");
 	await told("The last run"); window.document.querySelector(".sweet-alert button.confirm").dispatchEvent(new window.KeyboardEvent("keydown", {keyCode: 27, bubbles: true}));
 	out.push(dialog(), window.document.querySelector(".sweet-alert").classList.contains("visible"), reloads()); await confirm(); return out.concat(reloads()).join(" / ")')
 when=$(date -u -d "@$(php -n -r 'echo json_decode(file_get_contents($argv[1]), true)["time"];' $flash/last-run-docker-now.json)" '+%A %-d %B %Y, %H:%M'); window='Update 2 containers'
@@ -449,6 +453,7 @@ expect 'a start while a run is going' "$(cat /tmp/second-start)" '{"started":fal
 page; result() { shown "$d//li[.//input/@value='$1']//p[starts-with(@class, 'aung-result')]"; }
 expect "both runs' results" "$(md5sum $flash/last-run-docker.json) $(ran "$d") $(result second) $(result plain)" \
 	"$last Last scheduled run $(date -d "@$two" '+%A %-d %B %Y, %H:%M')|0 Updated|1 Not updated|second Pull failed|0 Needs attention|1 Could not check|plain No answer|second: pull failed|plain: no answer Last run Updated, 1 minute ago Last run Could not check, 2 hours ago: no answer"
+expect "the tiles' popups: which run" "$(shown "$d//div[@class='aung-tpop-head']//span")" "$(for _ in 1 2; do date -d "@$two" '+Last scheduled run, %A %-d %B, %H:%M'; done | paste -sd '|')"
 expect "the Log tab: the page's run, the later one" "$(shown "${logs}[@data-area='docker']/p")" "The last run, on $when:"
 sed -i "s/\"time\": $two/\"time\": $(date +%s)/" $flash/last-run-docker.json; page
 expect 'a scheduled run after both' "$(shown "$d//div[@class='aung-last']/span[1]") $(result second)" 'Last run Last run Not updated, 1 minute ago: pull failed'
@@ -468,7 +473,18 @@ chmod +x $docroot/plugins/auto.update.ng/scripts/update_containers
 mv $docroot/plugins/auto.update.ng/scripts/update_containers{,.real}; printf '#!/bin/bash\nsleep 7\n' > $docroot/plugins/auto.update.ng/scripts/update_containers; chmod +x $docroot/plugins/auto.update.ng/scripts/update_containers
 expect 'a run that begins late' "$(start_run fourth)" '{"started":false,"error":null}'; mv $docroot/plugins/auto.update.ng/scripts/update_containers{.real,}
 expect 'none of them started a run' "$(md5sum $flash/last-run-docker-now.json) $(inspect fourth Id)" "$last $was"
-rm /tmp/go /tmp/waiting $flash/hooks/before/third; for c in third fourth; do engine DELETE "/containers/$c?force=1" >/dev/null; rm "$templates/my-$c.xml"; done
+# A scheduled run that waited for the page's: the update's window stays on its own run, the Log tab goes on to the later one
+rm /tmp/go /tmp/waiting; mv $flash/hooks/before/{third,fourth}; saved '{"selected": ["second"]}' '{}'
+(for _ in $(seq 600); do grep -qF 'GET /robots.txt?due' /var/log/web.log && break; sleep 0.1; done; $docroot/plugins/auto.update.ng/scripts/update_containers > /tmp/run.out 2>&1 & due=$!; sleep 2; touch /tmp/go; wait $due) & run=$!
+ran=$(browse 'd.querySelector(".aung-apply[data-name=fourth]").click(); await confirm(); await told("fourth"); window.$.get("/robots.txt?due"); await told("The last run"); return dialog()'); wait $run
+expect 'the scheduled run waited' "$(logged docker)" 'Docker: nothing to report'
+when=$(date -u -d "@$(php -n -r 'echo json_decode(file_get_contents($argv[1]), true)["time"];' $flash/last-run-docker-now.json)" '+%A %-d %B %Y, %H:%M')
+expect "the update's window, once both have ended" "$ran" "Update container: fourth / The last run, on $when: $(logged docker-now | paste -sd '|')"
+[[ $(logged docker-now) == *$'\nfourth: updated\n'* ]] || fail "the page's run: $(logged docker-now)"
+bash -c 'exec -a /x/update_containers cat' < <(sleep 300) & run=$!; echo $run > /var/run/auto.update.ng/update_containers.pid
+expect "the update's window while the scheduled run goes" "$(ask 'area=docker&now=1' | cut -c1-33) $(ask area=docker | cut -c1-16)" '{"running":false,"said":"The last {"running":true,'
+kill $run; rm /var/run/auto.update.ng/update_containers.pid
+rm /tmp/go /tmp/waiting $flash/hooks/before/fourth; for c in third fourth; do engine DELETE "/containers/$c?force=1" >/dev/null; rm "$templates/my-$c.xml"; done
 
 # Never both: while Unraid lists ca.update.applications as installed, both tabs say that runs are paused, and each tab's schedule
 # is marked Paused where it is told; Apply is as for any saved settings

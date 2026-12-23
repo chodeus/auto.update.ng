@@ -30,7 +30,7 @@ Inspired by Squid's CA Auto Update Applications. Written from scratch.
   example). It updates itself last.
 - **Update now.** Each card shows what Unraid's own Docker and Plugins pages show. **Update now** on a card with an
   update ready updates that one container or plugin. **Update all**, above the cards, does it for every card that is
-  switched on and has an update ready. It lists them and asks first. Neither waits the days you set. Containers go
+  switched on and has that button. It lists them and asks first. Neither waits the days you set. Containers go
   through a run like a scheduled one, so your scripts run and shared networks are kept. Plugins use Unraid's own update.
 - **Two views.** Detail shows the details on each card, with the start of a plugin's description. Compact shows a small
   card, and all its details when you point at its picture.

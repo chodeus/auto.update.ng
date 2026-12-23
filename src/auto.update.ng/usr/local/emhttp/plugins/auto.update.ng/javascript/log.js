@@ -3,12 +3,12 @@
   const RUNNING = 3000, IDLE = 10000;
   const NO_ANSWER = 'Asking the server for the log failed: asking again.';
 
-  /** Keeps a section on its area's log, asking first after wait milliseconds. settings.js uses it for the window of an update */
+  /** Keeps a section on its area's log (data-now: on the runs the page starts alone), asking first after wait milliseconds. settings.js uses it for the window of an update */
   function follow(section, wait) {
     const said = section.querySelector('p');
     const lines = section.querySelector('pre');
     let every = section.hasAttribute('data-running') ? RUNNING : IDLE;
-    const ask = () => $.getJSON('/plugins/auto.update.ng/include/Log.php', {area: section.dataset.area})
+    const ask = () => $.getJSON('/plugins/auto.update.ng/include/Log.php', {area: section.dataset.area, now: 'now' in section.dataset ? 1 : 0})
       .done(log => {
         // Follows the end while the reader is there
         const end = lines.scrollTop + lines.clientHeight >= lines.scrollHeight - 2;

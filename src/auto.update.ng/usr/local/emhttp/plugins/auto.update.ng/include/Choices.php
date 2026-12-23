@@ -175,10 +175,10 @@ final class Choices
         return "$title<ul>$items</ul><p class=\"aung-none\" hidden>No $one matches that filter.</p>$kept</section>";
     }
 
-    /** Updates every card that is on and has an update ready: settings.js counts them, and shows it when there are any */
+    /** Updates every card that is on and has an Update now button: settings.js counts them, and shows it when there are any */
     private static function updateAll(string $one): string
     {
-        return '<a class="exec aung-update-all" href="#" title="Update every ' . $one . ' that is switched on and has an update ready" hidden>'
+        return '<a class="exec aung-update-all" href="#" title="Update every ' . $one . ' that is switched on and has an Update now button" hidden>'
             . '<i class="fa fa-cloud-download" aria-hidden="true"></i> <span>Update all</span></a>';
     }
 

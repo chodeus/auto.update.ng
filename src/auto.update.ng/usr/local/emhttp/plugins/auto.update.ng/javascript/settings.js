@@ -147,29 +147,45 @@
 
   /** The plugin's own Docker run, for these alone, and its log as it goes. Unraid's update_container cuts off the containers on an updated one's network, and runs no hook */
   function updateContainers(items, what) {
-    const log = '<div class="aung"><section class="aung-log" data-area="docker" data-running><p role="status">Starting the update.</p><pre></pre></section></div>';
+    const log = '<div class="aung"><section class="aung-log" data-area="docker" data-now data-running><p role="status">Starting the update.</p><pre></pre></section></div>';
     // Esc would close it with no reload, and the cards would still say update ready
     swal({title: what, text: log, html: true, confirmButtonText: 'Close', closeOnConfirm: false, allowEscapeKey: false}, () => location.reload());
+    // This window's Close is the button just clicked: a double click must not reload the page
+    swal.disableButtons();
     const section = document.querySelector('.sweet-alert .aung-log');
     const failed = answer => { section.querySelector('p').textContent = answer?.error || 'The start was not confirmed. The Log tab shows whether the run goes.'; };
     $.post('/plugins/auto.update.ng/include/UpdateNow.php', {names: items.map(item => item.name)}, null, 'json')
       .done(answer => answer?.started === true ? window.aungFollow(section, 0) : failed(answer))
-      .fail(() => failed(null));
+      .fail(() => failed(null))
+      .always(() => swal.enableButtons());
   }
 
   /** Unraid's own update, whose window reloads the page once closed (refresh); several names go as its Update All Plugins button sends them, with * between */
   function updatePlugins(items, what) {
     const [{name}] = items;
     const one = items.length === 1;
-    const install = one ? () => openPlugin('plugin update ' + name, what, name.replace(/\.plg$/, '') + ':update', 'refresh')
+    const open = one ? () => openPlugin('plugin update ' + name, what, name.replace(/\.plg$/, '') + ':update', 'refresh')
       : () => openPlugin('multiplugin update ' + items.map(item => item.name).join('*'), what, '', 'refresh');
+    const install = () => {
+      const asked = document.querySelector('.sweet-alert h2').textContent;
+      open();
+      // openPlugin says nothing when Unraid starts nothing: this dialog would stay as it is
+      setTimeout(() => {
+        const box = document.querySelector('.sweet-alert');
+        if (box.classList.contains('visible') && box.querySelector('h2').textContent === asked) notStarted('Unraid did not start this update. It may still be running another plugin update: try again once that has ended.');
+      }, 5000);
+    };
     const alert = items.filter(item => item.alert).map(item => (one ? '' : `${item.title}\n\n`) + item.alert).join('\n\n');
     // Unraid would run this beside the scheduled run, and two updates of one plugin write the same files
     $.getJSON('/plugins/auto.update.ng/include/Log.php', {area: 'plugins'}).always(log => {
-      if (log?.running === true) return swal({title: 'Not started', text: 'A plugin update run is still going. The Log tab shows that run: try again once it has ended.', type: 'warning'});
+      if (log?.running === true) return notStarted('A plugin update run is still going. The Log tab shows that run: try again once it has ended.');
       if (alert) showAlert(alert, install);
       else install();
     });
+  }
+
+  function notStarted(text) {
+    swal({title: 'Not started', text, type: 'warning'});
   }
 
   /** The new versions' alerts first, with Proceed or Cancel, as Unraid's Update button shows one (openAlert) */

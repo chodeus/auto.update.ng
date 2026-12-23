@@ -23,8 +23,22 @@ final class Lock
     /** True while a live process of $script, other than this one, holds the lock */
     public static function held(string $script, string $dir = self::DIR): bool
     {
-        $holder = trim((string)@file_get_contents("$dir/$script.pid"));
-        return ctype_digit($holder) && (int)$holder !== getmypid() && str_contains((string)@file_get_contents("/proc/$holder/cmdline"), $script);
+        return self::holder($script, $dir) !== '';
+    }
+
+    /** True while that process was started with arguments: a run the page started, for the containers it names */
+    public static function named(string $script, string $dir = self::DIR): bool
+    {
+        $command = self::holder($script, $dir);
+        return $command !== '' && !str_ends_with($command, "/$script\0");
+    }
+
+    /** The command line of the live process of $script, other than this one, that holds the lock, each argument ended by a null byte; '' when none does */
+    private static function holder(string $script, string $dir): string
+    {
+        $pid = trim((string)@file_get_contents("$dir/$script.pid"));
+        $command = ctype_digit($pid) && (int)$pid !== getmypid() ? (string)@file_get_contents("/proc/$pid/cmdline") : '';
+        return str_contains($command, $script) ? $command : '';
     }
 
     /** Seconds since the holder took the lock, or null when that cannot be read */

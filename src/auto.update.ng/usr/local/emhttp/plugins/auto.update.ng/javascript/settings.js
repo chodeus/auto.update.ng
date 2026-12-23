@@ -40,6 +40,21 @@
     if (count) count.textContent = every ? count.dataset.all : switches(form).filter(sw => sw.checked && can(sw)).length + count.dataset.of;
   }
 
+  /** The Update now buttons of the cards Update all takes, those shown and switched on. This plugin goes last, as in a run */
+  function ready(form) {
+    const cards = switches(form).filter(sw => sw.checked).map(sw => sw.closest('li')).filter(li => !li.hidden);
+    const links = cards.map(li => li.querySelector('.aung-pop-update')).filter(link => link);
+    return links.sort((a, b) => a.hasAttribute('data-last') - b.hasAttribute('data-last'));
+  }
+  /** Update all, with how many it takes: hidden with none, not there for a list with no row */
+  function showUpdateAll(form) {
+    const button = form.querySelector('.aung-update-all');
+    if (!button) return;
+    const {length} = ready(form);
+    button.hidden = length === 0;
+    button.querySelector('span').textContent = `Update all (${length})`;
+  }
+
   /** The rows the filter leaves: no filter for a list with no row */
   function showFilter(form) {
     const filter = form.querySelector('.aung-filter');
@@ -51,7 +66,7 @@
     }
     form.querySelector('.aung-none').hidden = rows.some(row => !row.hidden);
   }
-  const show = form => { showRows(form); showSwitches(form); showFilter(form); };
+  const show = form => { showRows(form); showSwitches(form); showFilter(form); showUpdateAll(form); };
 
   // What the page held as it loaded, or null while what the file holds is not known: the defaults shown (Page::problem()), a save unconfirmed.
   // Read from the live controls: the form's autocomplete=off (Tab.php) keeps a browser from refilling unsaved values on Back or reload
@@ -117,22 +132,92 @@
     });
   }
 
-  /** Unraid's own update of one container or plugin, after Unraid's own question; its window's Close reloads the page (refresh) */
-  function update(link) {
+  /** Updates what these links name, at once: only a plugin's own alert asks first */
+  function update(links) {
     if (all() !== loaded) return swal({title: 'Unsaved changes', text: 'Apply or undo them first: an update reloads this page.', type: 'warning'});
-    const {kind, name, title, alert} = link.dataset;
-    const what = (kind === 'docker' ? 'Update container: ' : 'Update plugin: ') + title;
-    swal({title: 'Are you sure?', text: what, type: 'warning', showCancelButton: true, closeOnConfirm: false, confirmButtonText: 'Yes, update it!', cancelButtonText: 'Cancel'}, () => {
-      if (kind === 'docker') return openDocker('update_container ' + encodeURIComponent(name), what, '', 'refresh');
-      const install = () => openPlugin('plugin update ' + name, what, name.replace(/\.plg$/, '') + ':update', 'refresh');
-      if (!alert) return install();
-      // The new version's alert first, with Proceed or Cancel, as Unraid's Update button shows it (openAlert)
-      const text = document.createElement('pre');
-      text.textContent = alert;
-      swal({title: 'Alert Message', text: text.outerHTML, html: true, showCancelButton: true, closeOnConfirm: false, confirmButtonText: 'Proceed', cancelButtonText: 'Cancel'}, proceed => proceed && install());
-    });
+    const items = links.map(link => link.dataset);
+    const docker = items[0].kind === 'docker';
+    const noun = docker ? 'container' : 'plugin';
+    const what = items.length === 1 ? `Update ${noun}: ${items[0].title}` : `Update ${items.length} ${noun}s`;
+    if (docker) updateContainers(items, what);
+    else updatePlugins(items, what);
   }
 
+  /** The plugin's own Docker run, for these alone, and its log as it goes. Unraid's update_container cuts off the containers on an updated one's network, and runs no hook */
+  function updateContainers(items, what) {
+    const log = '<div class="aung"><section class="aung-log" data-area="docker" data-now data-running><p role="status">Starting the update.</p><pre></pre></section></div>';
+    // Esc, or the second click of a double click, would close it with no reload, and the cards would still say update ready
+    swal({title: what, text: log, html: true, confirmButtonText: 'Close', closeOnConfirm: false, closeOnCancel: false}, () => location.reload());
+    // Close may be where the click was, and takes the focus: a double click or a held Enter must not reload the page
+    swal.disableButtons();
+    const section = document.querySelector('.sweet-alert .aung-log');
+    const failed = answer => { section.querySelector('p').textContent = answer?.error || 'The start was not confirmed. The Log tab shows whether the run goes.'; };
+    $.post('/plugins/auto.update.ng/include/UpdateNow.php', {names: items.map(item => item.name)}, null, 'json')
+      .done(answer => answer?.started === true ? window.aungFollow(section, 0) : failed(answer))
+      .fail(() => failed(null))
+      .always(() => swal.enableButtons());
+  }
+
+  /** Unraid's own update, whose window reloads the page once closed (refresh); several names go as its Update All Plugins button sends them, with * between */
+  function updatePlugins(items, what) {
+    const [{name}] = items;
+    const one = items.length === 1;
+    const open = one ? () => openPlugin('plugin update ' + name, what, name.replace(/\.plg$/, '') + ':update', 'refresh')
+      : () => openPlugin('multiplugin update ' + items.map(item => item.name).join('*'), what, '', 'refresh');
+    const starting = 'Starting the update';
+    const start = () => {
+      swal({title: starting, text: what, closeOnCancel: false});
+      // Its button is off and takes the focus from the link: a double click or a held Enter starts one update
+      swal.disableButtons();
+      // A click beside a dialog in its first half second closes it (sweetalert): Unraid's window opens after that
+      setTimeout(look, 600);
+    };
+    // Unraid would run this beside the scheduled run, and two updates of one plugin write the same files
+    const look = () => $.getJSON('/plugins/auto.update.ng/include/Log.php', {area: 'plugins'}).always(log => {
+      if (log?.running === true) return notStarted('A plugin update run is still going. The Log tab shows that run: try again once it has ended.');
+      open();
+      // openPlugin says nothing when Unraid starts nothing: this dialog would stay as it is
+      setTimeout(() => {
+        if (document.querySelector('.sweet-alert h2').textContent === starting) notStarted('Unraid did not start this update. It may still be running another plugin update: try again once that has ended.');
+      }, 5000);
+    });
+    const alert = items.filter(item => item.alert).map(item => (one ? '' : `${item.title}\n\n`) + item.alert).join('\n\n');
+    if (alert) showAlert(alert, start);
+    else start();
+  }
+
+  function notStarted(text) {
+    swal({title: 'Not started', text, type: 'warning'});
+  }
+
+  /** The new versions' alerts first, with Proceed or Cancel, as Unraid's Update button shows one (openAlert) */
+  function showAlert(alert, start) {
+    const text = document.createElement('pre');
+    text.className = 'aung-alert';
+    text.textContent = alert;
+    swal({title: 'Alert Message', text: text.outerHTML, html: true, showCancelButton: true, closeOnConfirm: false, confirmButtonText: 'Proceed', cancelButtonText: 'Cancel'}, proceed => proceed && start());
+  }
+
+  /** The view is no setting: it changes at once in both tabs, and the cookie keeps it (Choices::view()) */
+  function view(chosen) {
+    $.cookie(chosen.closest('.aung-view').dataset.cookie, chosen.value, {expires: 3650, path: '/'});
+    for (const list of document.querySelectorAll('.aung-choices')) {
+      list.classList.add('aung-switching');
+      for (const radio of list.querySelectorAll('.aung-view input')) {
+        radio.checked = radio.value === chosen.value;
+        list.classList.toggle(`aung-${radio.value}`, radio.checked);
+      }
+      // Laid out now, with no transition: else every popup fades out over the cards
+      list.getBoundingClientRect();
+      list.classList.remove('aung-switching');
+    }
+  }
+  for (const radio of document.querySelectorAll('.aung-view input')) radio.addEventListener('change', () => view(radio));
+
+  // Unraid 7.0 names no theme colours: the sheet takes the page's own from here, for the Log tab too, which comes after this script
+  const page = getComputedStyle(document.body);
+  document.documentElement.style.setProperty('--aung-page', page.backgroundColor);
+  document.documentElement.style.setProperty('--aung-text', page.color);
   for (const form of forms) {
     form.querySelector('.aung-import button')?.addEventListener('click', importSettings);
     form.querySelector('.aung-dismiss button')?.addEventListener('click', event => dismiss(event.target));
@@ -140,20 +225,38 @@
       form.addEventListener(type, event => {
         if (event.target.name === 'selected') event.target.toggleAttribute('data-chosen', event.target.checked);
         show(form);
-        state();
+        // The view and the filter are no settings: why a save was refused stays
+        if (!event.target.matches('.lock')) state();
       });
     }
     form.elements.apply.addEventListener('click', save);
     form.addEventListener('click', event => {
-      const link = event.target.closest('.aung-apply');
+      const link = event.target.closest('.aung-apply, .aung-update-all');
       if (!link) return;
       event.preventDefault();
-      update(link);
+      update(link.matches('.aung-apply') ? [link] : ready(form));
     });
-    // A label with help shows and hides it, as Unraid's own labels do
+    // A label with help shows and hides it, as Unraid's own labels do: by click, or by Enter or Space once per press as a button takes them (Tab.php)
+    const help = label => $(label.parentElement.querySelector('blockquote')).toggle('slow');
     form.addEventListener('click', event => {
-      const label = event.target.closest('.aung-row > button');
-      if (label) $(label.parentElement.querySelector('blockquote')).toggle('slow');
+      const label = event.target.closest('.aung-help');
+      if (label) help(label);
+    });
+    // A card's popup opens above it when the room below is short and above is more (Unraid's fixed footer counted): the sheet's .aung-up
+    const place = event => {
+      const li = event.target.closest('.aung-open, .aung-flag')?.closest('li');
+      if (!li) return;
+      const box = li.getBoundingClientRect();
+      const below = window.innerHeight - (document.getElementById('footer')?.offsetHeight ?? 0) - box.bottom;
+      li.classList.toggle('aung-up', below < 380 && box.top > below);
+    };
+    form.addEventListener('mouseover', place);
+    form.addEventListener('focusin', place);
+    form.addEventListener('keydown', event => {
+      const label = event.target.closest('.aung-help');
+      if (!label || (event.key !== 'Enter' && event.key !== ' ')) return;
+      event.preventDefault();
+      if (!event.repeat) help(label);
     });
     show(form);
   }

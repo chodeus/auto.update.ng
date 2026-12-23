@@ -34,19 +34,25 @@ JSDOM.fromURL(url, { runScripts: 'dangerously', resources: 'usable', virtualCons
       else names.type(control, value);
     },
     type: (input, value) => { input.value = value; for (const type of ['input', 'change']) input.dispatchEvent(new window.Event(type, { bubbles: true })); },
-    find: (form, text) => names.type(form.querySelector('.aung-filter'), text),
+    // As the user types: a browser sends change only once the field is left
+    find: (form, text) => {
+      const filter = form.querySelector('.aung-filter');
+      filter.value = text;
+      filter.dispatchEvent(new window.Event('input', { bubbles: true }));
+    },
     flip: (form, value) => [...form.querySelectorAll('[role=switch][name=selected]')].find(input => input.value === value).click(),
     press: form => form.elements.apply.click(),
     // The labels of the rows a tab shows
     rows: form => [...form.querySelectorAll('.aung-row')].filter(row => !row.hidden).map(row => row.firstElementChild.textContent).join('|'),
-    // How many help texts the page shows, in rows it shows; the user clicks a row's label: the first sentence of the help the row then shows
+    // How many help texts the page shows, in rows it shows; the user clicks a row's label, or presses a key on it (repeat: held):
+    // the first sentence of the help the row then shows, and [default] when the page may still act on the key
     helps: () => [...document.querySelectorAll('form.aung blockquote')].filter(help => open(help) && !help.closest('[hidden]')).length,
-    help: async (form, label) => {
-      const button = [...form.querySelectorAll('.aung-row > button')].find(button => button.textContent === label);
-      button.click();
+    help: async (form, label, key, repeat = false) => {
+      const help = [...form.querySelectorAll('.aung-row > .aung-help')].find(help => help.textContent === label);
+      const left = key ? help.dispatchEvent(new window.KeyboardEvent('keydown', { key, repeat, bubbles: true, cancelable: true })) : (help.click(), false);
       await names.settled();
-      const text = button.parentElement.querySelector('blockquote');
-      return open(text) ? text.textContent.split('.')[0] : '';
+      const text = help.parentElement.querySelector('blockquote');
+      return (open(text) ? text.textContent.split('.')[0] : '') + (left ? ' [default]' : '');
     },
     list: form => {
       const switches = [...form.querySelectorAll('[role=switch][name=selected]')];
@@ -66,9 +72,30 @@ JSDOM.fromURL(url, { runScripts: 'dangerously', resources: 'usable', virtualCons
     settled: () => new Promise(done => setTimeout(done, 100)),
     pause: ms => new Promise(done => setTimeout(done, ms)),
     // The Log tab: what an area's section says, then its lines with | between them; how many times it asked Log.php for an area
-    logged: area => {
-      const section = document.querySelector(`section.aung-log[data-area=${area}]`);
-      return section.querySelector('p').textContent + ' ' + section.querySelector('pre').textContent.split('\n').join('|') + (section.querySelector('pre *') ? ' (MARKUP)' : '');
+    logged: area => names.log(document.querySelector(`section.aung-log[data-area=${area}]`)),
+    log: section => section.querySelector('p').textContent + ' ' + section.querySelector('pre').textContent.split('\n').join('|') + (section.querySelector('pre *') ? ' (MARKUP)' : ''),
+    // Unraid's dialog (sweetalert): its title, then its text, or its update log as logged() gives one
+    dialog: () => {
+      const box = document.querySelector('.sweet-alert');
+      const log = box.querySelector('.aung-log');
+      return `${box.querySelector('h2').textContent} / ${log ? names.log(log) : box.querySelector('p').textContent}`;
+    },
+    // Its blue button, which it takes half a second after it opens; then waits up to a minute for the dialog to hold the text
+    confirm: async () => {
+      const box = document.querySelector('.sweet-alert');
+      for (let tries = 0; tries < 100 && !box.classList.contains('visible'); tries++) await names.pause(50);
+      box.querySelector('button.confirm').click();
+    },
+    // A double click on a link: the second click lands beside the dialog that the first one opened
+    twice: async link => {
+      link.click();
+      await names.pause(400);
+      document.querySelector('.sweet-overlay').click();
+    },
+    // sweetalert keeps the text of a dialog it has closed
+    showing: () => !document.querySelector('.sweet-alert').classList.contains('hideSweetAlert'),
+    told: async text => {
+      for (let tries = 0; tries < 600 && !names.dialog().includes(text); tries++) await names.pause(100);
     },
     asked: area => asks.filter(target => target.includes(`area=${area}`)).length,
     // Waits up to 30 seconds for what an area's section says to start with the text

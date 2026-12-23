@@ -2,14 +2,19 @@
 
 ## Unreleased
 
-- fix: the Docker page reads up to date when the run finds containers already on the newest image (#43)
-- fix: read a plugin's title from its README's first line with text (#46)
-- fix: help labels are spans with the role of a button, so a theme cannot draw them as buttons (#47)
-- fix: read a plugin's title from its README as Unraid's Markdown() renders it (#51)
-- feat: cards with popups, a Compact or Detail view, and colours that follow the theme (#48)
-- fix: a description fills the height its row leaves free, and Apply and Done are the size of Unraid's buttons (#53)
-- feat: Update all, one button for every card that is switched on and has an update ready (#55)
-- fix: a plugin's card no longer says a version waits once that version or a newer one is installed (#56)
+- New: Each container and plugin has its own card (hernandito)
+- New: Compact view keeps the cards small, and Detail view shows everything on them (hernandito)
+- New: Update all updates every switched-on card you see that has an update ready
+- New: The plugin has its own icon (hernandito)
+- Improved: Colours follow your Unraid theme, custom themes too (hernandito)
+- Improved: Update now starts on one click, with no question first
+- Improved: Update now on a container also runs your own scripts
+- Fixed: Update now no longer cuts off containers that use the updated container's network
+- Fixed: A paused container stays paused when you press Update now
+- Fixed: "update ready" no longer stays on Unraid's Docker page when a container is already on the newest image
+- Fixed: Plugins with an unusual README show their real name (hernandito)
+- Fixed: Help labels keep their look under custom CSS that restyles buttons (hernandito)
+- Fixed: A plugin no longer shows an older version as waiting once a newer one is installed
 
 ## 2026.12.23.2 (beta)
 

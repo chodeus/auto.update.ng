@@ -34,7 +34,12 @@ JSDOM.fromURL(url, { runScripts: 'dangerously', resources: 'usable', virtualCons
       else names.type(control, value);
     },
     type: (input, value) => { input.value = value; for (const type of ['input', 'change']) input.dispatchEvent(new window.Event(type, { bubbles: true })); },
-    find: (form, text) => names.type(form.querySelector('.aung-filter'), text),
+    // As the user types: a browser sends change only once the field is left
+    find: (form, text) => {
+      const filter = form.querySelector('.aung-filter');
+      filter.value = text;
+      filter.dispatchEvent(new window.Event('input', { bubbles: true }));
+    },
     flip: (form, value) => [...form.querySelectorAll('[role=switch][name=selected]')].find(input => input.value === value).click(),
     press: form => form.elements.apply.click(),
     // The labels of the rows a tab shows

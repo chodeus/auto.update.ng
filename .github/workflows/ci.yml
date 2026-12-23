@@ -112,7 +112,6 @@ jobs:
           - {unraid: '7.4.2-rc.1', php: '8.4', row: 'newest tag'}
     env:
       RUNS: ${{ matrix.row != 'newest tag' || contains(matrix.unraid, '-') }}
-      PHP_IMAGE: public.ecr.aws/docker/library/php:${{ matrix.php }}-cli
     steps:
       - name: No beta or release candidate to test
         if: env.RUNS != 'true'
@@ -146,6 +145,14 @@ jobs:
           ref: main
           path: .previous
 
+      - name: Pull the PHP this Unraid ships
+        if: env.RUNS == 'true'
+        env:
+          PHP_VERSION: ${{ matrix.php }}
+        run: |
+          image=$(bash .github/unraid-compat/php_image.sh "$PHP_VERSION")
+          echo "PHP_IMAGE=$image" >> "$GITHUB_ENV"
+
       - name: The lint stops on a syntax error and on a deprecation
         if: env.RUNS == 'true'
         run: docker run --rm -v "$PWD:/repo" -w /repo "$PHP_IMAGE" bash .github/unraid-compat/php_lint_test.sh
@@ -159,10 +166,9 @@ jobs:
       - name: Install, upgrade, reboot, remove and failures through Unraid's own plugin installer
         if: ${{ (success() || failure()) && env.RUNS == 'true' }}
         env:
-          PHP_VERSION: ${{ matrix.php }}
           UNRAID_VERSION: ${{ matrix.unraid }}
         run: |
-          docker build -q -t aung-unraid --build-arg PHP="$PHP_VERSION" .github/unraid-compat
+          docker build -q -t aung-unraid --build-arg PHP_IMAGE="$PHP_IMAGE" .github/unraid-compat
           docker run --rm --network none -v "$PWD:/repo" -w /repo aung-unraid bash .github/unraid-compat/install_test.sh .webgui "$UNRAID_VERSION" .previous
 
       # Needs the image the step above builds; runs after a failed install test too

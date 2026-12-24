@@ -162,6 +162,8 @@ expect 'the scripts' "$(row "$d" 'Before the run')|$(row "$d" 'After the run')" 
 # Docker's containers by name: what the run cannot update says why, Unraid's status beside it; a selected name Docker lacks has no row. What a label or the settings file names is shown as text
 T=registry.test/app; image $T/web:latest web1; managed first $T/web:latest; start first; engine POST /containers/first/pause >/dev/null
 managed second $T/web:latest; managed rider $T/web:latest container:first; managed lost $T/web:latest; rm $templates/my-lost.xml
+filter="$d//input[contains(@class, 'aung-filter')]"; page
+expect 'no Compose container: no stacks, and what the filter looks in' "$(shown "$filter/@placeholder | $filter/@aria-label" "count($d//div[@class='aung-stacks'])")" 'Filter by name or image|Filter by name or image|0'
 docker run -d --name=api -l net.unraid.docker.managed=composeman -l 'com.docker.compose.project=<b>stack</b>' $T/web:latest >/dev/null && docker create --name=plain $T/web:latest >/dev/null || fail 'no container of another tool'
 mkdir -p $flash/hooks/before $flash/hooks/after && echo true > $flash/hooks/before/second && echo true > $flash/hooks/after/second
 not="Not updated here: Unraid's Docker manager did not make it"
@@ -170,12 +172,12 @@ saved '{"selected": ["second", "api", "<i>gone</i>"]}' '{"selected": ["app.plg",
 two=$(( $(date +%s) - 7200 )); echo '{"time": '$two', "counts": {}, "lines": ["second: updated", "first: not updated: it is paused", "lost: needs attention: it failed", "plain: could not check: pull failed: check the Log tab", "<i>gone</i>: updated", "rider"], "ended": ""}' > $flash/last-run-docker.json; page
 # A card: its name, state and Unraid's status; then its popup: the name again, its facts, its notes and the last run's word
 facts="Image: $T/web:latest Managed by:"
-expect 'the containers' "$(listed "$d")" "Containers 1 of 6 selected|api started Compose api $facts Compose (<b>stack</b>) Status: Compose $not (Compose project <b>stack</b>).|first paused not available first $facts Unraid template Status: not available Last run Not updated, 2 hours ago: it is paused|lost stopped not available lost $facts Unraid template Status: not available Not updated here: Unraid has no template for it. Last run Needs attention, 2 hours ago: it failed|plain stopped 3rd Party plain $facts 3rd party Status: 3rd Party $not. Last run Could not check, 2 hours ago: pull failed: check the Log tab|rider stopped not available rider $facts Unraid template Status: not available Uses the network of first.|second stopped not available second $facts Unraid template Status: not available Own script before its update. Own script after its update. Last run Updated, 2 hours ago"
+expect 'the containers' "$(listed "$d")" "Containers 1 of 6 selected|first paused not available first $facts Unraid template Status: not available Last run Not updated, 2 hours ago: it is paused|lost stopped not available lost $facts Unraid template Status: not available Not updated here: Unraid has no template for it. Last run Needs attention, 2 hours ago: it failed|plain stopped 3rd Party plain $facts 3rd party Status: 3rd Party $not. Last run Could not check, 2 hours ago: pull failed: check the Log tab|rider stopped not available rider $facts Unraid template Status: not available Uses the network of first.|second stopped not available second $facts Unraid template Status: not available Own script before its update. Own script after its update. Last run Updated, 2 hours ago|api started Compose api $facts Compose (<b>stack</b>) Status: Compose $not (Compose project <b>stack</b>)."
 expect 'the colour of each result' "$(shown "$d//li//p[starts-with(@class, 'aung-result')]/@class")" 'aung-result aung-warn|aung-result aung-alert|aung-result aung-warn|aung-result aung-good'
 expect 'an Unraid template, the usual manager, is named in Compact alone' "$(shown "$d//dd[@class='aung-compact-only'][preceding-sibling::dt[1]='Managed by:']")" 'Unraid template|Unraid template|Unraid template|Unraid template'
 flags="//li//span[starts-with(@class, 'aung-flag ')]"; sign() { sed 's/aung-flag aung-compact-only aung-//g'; }
 # In Compact: the last run's trouble, else a note that asks for something (here a selected container no run can update), else a note
-expect 'the sign of each card' "$(shown "$d$flags/@class" | sign)" 'warn|warn|alert|warn|info|info'
+expect 'the sign of each card' "$(shown "$d$flags/@class" | sign)" 'warn|alert|warn|info|info|warn'
 # How long ago: minutes, then hours, then days by the server's calendar
 was=$(cat $flash/last-run-docker.json)
 for t in "$(( $(date +%s) - 300 ))|5 minutes ago" "$(date -d 'yesterday 00:00' +%s)|yesterday" "$(date -d "$(date -d '3 days ago' +%F) 00:00" +%s)|3 days ago"; do
@@ -185,11 +187,11 @@ done
 echo "$was" > $flash/last-run-docker.json; page
 expect "the tiles' popups: each name with its card's picture, a gap for one with no card" "$(shown "$d//div[@class='aung-tpop']//li/img/@src | $d//div[@class='aung-tpop']//li/span/@class")" \
 	'/plugins/dynamix.docker.manager/images/question.png|aung-pic aung-nopic|/plugins/dynamix.docker.manager/images/question.png|/plugins/dynamix.docker.manager/images/question.png|/plugins/dynamix.docker.manager/images/question.png'
-expect 'the selected containers are on' "$(switches "$d" checked) $(switches "$d" data-chosen)" 'api|second api|second'
-expect 'a switch is off for what cannot be updated and is not selected' "$(switches "$d" disabled) $(shown "$d//li[@class='aung-not']//input/@value")" 'lost|plain api|lost|plain'
+expect 'the selected containers are on' "$(switches "$d" checked) $(switches "$d" data-chosen)" 'second|api second|api'
+expect 'a switch is off for what cannot be updated and is not selected' "$(switches "$d" disabled) $(shown "$d//li[@class='aung-not']//input/@value")" 'lost|plain lost|plain|api'
 expect "a state has the icon Unraid's Docker page draws, and missing none" "$(shown "$d//span[@class='aung-state']/i/@class")" \
-	'fa fa-play started green-text|fa fa-pause paused orange-text|fa fa-square stopped red-text|fa fa-square stopped red-text|fa fa-square stopped red-text|fa fa-square stopped red-text'
-expect "each switch says what it updates; Unraid's generic picture where it has none" "$(shown "$d//li//input/@aria-label" "count($d//li/span[@class='aung-picbox']/img[@src='/plugins/dynamix.docker.manager/images/question.png'])")" 'Update api|Update first|Update lost|Update plain|Update rider|Update second|6'
+	'fa fa-pause paused orange-text|fa fa-square stopped red-text|fa fa-square stopped red-text|fa fa-square stopped red-text|fa fa-square stopped red-text|fa fa-play started green-text'
+expect "each switch says what it updates; Unraid's generic picture where it has none" "$(shown "$d//li//input/@aria-label" "count($d//li/span[@class='aung-picbox']/img[@src='/plugins/dynamix.docker.manager/images/question.png'])")" 'Update first|Update lost|Update plain|Update rider|Update second|Update api|6'
 # Unraid's flag for the image, read again once Unraid's cache of it is gone, and the icon Unraid cached for a container
 row="$d//li[.//input/@value='second']"; info=$docroot/state/plugins/dynamix.docker.manager; mkdir -p $info/images && : > $info/images/second-icon.png
 sed -i 's#</Network>#</Network><Icon>http://example.test/second.png</Icon>#' $templates/my-second.xml
@@ -224,6 +226,17 @@ pin=$(engine GET "/images/$T/web:latest/json" | grep -o '@sha256:[0-9a-f]*' | he
 expect 'a pinned container' "$(shown "$d$list//li/div[@class='aung-pop'][starts-with(normalize-space(.), 'pinned ')]") $(switches "$d" disabled)" \
 	"pinned Image: $T/web:${pin#@sha256:} Managed by: Unraid template Status: not available Not updated here: its Repository pins the image to a digest. lost|pinned|plain"
 engine DELETE '/containers/pinned?force=1' >/dev/null; rm $templates/my-pinned.xml
+# Compose containers follow the rest, a part for each stack: projects by name, one named by digits too. The filter finds a project's name too, and takes out a stack with none of its cards left
+stacks="$d$list//div[@class='aung-stacks']"; titles() { shown "$stacks/h4 | $stacks/div/h5 | $stacks//li//strong"; }
+for c in 'web2 media' 'db Media' 'worker 10' 'cache 9'; do docker create --name="${c% *}" -l net.unraid.docker.managed=composeman -l "com.docker.compose.project=${c#* }" $T/web:latest >/dev/null || fail "no container $c"; done; page
+where='Not updated here: update them where you manage them'
+expect 'the Compose stacks' "$(titles)" "Compose stacks $where|9 1 container|cache|10 1 container|worker|<b>stack</b> 1 container|api|Media 1 container|db|media 1 container|web2"
+expect 'the filter names the stacks it looks in' "$(shown "$filter/@placeholder | $filter/@aria-label")" 'Filter by name, image or stack|Filter by name, image or stack'
+left='const left = () => shown(d) + " in " + [...d.querySelectorAll(".aung-stack:not([hidden]) h5")].map(h => h.firstChild.data.trim()) + " " + d.querySelector(".aung-stacks").hidden;'
+expect 'the filter and the stacks' "$(browse "$left"'const out = []; for (const text of ["media", "web2", "second", ""]) { find(d, text); out.push(left()); } return out.join(" / ")')" \
+	'db|web2 in Media,media false / web2 in media false / second in  true / first|lost|plain|rider|second|cache|worker|api|db|web2 in 9,10,<b>stack</b>,Media,media false'
+for c in web2 db worker cache; do engine DELETE "/containers/$c?force=1" >/dev/null; done; page
+expect 'plugins have no stacks' "$(shown "count($p//div[@class='aung-stacks'])")" 0
 # Every plugin Unraid lists, in A to Z order of its title, the OS and the language packs left out: its picture, title, .plg, version and Unraid's status;
 # one with no address to check; each version that waits and is newer than the installed one, on a plugin a run updates; a selected plugin that is not installed
 mkdir -p /var/log/plugins /tmp/plugins && for n in app.plg auto.update.ng.plg 'a<b>c.plg' local9.plg Local10.plg new.plg unRAIDServer.plg lang-xx_XX.xml; do ln -s "/boot/config/plugins/$n" "/var/log/plugins/$n" || fail 'no plugin'; done
@@ -336,7 +349,7 @@ expect 'a selected plugin no run can update asks for something' "$(shown "$nine/
 engine DELETE '/containers/first?force=1' >/dev/null; echo true > $flash/hooks/before/rider; saved '{"mode": "all", "selected": ["second", "api", "<i>gone</i>"]}' '{"mode": "all", "selected": ["app.plg", "old.plg"]}'
 expect 'all containers' "$(shown "$d$list/h3 | $d//li[contains(., 'rider')]/div")" "Containers All 2 that can be updated|rider stopped rebuild ready|rider $facts Unraid template Status: rebuild ready Uses the network of a container that is gone. Own script before its update."
 expect 'a note that asks for something gives the card its sign, before one that does not' "$(shown "$d//li[contains(., 'rider')]//span[starts-with(@class, 'aung-flag ')]/@class" | sign)" warn; rm $flash/hooks/before/rider
-expect 'all containers: the switches' "$(switches "$d" checked) $(switches "$d" disabled) $(switches "$d" data-chosen)" 'rider|second api|lost|plain|rider|second api|second'
+expect 'all containers: the switches' "$(switches "$d" checked) $(switches "$d" disabled) $(switches "$d" data-chosen)" 'rider|second lost|plain|rider|second|api second|api'
 expect 'all plugins' "$(shown "$p$list/h3") $(switches "$p" checked) $(switches "$p" disabled)" 'Plugins All 4 that can be updated a<b>c.plg|auto.update.ng.plg|new.plg|app.plg a<b>c.plg|auto.update.ng.plg|local9.plg|Local10.plg|new.plg|app.plg'
 
 # The view of the lists, for both tabs: Detail, and what the browser kept, unless it is no view
@@ -348,7 +361,7 @@ done; cookie=
 
 # In a browser: a tab shows the rows of its schedule alone. A change in one tab lets both apply, and taking it back lets neither
 saved '{"selected": ["second", "api", "<i>gone</i>"]}' '{"selected": ["app.plg", "old.plg"]}'
-own='Update|Notifications|Stop timeout|Before the run|After the run'; all='api|lost|plain|rider|second'; none='off "No changes" | off "No changes"'
+own='Update|Notifications|Stop timeout|Before the run|After the run'; all='lost|plain|rider|second|api'; none='off "No changes" | off "No changes"'
 expect 'no schedule, and nothing to apply' "$(browse 'return [rows(d), rows(p), apply()].join(" / ")')" "Run|$own / Run|Update|Wait before installing|Notifications / $none"
 expect 'the rows of each schedule' "$(browse 'const out = []; for (const s of ["daily", "weekly", "monthly", "custom"]) { set(d, "schedule", s); out.push(rows(d)); } return out.join(" / ")')" \
 	"Run|Time|$own / Run|Day|Time|$own / Run|Day of month|Time|$own / Run|Cron line|$own"
@@ -378,16 +391,16 @@ expect "a label's help by keyboard" "$(browse 'const out = []; for (const [k, he
 sheets=$(shown "//link[@rel='stylesheet'][contains(@href, '/webGui/styles/')]/@href")
 expect "Unraid's own sheets close help" "$(for css in ${sheets//|/ }; do curl -s "$web$css"; done | tr -d '\n' | grep -cE '(^|[},/])\s*\.inline_help\s*\{[^}]*display:\s*none')" 1
 # All locks every switch, on for what can be updated, and Selected brings the choice back. A switch that is off for what cannot be updated is locked
-was="1 of 5 selected / on api|second / locked lost|plain"
+was="1 of 5 selected / on second|api / locked lost|plain"
 expect 'All, then Selected again' "$(browse 'const out = [list(d)]; set(d, "mode", "all"); out.push(list(d)); set(d, "mode", "selected"); return out.concat(list(d)).join(" // ")')" "$was // All 2 that can be updated / on rider|second / locked $all // $was"
-expect 'the switches and the count' "$(browse 'for (const name of ["rider", "api", "api", "lost"]) flip(d, name); return list(d)')" '2 of 5 selected / on rider|second / locked api|lost|plain'
+expect 'the switches and the count' "$(browse 'for (const name of ["rider", "api", "api", "lost"]) flip(d, name); return list(d)')" '2 of 5 selected / on rider|second / locked lost|plain|api'
 expect 'the filter looks in names and images, in any case' "$(browse 'const out = []; for (const text of ["SEC", "registry", "stopped", "kept", ""]) { find(d, text); out.push(shown(d)); } find(p, "zz"); return out.concat(shown(p)).join(" / ")')" \
-	"second / api|lost|plain|rider|second /  (No container matches that filter.) /  (No container matches that filter.) / $all /  (No plugin matches that filter.)"
+	"second / lost|plain|rider|second|api /  (No container matches that filter.) /  (No container matches that filter.) / $all /  (No plugin matches that filter.)"
 # Apply in one tab saves both, no control changes while the save waits, and the page loads again
 expect 'a save of both tabs' "$(browse 'set(d, "schedule", "weekly"); set(d, "weekday", "3"); set(d, "hour", "4"); set(d, "minute", "5"); d.elements.notify.click(); flip(d, "rider");
 	set(p, "schedule", "custom"); set(p, "cron", "  5   4 * * 0 "); set(p, "delay", "5"); set(p, "mode", "all"); press(p);
 	flip(d, "api"); const during = apply() + " / api " + d.querySelector("[value=api]").checked; await answered(); return during + " / " + reloads()')" 'off "Unsaved changes" | off "Unsaved changes" / api true / 1'
-expect 'a save of both tabs: the settings, a saved name with no row kept' "$(held)" '{"docker":{"schedule":"weekly","hour":4,"minute":5,"weekday":3,"day":1,"cron":"","mode":"selected","selected":["api","rider","second","<i>gone<\/i>"],"notify":false},"plugins":{"schedule":"custom","hour":0,"minute":30,"weekday":0,"day":1,"cron":"5 4 * * 0","mode":"all","selected":["app.plg","old.plg"],"delay":5,"notify":true}}'
+expect 'a save of both tabs: the settings, a saved name with no row kept' "$(held)" '{"docker":{"schedule":"weekly","hour":4,"minute":5,"weekday":3,"day":1,"cron":"","mode":"selected","selected":["rider","second","api","<i>gone<\/i>"],"notify":false},"plugins":{"schedule":"custom","hour":0,"minute":30,"weekday":0,"day":1,"cron":"5 4 * * 0","mode":"all","selected":["app.plg","old.plg"],"delay":5,"notify":true}}'
 page; expect 'a save of both tabs: the page after it, and cron' "$(shown "$lead/h2") $(grep -c /scripts/update_ /etc/cron.d/root)" 'Updates 4 of 6 plugins on the cron line 5 4 * * 0, after a 5 day wait.|Updates 2 of 5 containers every Wednesday at 04:05. 2'
 # What the server refuses is told as it answers, in both tabs; so is an answer that confirms nothing, as when Unraid turns the token away. Nothing is saved
 no='has a value that is not allowed"!'; lost='"The save was not confirmed. Reload the page to see what is saved."!'

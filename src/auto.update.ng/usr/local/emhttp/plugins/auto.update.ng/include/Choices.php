@@ -29,8 +29,8 @@ final class Choices
     private int $here = 0;
 
     /**
-     * notes: [text, whether it asks for something]; status: for flag(); apply: '' with no update to apply; facts: [label, value, class]. $rows is null with $problem
-     * @param ?list<array{name: string, title: string, state: string, version: string, can: bool, notes: list<array{string, bool}>, picture: string, status: array{string, string, string}, apply: string, facts: list<array{string, string, string}>, link: string, description: string}> $rows
+     * notes: [text, whether it asks for something]; stack: the Compose project a container is of; status: for flag(); apply: '' with no update to apply; facts: [label, value, class]. $rows is null with $problem
+     * @param ?list<array{name: string, title: string, state: string, version: string, can: bool, notes: list<array{string, bool}>, picture: string, status: array{string, string, string}, apply: string, facts: list<array{string, string, string}>, link: string, description: string, stack?: string}> $rows
      * @param array<string, array{string, string, int}> $results Report::results() of the last run
      */
     private function __construct(private string $title, private array $settings, private ?array $rows, private string $problem = '', private array $results = [])
@@ -87,7 +87,7 @@ final class Choices
                 default => ['Managed by', '3rd party', ''],
             }];
             $rows[] = ['name' => $name, 'title' => $name, 'state' => $state, 'version' => '', 'can' => $why === null, 'notes' => $notes,
-                'picture' => self::picture($c['Picture'], self::QUESTION), 'status' => $status, 'apply' => $apply, 'facts' => $facts, 'link' => '', 'description' => ''];
+                'picture' => self::picture($c['Picture'], self::QUESTION), 'status' => $status, 'apply' => $apply, 'facts' => $facts, 'link' => '', 'description' => '', 'stack' => (string)($c['ComposeProject'] ?? '')];
         }
         return new self('Containers', $settings, $rows, '', Report::results('docker'));
     }
@@ -167,12 +167,32 @@ final class Choices
         foreach (array_diff($this->settings['selected'], array_column($this->rows ?? [], 'name')) as $name) $kept .= '<input type="hidden" name="selected" value="' . Page::esc($name) . '">';
         if ($this->rows === null) return "$title</h3> <p class=\"aung-problem\">$this->problem</p>$kept</section>";
         $all = $this->settings['mode'] === 'all';
-        $items = implode('', array_map(fn(array $row): string => $this->row($row, $all), $this->rows));
+        [$items, $stacks] = $this->items($all);
+        if ($stacks !== '') $in = 'name, image or stack';
         [$every, $of] = ["All $this->can that can be updated", " of $this->here selected"];
         // settings.js keeps the count in step from the two texts. The class lock keeps Unraid's own script off the filter
         $title .= " <span class=\"aung-count\" role=\"status\" data-all=\"$every\" data-of=\"$of\">" . ($all ? $every : $this->on . $of) . '</span></h3>';
         if ($this->rows) $title .= '<div class="aung-find">' . Page::icon('search') . "<input type=\"text\" class=\"aung-filter lock\" placeholder=\"Filter by $in\" aria-label=\"Filter by $in\">" . self::updateAll($one) . self::views($view) . '</div>';
-        return "$title<ul>$items</ul><p class=\"aung-none\" hidden>No $one matches that filter.</p>$kept</section>";
+        return "$title<ul>$items</ul>$stacks<p class=\"aung-none\" hidden>No $one matches that filter.</p>$kept</section>";
+    }
+
+    /** @return array{string, string} the cards of what Unraid names no Compose project for, then each project's under its name, projects by name: '' for a part with no card */
+    private function items(bool $all): array
+    {
+        $of = [];
+        foreach ($this->rows as $row) $of[$row['stack'] ?? ''][] = $this->row($row, $all);
+        $own = implode('', $of[''] ?? []);
+        unset($of['']);
+        if (!$of) return [$own, ''];
+        // A project named by digits alone is an integer key
+        uksort($of, fn(int|string $a, int|string $b) => strnatcasecmp((string)$a, (string)$b));
+        $stacks = '';
+        foreach ($of as $name => $cards) {
+            $many = count($cards);
+            $stacks .= "<div class=\"aung-stack\" style=\"--aung-many:$many\"><h5>" . Page::esc((string)$name) . ' <span>' . $many . ($many === 1 ? ' container' : ' containers') . '</span></h5><ul>' . implode('', $cards) . '</ul></div>';
+        }
+        // Unraid names a project only where Compose is the manager, so no run updates these
+        return [$own, '<div class="aung-stacks"><h4>Compose stacks <span>Not updated here: update them where you manage them</span></h4>' . $stacks . '</div>'];
     }
 
     /** Updates every card that is shown, is on and has an Update now button: settings.js counts them, and shows it when there are any */

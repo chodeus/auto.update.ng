@@ -595,6 +595,58 @@
   padding: 12px 14px 0;
   list-style: none;
 }
+/* Compose containers after the rest: a frame per stack, as wide as its cards need, small ones side by side */
+.aung-stacks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 16px 14px 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--aung-line);
+}
+/* No card above them: no line between */
+.aung-choices ul:not(:has(> li:not([hidden]))) + .aung-stacks {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+.aung-stacks h4 { flex: 1 0 100%; }
+.aung-stacks h4,
+.aung-stacks h5 {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--aung-ink);
+  font-size: 1.4rem;
+  font-weight: bold;
+  letter-spacing: normal;
+  line-height: 1.5;
+  text-transform: none;
+  overflow-wrap: anywhere;
+}
+.aung-stacks h5 { font-size: 1.3rem; }
+.aung-stacks :is(h4, h5) span {
+  margin-left: 8px;
+  color: var(--aung-muted);
+  font-size: 1.2rem;
+  font-weight: normal;
+}
+.aung-stack {
+  --aung-card: 270px;
+  /* Its cards in one row: 8px between them, 22px of padding and border */
+  --aung-row: calc(var(--aung-many) * (var(--aung-card) + 8px) + 14px);
+  flex: var(--aung-many) 1 min(100%, var(--aung-row));
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: min(100%, calc(1.5 * var(--aung-row)));
+  padding: 8px 10px 10px;
+  border: 1px solid var(--aung-line);
+  border-radius: 8px;
+}
+.aung-detail .aung-stack { --aung-card: 340px; }
+.aung-choices .aung-stack ul { padding: 8px 0 0; }
 /* A card: the picture leads, the name and its switch head the text, one quiet line under it */
 .aung-choices li {
   position: relative;

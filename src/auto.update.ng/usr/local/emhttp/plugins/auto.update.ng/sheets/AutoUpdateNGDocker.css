@@ -605,8 +605,12 @@
   padding-top: 12px;
   border-top: 1px solid var(--aung-line);
 }
-.aung-stacks[hidden],
-.aung-stack[hidden] { display: none; }
+/* No card above them: no line between */
+.aung-choices ul:not(:has(> li:not([hidden]))) + .aung-stacks {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
 .aung-stacks h4 { flex: 1 0 100%; }
 .aung-stacks h4,
 .aung-stacks h5 {
@@ -631,10 +635,12 @@
 }
 .aung-stack {
   --aung-card: 270px;
-  flex: var(--aung-many) 1 min(100%, calc(var(--aung-many) * var(--aung-card)));
+  /* Its cards in one row: 8px between them, 22px of padding and border */
+  --aung-row: calc(var(--aung-many) * (var(--aung-card) + 8px) + 14px);
+  flex: var(--aung-many) 1 min(100%, var(--aung-row));
   box-sizing: border-box;
   min-width: 0;
-  max-width: min(100%, calc(var(--aung-many) * 1.5 * var(--aung-card)));
+  max-width: min(100%, calc(1.5 * var(--aung-row)));
   padding: 8px 10px 10px;
   border: 1px solid var(--aung-line);
   border-radius: 8px;

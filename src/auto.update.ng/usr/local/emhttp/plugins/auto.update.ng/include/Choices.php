@@ -168,6 +168,7 @@ final class Choices
         if ($this->rows === null) return "$title</h3> <p class=\"aung-problem\">$this->problem</p>$kept</section>";
         $all = $this->settings['mode'] === 'all';
         [$items, $stacks] = $this->items($all);
+        if ($stacks !== '') $in = 'name, image or stack';
         [$every, $of] = ["All $this->can that can be updated", " of $this->here selected"];
         // settings.js keeps the count in step from the two texts. The class lock keeps Unraid's own script off the filter
         $title .= " <span class=\"aung-count\" role=\"status\" data-all=\"$every\" data-of=\"$of\">" . ($all ? $every : $this->on . $of) . '</span></h3>';
@@ -175,7 +176,7 @@ final class Choices
         return "$title<ul>$items</ul>$stacks<p class=\"aung-none\" hidden>No $one matches that filter.</p>$kept</section>";
     }
 
-    /** @return array{string, string} the cards of what no Compose project has, then each project's under its name, projects by name. A list of Compose containers alone has no first part */
+    /** @return array{string, string} the cards of what Unraid names no Compose project for, then each project's under its name, projects by name: '' for a part with no card */
     private function items(bool $all): array
     {
         $of = [];

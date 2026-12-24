@@ -162,6 +162,8 @@ expect 'the scripts' "$(row "$d" 'Before the run')|$(row "$d" 'After the run')" 
 # Docker's containers by name: what the run cannot update says why, Unraid's status beside it; a selected name Docker lacks has no row. What a label or the settings file names is shown as text
 T=registry.test/app; image $T/web:latest web1; managed first $T/web:latest; start first; engine POST /containers/first/pause >/dev/null
 managed second $T/web:latest; managed rider $T/web:latest container:first; managed lost $T/web:latest; rm $templates/my-lost.xml
+filter="$d//input[contains(@class, 'aung-filter')]"; page
+expect 'no Compose container: no stacks, and what the filter looks in' "$(shown "$filter/@placeholder | $filter/@aria-label" "count($d//div[@class='aung-stacks'])")" 'Filter by name or image|Filter by name or image|0'
 docker run -d --name=api -l net.unraid.docker.managed=composeman -l 'com.docker.compose.project=<b>stack</b>' $T/web:latest >/dev/null && docker create --name=plain $T/web:latest >/dev/null || fail 'no container of another tool'
 mkdir -p $flash/hooks/before $flash/hooks/after && echo true > $flash/hooks/before/second && echo true > $flash/hooks/after/second
 not="Not updated here: Unraid's Docker manager did not make it"
@@ -229,6 +231,7 @@ stacks="$d$list//div[@class='aung-stacks']"; titles() { shown "$stacks/h4 | $sta
 for c in 'web2 media' 'db Media' 'worker 10' 'cache 9'; do docker create --name="${c% *}" -l net.unraid.docker.managed=composeman -l "com.docker.compose.project=${c#* }" $T/web:latest >/dev/null || fail "no container $c"; done; page
 where='Not updated here: update them where you manage them'
 expect 'the Compose stacks' "$(titles)" "Compose stacks $where|9 1 container|cache|10 1 container|worker|<b>stack</b> 1 container|api|Media 1 container|db|media 1 container|web2"
+expect 'the filter names the stacks it looks in' "$(shown "$filter/@placeholder | $filter/@aria-label")" 'Filter by name, image or stack|Filter by name, image or stack'
 left='const left = () => shown(d) + " in " + [...d.querySelectorAll(".aung-stack:not([hidden]) h5")].map(h => h.firstChild.data.trim()) + " " + d.querySelector(".aung-stacks").hidden;'
 expect 'the filter and the stacks' "$(browse "$left"'const out = []; for (const text of ["media", "web2", "second", ""]) { find(d, text); out.push(left()); } return out.join(" / ")')" \
 	'db|web2 in Media,media false / web2 in media false / second in  true / first|lost|plain|rider|second|cache|worker|api|db|web2 in 9,10,<b>stack</b>,Media,media false'

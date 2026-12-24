@@ -176,11 +176,12 @@ final class Choices
         return "$title<ul>$items</ul>$stacks<p class=\"aung-none\" hidden>No $one matches that filter.</p>$kept</section>";
     }
 
-    /** @return array{string, string} the cards of what Unraid names no Compose project for, then each project's under its name, projects by name: '' for a part with no card */
+    /** @return array{string, string} the cards of what Unraid names no Compose project for, those no run can update last, then each project's under its name, projects by name: '' for a part with no card */
     private function items(bool $all): array
     {
-        $of = [];
-        foreach ($this->rows as $row) $of[$row['stack'] ?? ''][] = $this->row($row, $all);
+        [$rows, $of] = [$this->rows, []];
+        usort($rows, fn(array $a, array $b) => $b['can'] <=> $a['can']);
+        foreach ($rows as $row) $of[$row['stack'] ?? ''][] = $this->row($row, $all);
         $own = implode('', $of[''] ?? []);
         unset($of['']);
         if (!$of) return [$own, ''];

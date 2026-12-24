@@ -334,7 +334,16 @@ nine="$p//li[.//input/@value='local9.plg']"
 expect 'a selected plugin no run can update asks for something' "$(shown "$nine//span[starts-with(@class, 'aung-flag ')]/@class | $nine//p[starts-with(@class, 'aung-note')]/@class" | sign)" 'warn|aung-note aung-warn'
 # Under All every switch is locked: on for what can be updated, with the saved choice kept. The owner of a network is gone
 engine DELETE '/containers/first?force=1' >/dev/null; echo true > $flash/hooks/before/rider; saved '{"mode": "all", "selected": ["second", "api", "<i>gone</i>"]}' '{"mode": "all", "selected": ["app.plg", "old.plg"]}'
-expect 'all containers' "$(shown "$d$list/h3 | $d//li[contains(., 'rider')]/div")" "Containers All 2 that can be updated|rider stopped rebuild ready|rider $facts Unraid template Status: rebuild ready Uses the network of a container that is gone. Own script before its update."
+lost='Has no network: the container whose network it used was removed or made again.'
+expect 'all containers' "$(shown "$d$list/h3 | $d//li[contains(., 'rider')]/div")" "Containers All 2 that can be updated|rider stopped rebuild ready|rider $facts Unraid template Status: rebuild ready $lost Its template names first, which is missing: get first back first, then open Unraid's Docker page, and Unraid connects this container to it. Own script before its update."
+# Its owner made again under a new Id, as an update makes it; then a template that names no container; then a container of another tool
+note() { shown "$d//li[.//input/@value='$1']//p[contains(@class, 'aung-warn')]"; }
+managed first $T/web:latest; page; expect 'the owner of a network was made again' "$(note rider)" "$lost Its template names first: open Unraid's Docker page, and Unraid connects this container to it."
+sed -i 's#<Network>container:first<#<Network>bridge<#' $templates/my-rider.xml; page; expect 'a lost network the template does not name' "$(note rider)" "$lost Check its Network Type and Extra Parameters: Unraid's Docker page, Edit."
+sed -i 's#<Network>bridge</Network>#&<ExtraParams>--net=container:first</ExtraParams>#' $templates/my-rider.xml; page; expect 'a lost network the Extra Parameters name' "$(note rider)" "$lost Its template names first: open Unraid's Docker page, and Unraid connects this container to it."
+sed -i 's#<ExtraParams>.*</ExtraParams>##' $templates/my-rider.xml
+docker create --name=guest --network=container:first $T/web:latest >/dev/null; engine DELETE '/containers/first?force=1' >/dev/null; page; expect 'a lost network of a container of another tool' "$(note guest)" "$lost Make this one again where you manage it."
+engine DELETE '/containers/guest?force=1' >/dev/null; rm $templates/my-first.xml; sed -i 's#<Network>bridge<#<Network>container:first<#' $templates/my-rider.xml; page
 expect 'a note that asks for something gives the card its sign, before one that does not' "$(shown "$d//li[contains(., 'rider')]//span[starts-with(@class, 'aung-flag ')]/@class" | sign)" warn; rm $flash/hooks/before/rider
 expect 'all containers: the switches' "$(switches "$d" checked) $(switches "$d" disabled) $(switches "$d" data-chosen)" 'rider|second api|lost|plain|rider|second api|second'
 expect 'all plugins' "$(shown "$p$list/h3") $(switches "$p" checked) $(switches "$p" disabled)" 'Plugins All 4 that can be updated a<b>c.plg|auto.update.ng.plg|new.plg|app.plg a<b>c.plg|auto.update.ng.plg|local9.plg|Local10.plg|new.plg|app.plg'

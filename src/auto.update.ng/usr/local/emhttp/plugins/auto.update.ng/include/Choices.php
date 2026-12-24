@@ -72,7 +72,7 @@ final class Choices
             $notes = $why === null ? [] : [["Not updated here: $why" . (isset($c['ComposeProject']) ? " (Compose project {$c['ComposeProject']})" : ''), $chosen]];
             // Unraid names the owner, or ??? when Docker has no container with the Id
             $owner = str_starts_with((string)$c['NetworkMode'], 'container:') ? substr($c['NetworkMode'], 10) : null;
-            if ($owner !== null) $notes[] = ['Uses the network of ' . ($owner === '???' ? 'a container that is gone' : $owner), $owner === '???'];
+            if ($owner !== null) $notes[] = $owner === '???' ? [self::lostNetwork($c, $why === null, array_column($containers, 'Name')), true] : ["Uses the network of $owner", false];
             foreach (['before', 'after'] as $kind) {
                 if (is_file(Hooks::DIR . "/$kind/$name")) $notes[] = ["Own script $kind its update", false];
             }
@@ -90,6 +90,17 @@ final class Choices
                 'picture' => self::picture($c['Picture'], self::QUESTION), 'status' => $status, 'apply' => $apply, 'facts' => $facts, 'link' => '', 'description' => ''];
         }
         return new self('Containers', $settings, $rows, '', Report::results('docker'));
+    }
+
+    /** What to do about a container on the network of one Docker no longer has: Unraid's Docker page makes it again on the network its template names. $names: the containers there are */
+    private static function lostNetwork(array $c, bool $can, array $names): string
+    {
+        $lost = 'Has no network: the container whose network it used was removed or made again. ';
+        if (!$can) return $lost . 'Make this one again where you manage it';
+        $net = (string)TemplateNetwork::of($c['Template']);
+        if (!str_starts_with($net, 'container:')) return $lost . "Check its Network Type and Extra Parameters: Unraid's Docker page, Edit";
+        $owner = substr($net, 10);
+        return $lost . "Its template names $owner" . (in_array($owner, $names, true) ? ': open' : ", which is missing: get $owner back first, then open") . " Unraid's Docker page, and Unraid connects this container to it";
     }
 
     /** @return array{string, string, string} Unraid's own update status of a container for flag(), as its Docker page words it (DockerContainers.php) */

@@ -411,6 +411,117 @@ says 'a check that fails after a set flag' "Unraid's update check: could not che
 notified 'a check that fails after a set flag' warning 'Docker: 1 updated, 1 could not check'; rm -r $hooks /tmp/check-fails
 for c in one two flagged; do engine DELETE "/containers/$c?force=1" >/dev/null; rm "$templates/my-$c.xml"; done
 
+# Policies. The container on $T/w:latest runs w1. Unraid's check runs in each run; seen <days> makes the times it kept that much older
+policies() { # policies <the containers' policies> [<default>]
+	run "{\"mode\": \"policies\", \"policies\": [{\"id\": \"now\", \"name\": \"Now\", \"action\": \"auto\", \"days\": 0}, {\"id\": \"wait\", \"name\": \"Wait\", \"action\": \"auto\", \"days\": 3}, {\"id\": \"tell\", \"name\": \"Tell\", \"action\": \"notify\", \"days\": 2}, {\"id\": \"off\", \"name\": \"Off\", \"action\": \"never\", \"days\": 0}], \"default\": \"${2:-off}\", \"assigned\": $1}"
+}
+times=/boot/config/plugins/auto.update.ng/docker-seen.json
+seen() { php -n -r '$s = json_decode(file_get_contents($argv[1]), true); foreach ($s as &$t) foreach ($t["seen"] as &$v) $v["at"] -= $argv[2] * 86400; file_put_contents($argv[1], json_encode($s));' $times "$1"; }
+digest() { php -n -r 'echo "sha256:", hash("sha256", "digest:$argv[1]");' "$1"; }; short() { digest "$1" | cut -c8-19; }
+runs() { [ "$(inspect "$1" Image)" = "sha256:$(php -n -r 'echo hash("sha256", "image:$argv[1]");' "$2")" ] || fail "$3: $1 does not run $2"; } # runs <name> <label> <what>
+W=registry.test/w:latest; rm -f $times; image $W w1; managed held $W; start held; was=$(inspect held Id)
+policies '{"held": "wait"}'; expect 'a container on its newest version' "$pulls|$out" '0|Docker: nothing to report'
+remote $W w2; policies '{"held": "wait"}'; expect 'a new version waits' "$pulls $(inspect held Id)" "0 $was"
+says 'a new version waits' "held: waiting: version $(short w2) has waited 0 days of 3"; notified 'a new version waits'
+expect "Unraid's own flag while a version waits" "$(flags held)" 'false '
+# Each version waits on its own: w3 comes two days later and does not start the wait of w2 again. A container made again keeps the times
+seen 2; remote $W w3; policies '{"held": "wait"}'; says 'a second version' "held: waiting: version $(short w2) has waited 2 days of 3"
+engine DELETE '/containers/held?force=1'; managed held $W; start held; was=$(inspect held Id)
+# A check with no answer, and one that failed, keep the times and install nothing
+seen 1; remote $W w3 unchecked; policies '{"held": "wait"}'; expect 'no answer from the registry' "$pulls $(inspect held Id)" "0 $was"
+says 'no answer from the registry' "held: could not check: Unraid's update check got no answer for $W"; notified 'no answer from the registry' warning 'Docker: 1 could not check'
+remote $W w3; touch /tmp/check-fails; policies '{"held": "wait"}'; rm /tmp/check-fails; expect 'a check that failed' "$pulls $(inspect held Id)" "0 $was"
+notified 'a check that failed' warning 'Docker: 1 could not check'
+# So does Docker, when it does not answer about the image it runs
+image=/images/$(inspect held Image)/json; php "$here/fake/docker.php" answer GET "$image" 500 busy; policies '{"held": "wait"}'; php "$here/fake/docker.php" answer GET "$image"
+says 'no answer about its image' 'held: could not check: Docker did not answer about its image'; notified 'no answer about its image' warning 'Docker: 1 could not check'
+# Nor is it made again when Docker does not answer whether it runs: it would be left stopped
+mkdir -p $hooks/before $hooks/after; answer="php '$here/fake/docker.php' answer GET /containers/held/json"; echo "$answer 500 busy" > $hooks/before/held; echo "$answer" > $hooks/after/held
+policies '{"held": "wait"}'; rm -r $hooks; says 'no answer whether it runs' 'held: not updated: Docker did not answer about it after its before hook'
+expect 'no answer whether it runs' "$(inspect held Id) $(inspect held State Status)" "$was running"; notified 'no answer whether it runs' warning 'Docker: 1 not updated'
+policies '{"held": "wait"}'; says 'the newest version that has waited' "held: version $(short w2) has waited 3 days of 3"; says 'the newest version that has waited' 'held: updated'
+runs held w2 'the newest version that has waited'; expect 'it runs as before' "$(inspect held State Status)" running
+grep -qF "fromImage=${W%:*}%40" <<< "${asked//%2F//}" || fail "no pull by digest: $asked"; [[ $asked != *'fromImage='*'w%3Alatest'* ]] || fail "a pull of the tag: $asked"
+notified 'the newest version that has waited' normal 'Docker: 1 updated'; expect "Unraid's own flag after it" "$(flags held)" 'false '
+was=$(inspect held Id); policies '{"held": "wait"}'; says 'the next version still waits' "held: waiting: version $(short w3) has waited 1 day of 3"; expect 'the next version still waits' "$(inspect held Id)" "$was"
+seen 2; policies '{"held": "wait"}'; says 'the newest version of all' 'held: updated'; runs held w3 'the newest version of all'
+expect "Unraid's own flag at the newest version" "$(flags held)" 'true '; notified 'the newest version of all' normal 'Docker: 1 updated'
+# The registry deleted the version that has waited: the one before it that has waited too is installed. A version taken back is not installed
+remote $W w4; policies '{"held": "wait"}'; remote $W w5; policies '{"held": "wait"}'; seen 4; remote $W w6; php "$here/fake/docker.php" gone w5
+policies '{"held": "wait"}'; says 'a version the registry deleted' "held: version $(short w5) is no longer in the registry: manifest unknown: manifest unknown"
+runs held w4 'a version the registry deleted'; notified 'a version the registry deleted' normal 'Docker: 1 updated'
+seen 4; remote $W w4; was=$(inspect held Id); policies '{"held": "wait"}'; expect 'a version taken back' "$pulls $(inspect held Id)" "0 $was"; notified 'a version taken back'
+# Two containers on one tag: one without a wait takes the newest, the other its own version, and this server's tag stays on the newest
+managed quick $W; start quick; remote $W w7; policies '{"held": "wait"}'; seen 3; remote $W w8; policies '{"held": "wait", "quick": "now"}'
+runs quick w8 'the one without a wait'; runs held w7 'the one that waits'; notified 'two policies on one tag' normal 'Docker: 2 updated'
+expect "this server's tag" "$(answer Id GET "/images/$W/json")" "$(inspect quick Image)"
+# All and Selected know no wait, whatever policies are saved: both take the newest at once
+unused='"policies": [{"id": "wait", "name": "Wait", "action": "auto", "days": 3}], "default": "wait", "assigned": {}'
+remote $W w8b; policies '{"held": "wait"}'; run "{\"mode\": \"selected\", \"selected\": [\"held\"], $unused}"; runs held w8b 'Selected, with a wait saved'; runs quick w8 'Selected, one that is not'; notified 'Selected, with a wait saved' normal 'Docker: 1 updated'
+remote $W w8c; run "{\"mode\": \"all\", $unused}"; runs held w8c 'All, with a wait saved'; runs quick w8c 'All, with a wait saved'; notified 'All, with a wait saved: three others with an update too' normal 'Docker: 5 updated'
+remote $W w8; run "{\"mode\": \"all\", $unused}"; notified 'All, back to the version before' normal 'Docker: 2 updated'
+remote $W w7; policies '{"held": "now"}'; notified 'held, back to w7' normal 'Docker: 1 updated'; remote $W w8
+# Update now does not wait. Only notify tells each version once, after its wait, and never installs. Never does nothing
+policies '{"held": "wait"}'; runs held w7 'before Update now'; $plugin/scripts/update_containers held > /tmp/out 2>&1; runs held w8 'Update now'; notified 'Update now' normal 'Docker: 1 updated'
+remote $W w9; policies '{"held": "tell"}'; notified 'only notify, before its wait'; seen 2; policies '{"held": "tell"}'; expect 'only notify pulls nothing' "$pulls" 0
+says 'only notify' "held: update ready: version $(short w9)"; notified 'only notify' normal 'Docker: 1 update ready'; policies '{"held": "tell"}'; notified 'only notify, once'
+# A look that gets no container list forgets nothing: what was told once is not told again. The times stay while a container is on the tag, also when the registry does not answer
+php "$here/fake/docker.php" answer GET '/containers/json?all=1' 500 busy; $plugin/scripts/update_containers --look > /tmp/out 2>&1; php "$here/fake/docker.php" answer GET '/containers/json?all=1'
+policies '{"held": "tell"}'; notified 'a look with no container list'
+kept_left() { php -n -r '$s = json_decode(file_get_contents($argv[1]), true); if (isset($argv[3])) { $s[$argv[2]]["left"] = time() - $argv[3] * 86400; file_put_contents($argv[1], json_encode($s)); } echo isset($s[$argv[2]]) ? (isset($s[$argv[2]]["left"]) ? "left" : "in use") : "gone";' $times $W "$@"; }
+expect 'a tag no container was on' "$(kept_left 400)" left; remote $W w9 unchecked; policies '{"held": "tell"}'; expect 'a tag in use again, with no answer' "$(kept_left)" 'in use'
+notified 'a tag in use again, with no answer' warning 'Docker: 1 could not check'; remote $W w9; policies '{"held": "tell"}'; notified 'a tag in use again'
+runs held w8 'only notify'; policies '{}'; expect 'never' "$pulls|$out" '0|No container has a policy that updates it: nothing was checked'
+# A policy that is not in the list updates nothing, says so, and does not stop the others
+was=$(inspect held Id); policies '{"held": "lost", "quick": "now"}'; says 'a policy that is not there' 'held: not updated: its policy is not in the list any more: choose one on the settings page'
+expect 'a policy that is not there' "$(inspect held Id)" "$was"; runs quick w9 'the others'; notified 'a policy that is not there' warning 'Docker: 1 updated, 1 not updated'
+run '{"mode": "policies", "default": "lost"}'; expect 'a default that is not in the list' "$status $pulls" '1 0'; notified 'a default that is not in the list' warning 'Docker: 1 could not check'
+# A template that pulls on every run can take the newest version alone, and only once that one has waited
+engine DELETE '/containers/quick?force=1' >/dev/null; rm "$templates/my-quick.xml"; sed -i 's#</Network>#</Network><ExtraParams>--pull=always</ExtraParams>#' $templates/my-held.xml
+seen 3; remote $W w10; policies '{"held": "wait"}'; expect '--pull=always with an older version that has waited' "$pulls $(inspect held Id)" "0 $was"; notified '--pull=always with an older version that has waited'
+seen 4; policies '{"held": "wait"}'; runs held w10 '--pull=always once the newest has waited'; notified '--pull=always once the newest has waited' normal 'Docker: 1 updated'
+sed -i 's#<ExtraParams>--pull=always</ExtraParams>##' $templates/my-held.xml
+# An owner and its sharer with policies of their own: the owner takes an older version, its sharer is made again on it and keeps its image
+V=registry.test/v:latest; image $V v1; managed door $V; start door; managed guest $W container:door; start guest; policies '{"door": "wait", "guest": "off"}'
+remote $V v2; remote $W w11; policies '{"door": "wait", "guest": "off"}'; seen 3; remote $V v3; policies '{"door": "wait", "guest": "off"}'
+runs door v2 'an owner that waits'; says 'the sharer of an owner that waits' 'guest: rebuilt: uses the network of door, which this run updated'
+runs guest w10 'the sharer of an owner that waits'; expect 'the sharer of an owner that waits' "$(inspect guest HostConfig NetworkMode) $(inspect guest State Status)" "container:$(inspect door Id) running"
+notified 'an owner that waits' normal 'Docker: 1 updated'
+# Also where webgui rebuilds sharers itself: only its update script does, and an older version is not installed by that
+seen 3; remote $V v4; echo '<?php function rebuildNetworkDependents() {}' >> $dockerman/include/Helpers.php; policies '{"door": "wait", "guest": "off"}'; sed -i '$d' $dockerman/include/Helpers.php
+runs door v3 "an owner that waits, with webgui's own rebuild"; expect "an owner that waits, with webgui's own rebuild" "$(inspect guest HostConfig NetworkMode)" "container:$(inspect door Id)"; notified "an owner that waits, with webgui's own rebuild" normal 'Docker: 1 updated'
+# The look between two runs times what is out, changes nothing and leaves no record
+remote $V v5; was="$(inspect door Id) $(kept docker)"; $plugin/scripts/update_containers --look > /tmp/out 2>&1; expect 'a look' "$? $(cat /tmp/out)" '0 '
+expect 'a look changes nothing' "$(inspect door Id) $(kept docker)" "$was"; notified 'a look'; grep -qF "$(digest v5)" $times || fail "a look kept no time: $(cat $times)"
+# Of more versions than the file keeps, the oldest stay: they end their wait first
+php -n -r '$s = json_decode(file_get_contents($argv[1]), true); $v = [["digest" => $argv[3], "at" => time()]]; for ($i = 1; $i < 400; $i++) $v[] = ["digest" => "sha256:$i", "at" => time()]; $s[$argv[2]]["seen"] = $v; file_put_contents($argv[1], json_encode($s));' $times $V "$(digest v3)"
+$plugin/scripts/update_containers --look > /tmp/out 2>&1; expect 'more versions than are kept' "$(php -n -r '$v = array_column(json_decode(file_get_contents($argv[1]), true)[$argv[2]]["seen"], "digest"); echo count($v), " $v[1] $v[398] $v[399]";' $times $V)" "400 sha256:1 sha256:398 $(digest v5)"
+# The registry deleted a version that another container on the tag runs: what came after it is still newer for that one
+D=registry.test/d:latest; image $D d1; managed late $D; start late; policies '{"late": "wait"}'; image $D d2; managed early $D; start early; policies '{"late": "wait", "early": "tell"}'
+seen 1; remote $D d3; policies '{"late": "wait", "early": "tell"}'; seen 2; remote $D d4; php "$here/fake/docker.php" gone d2; policies '{"late": "wait", "early": "tell"}'
+says 'a deleted version another container runs' "late: version $(short d2) is no longer in the registry: manifest unknown: manifest unknown"
+says 'a deleted version another container runs' "late: waiting: version $(short d3) has waited 2 days of 3"; says 'a deleted version another container runs' "early: update ready: version $(short d3)"
+expect 'what the file keeps of it' "$(php -n -r 'echo implode(" ", json_decode(file_get_contents($argv[1]), true)[$argv[2]]["runs"]);' $times $D | tr ' ' '\n' | sort -u)" "$(digest d1)"
+notified 'a deleted version another container runs' normal 'Docker: 1 update ready'; for c in late early; do engine DELETE "/containers/$c?force=1" >/dev/null; rm "$templates/my-$c.xml"; done
+# Another pull moves the tag while an older version is installed: the tag stays on what that pull brought, and is not put back
+M=registry.test/m:latest; image $M m1; managed stay $M; start stay; managed swift $M; start swift; policies '{"stay": "wait"}'; remote $M m2; policies '{"stay": "wait"}'; seen 2
+remote $M m3; policies '{"stay": "wait", "swift": "now"}'; runs swift m3 'the one on the newest version'; notified 'the one on the newest version' normal 'Docker: 1 updated'; seen 1
+cp $dockerman/scripts/rebuild_container /tmp/rebuild_container; remote $M m4
+echo "<?php exec('curl -s --unix-socket /var/run/docker.sock -X POST \"http://docker/images/create?fromImage=$M\"'); ?>" >> $dockerman/scripts/rebuild_container
+policies '{"stay": "wait"}'; cp /tmp/rebuild_container $dockerman/scripts/rebuild_container; runs stay m2 'a pull in the meantime'; notified 'a pull in the meantime' normal 'Docker: 1 updated'
+expect "this server's tag after a pull in the meantime" "$(answer Id GET "/images/$M/json")" "sha256:$(php -n -r 'echo hash("sha256", "image:m4");')"
+for c in stay swift; do engine DELETE "/containers/$c?force=1" >/dev/null; rm "$templates/my-$c.xml"; done
+# A file that cannot be read starts the waits again; one that cannot be written is told
+echo 'no JSON' > $times; policies '{"door": "wait"}'; says 'times that cannot be read' "$times could not be read: every wait for a container update starts again"; notified 'times that cannot be read'
+rm $times; mkdir -p $times.tmp; policies '{"door": "wait"}'; notified 'times that cannot be written' alert 'Docker: 1 needs attention'; rmdir $times.tmp
+# Unraid's update script gives a container on br0 its route for remote WireGuard access, its rebuild script does not
+php -n -r '$s = json_decode(file_get_contents($argv[1]), true); $s["networks"]["br0"] = "macvlan"; file_put_contents($argv[1], json_encode($s));' /var/lib/aung-fake/docker.json
+printf '#!/bin/bash\necho "$*" >> /tmp/routes\n' > /usr/local/bin/nsenter; chmod +x /usr/local/bin/nsenter; mkdir -p /etc/wireguard; echo 'Network:0="10.253.0.0/24"' > /etc/wireguard/wg0.cfg
+rm -f $times; managed roam $W br0; start roam; echo roam > /var/lib/docker/unraid-autostart; policies '{"roam": "wait"}'; seen 3; remote $W w12; rm -f /tmp/routes; policies '{"roam": "wait"}'
+runs roam w11 'an older version on br0'; notified 'an older version on br0' normal 'Docker: 1 updated'; grep -qF 'ip -4 route add 10.253.0.0/24 via' /tmp/routes || fail 'an older version on br0 has no route for WireGuard'
+rm -r /usr/local/bin/nsenter /etc/wireguard /var/lib/docker/unraid-autostart
+for c in held guest door roam; do engine DELETE "/containers/$c?force=1" >/dev/null; rm "$templates/my-$c.xml"; done
+
 # Docker stops answering while a container is updated (that is not "gone"), then after the first step, then is off
 mkdir -p $hooks/before; echo 'kill "$(cat /var/run/dockerd.pid)"' > $hooks/before/second; remote $T/web:latest web11
 run '{"selected": ["second"]}'; says 'Docker stopped during an update' 'second: could not check: Docker did not answer after its update'

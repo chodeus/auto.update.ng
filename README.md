@@ -26,12 +26,19 @@ Inspired by Squid's CA Auto Update Applications. Written from scratch.
   number (most plugins number a release by its date), or from the run that first saw it when that is earlier or the
   number is no date. A plugin that releases more often than the wait still updates: the run installs the newest
   version that has waited.
+- **All, Selected or Policies.** All updates every container it can, Selected the ones you switch on, both at the next
+  run. Policies says for each container whether a new version is installed, only notified or left alone, and how many
+  days it waits first. Containers share policies: change one, and each container that uses it follows. Each version
+  waits on its own, so a running container with daily releases still updates.
+  [Update policies](docs/policies.md) also names the containers that can take only the newest version, and those that
+  no wait can hold.
 - **It leaves alone what it should.** It never updates a container that Unraid did not make (Compose, for
   example). It updates itself last.
 - **Update now.** Each card shows what Unraid's own Docker and Plugins pages show. **Update now** on a card with an
   update ready updates that one container or plugin. **Update all**, above the cards, does it for every card you
-  see that is switched on and has that button. Both start at once, and neither waits the days you set. Containers go
-  through a run like a scheduled one, so your scripts run and shared networks are kept. Plugins use Unraid's own update.
+  see that is switched on (under Policies: that has a policy other than **Never update**) and has that button. Both
+  start at once, and neither waits the days you set. Containers go through a run like a scheduled one, so your scripts
+  run and shared networks are kept. Plugins use Unraid's own update.
 - **Two views.** Detail shows the details on each card, with the start of a plugin's description. Compact shows a small
   card, and all its details when you point at its picture.
 

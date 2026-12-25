@@ -5,10 +5,17 @@ namespace AutoUpdateNG;
 final class Settings
 {
     public const FILE = '/boot/config/plugins/auto.update.ng/settings.json';
-    // A fresh install updates nothing: no schedule is on and nothing is selected
+    /** What a policy does with a new version, and its words on the page */
+    public const ACTIONS = ['auto' => 'Update automatically', 'notify' => 'Only notify', 'never' => 'Never update'];
+    // The two policies a fresh install has. All and Selected are these two: see Policies
+    private const AUTOMATIC = ['id' => 'auto', 'name' => 'Automatic', 'action' => 'auto', 'days' => 0];
+    private const OFF = ['id' => 'off', 'name' => 'Off', 'action' => 'never', 'days' => 0];
+    // The longest name of a policy, in characters
+    public const MAX_NAME = 40;
+    // A fresh install updates nothing: no schedule is on, and no container or plugin is selected
     public const DEFAULTS = [
         'docker' => ['schedule' => 'off', 'hour' => 1, 'minute' => 0, 'weekday' => 0, 'day' => 1, 'cron' => '',
-            'mode' => 'selected', 'selected' => [], 'notify' => true],
+            'mode' => 'selected', 'selected' => [], 'policies' => [self::AUTOMATIC, self::OFF], 'default' => 'off', 'assigned' => [], 'notify' => true],
         'plugins' => ['schedule' => 'off', 'hour' => 0, 'minute' => 30, 'weekday' => 0, 'day' => 1, 'cron' => '',
             'mode' => 'selected', 'selected' => [], 'delay' => 3, 'notify' => true],
     ];
@@ -60,9 +67,12 @@ final class Settings
     private static function problem(string $area, array $values): ?string
     {
         foreach ($values as $key => $value) {
-            if (!self::valid($key, $value)) return "$area.$key has a value that is not allowed";
+            // Only containers have policies
+            if (!self::valid($key, $value) || ($key === 'mode' && $value === 'policies' && $area !== 'docker')) return "$area.$key has a value that is not allowed";
         }
-        return $values['schedule'] === 'custom' && $values['cron'] === '' ? "$area: a custom schedule needs a cron line" : null;
+        if ($values['schedule'] === 'custom' && $values['cron'] === '') return "$area: a custom schedule needs a cron line";
+        // A container's policy that is not in the list is no reason to stop every update: Policies::of() knows none, and the run leaves that container alone
+        return $area !== 'docker' || in_array($values['default'], array_column($values['policies'], 'id'), true) ? null : 'docker: the default policy is not in the list';
     }
 
     /** Whether $value is allowed for the setting $key */
@@ -75,11 +85,27 @@ final class Settings
             'weekday' => in_array($value, range(0, 6), true),
             'day' => in_array($value, range(1, self::LAST_DAY), true),
             'cron' => $value === '' || (is_string($value) && self::cron($value)),
-            'mode' => $value === 'all' || $value === 'selected',
+            'mode' => in_array($value, ['all', 'selected', 'policies'], true),
             'selected' => is_array($value) && array_is_list($value) && $value === array_filter($value, 'is_string'),
             'notify' => is_bool($value),
             'delay' => is_int($value) && $value >= 0 && $value <= self::MAX_DELAY,
+            'policies' => self::policies($value),
+            'default' => is_string($value) && $value !== '',
+            'assigned' => is_array($value) && $value === array_filter($value, fn($id) => is_string($id) && $id !== ''),
         };
+    }
+
+    /** One policy or more, each with its own id and its own name */
+    private static function policies(mixed $list): bool
+    {
+        if (!is_array($list) || !$list || !array_is_list($list)) return false;
+        foreach ($list as $p) {
+            if (!is_array($p) || count($p) !== count(self::OFF) || array_diff_key(self::OFF, $p) || !is_string($p['id']) || !preg_match('/^[a-z0-9]{1,32}$/D', $p['id'])) return false;
+            if (!is_string($p['name']) || !preg_match('/^\S(?:.{0,' . (self::MAX_NAME - 2) . '}\S)?$/Du', $p['name'])) return false;
+            if (!is_string($p['action']) || !isset(self::ACTIONS[$p['action']]) || !self::valid('delay', $p['days'])) return false;
+        }
+        $distinct = fn(array $values) => count(array_unique($values, SORT_STRING)) === count($values);
+        return $distinct(array_column($list, 'id')) && $distinct(array_map(fn(array $p) => mb_strtolower($p['name'], 'UTF-8'), $list));
     }
 
     /** A custom cron line the plugin takes: five fields with one space between them, made of numbers and * , - / */

@@ -5,15 +5,30 @@ namespace AutoUpdateNG;
 
 $docroot ??= ($_SERVER['DOCUMENT_ROOT'] ?: '/usr/local/emhttp');
 require_once "$docroot/plugins/dynamix.docker.manager/include/DockerClient.php";
-foreach (['Settings', 'Report', 'Lock', 'State', 'Entry', 'Plugins', 'Guard', 'Hooks', 'Docker', 'TemplateNetwork', 'Network', 'DockerRun'] as $file) require_once dirname(__DIR__) . "/include/$file.php";
+foreach (['Settings', 'Policies', 'Versions', 'Report', 'Lock', 'State', 'Entry', 'Plugins', 'Guard', 'Hooks', 'Docker', 'TemplateNetwork', 'Network', 'Waits', 'DockerRun'] as $file) require_once dirname(__DIR__) . "/include/$file.php";
 
-$now = array_slice($argv, 1);
-// The page's run updates only what it names: a scheduled run waits for it, an hour at most
-for ($i = 0; !$now && $i < 3600 && Lock::named(basename(__FILE__)); $i++) sleep(1);
+// No container's name starts with a -
+$look = ($argv[1] ?? '') === '--look';
+$now = $look ? [] : array_slice($argv, 1);
+// The page's run updates only what it names, and a look updates nothing: a scheduled run waits for either, an hour at most
+for ($i = 0; !$now && !$look && $i < 3600 && Lock::named(basename(__FILE__)); $i++) sleep(1);
 $report = new Report('Docker');
+if ($look) {
+    // Leaves no record and sends nothing: the next run tells what is wrong
+    if (Guard::paused() || !Lock::take(basename(__FILE__))) exit(0);
+    try {
+        $docker = new Docker(new \DockerClient(), new \DockerTemplates());
+        (new DockerRun($docker, $report, new Hooks($report), new Network($docker, $report), ['check' => true] + Settings::load()['docker']))->look();
+    } catch (\RuntimeException $e) {
+        $report->log('Docker: the daily look for new versions stopped: ' . $e->getMessage());
+    }
+    exit(0);
+}
 exit(Entry::run(basename(__FILE__), $report, 'docker', 'a hook or Docker may be stuck', function (array $settings) use ($report, $now): void {
     // The page showed these with an update ready: their pull tells what is new, with no check of every image first
-    $settings = ['check' => !$now] + ($now ? ['mode' => 'selected', 'selected' => $now] : []) + $settings;
+    // Update now is the user's word: no policy and no wait holds it
+    if ($now) $settings = ['mode' => 'selected', 'selected' => $now] + $settings;
+    $settings['check'] = !$now;
     $docker = new Docker(new \DockerClient(), new \DockerTemplates());
     (new DockerRun($docker, $report, new Hooks($report), new Network($docker, $report), $settings))->run();
 }, (bool)$now));

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2026.12.25
 
 - New: Compose Manager's containers are grouped by stack, at the end of the Docker tab (luuvasara)
 - New: The filter on the Docker tab finds stack names too (luuvasara)

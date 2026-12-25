@@ -1012,15 +1012,15 @@ i.aung-pic {
   gap: 0 12px;
   padding: 9px 12px;
 }
-/* Under the text: the picture's width and the gap are its indent */
+/* The picture stands beside both rows: the details start right under the text, on however many lines it is */
+.aung-detail .aung-picbox { grid-area: 1 / 1 / span 2; }
 .aung-detail .aung-pop {
   position: static;
   display: flex;
-  grid-column: 1 / -1;
+  grid-column: 2;
   align-self: stretch;
   gap: 4px;
-  margin-top: -6px;
-  padding: 0 0 0 54px;
+  padding: 0;
   border: 0;
   background: none;
   box-shadow: none;

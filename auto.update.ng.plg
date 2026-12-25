@@ -4,14 +4,21 @@
 <!ENTITY author "chodeus">
 <!ENTITY launch "Settings/AutoUpdateNG">
 <!ENTITY pluginURL "https://raw.githubusercontent.com/chodeus/auto.update.ng/beta/auto.update.ng.plg">
-<!ENTITY version "2026.12.23.2">
-<!ENTITY md5 "dd63e8fb054fd1484dc9db18896180b3">
+<!ENTITY version "2026.12.25.1">
+<!ENTITY md5 "a4bdb942679c2a79054c5394d7307c14">
 <!ENTITY package "&name;-&version;-noarch-1">
 ]>
 
 <PLUGIN name="&name;" author="&author;" version="&version;" launch="&launch;" pluginURL="&pluginURL;" icon="auto.update.ng.png" support="https://forums.unraid.net/topic/201635-plugin-auto-update-ng/" min="7.0.0">
 
 <CHANGES>
+
+###2026.12.25.1
+- New: Compose Manager's containers are grouped by stack, at the end of the Docker tab (luuvasara)
+- New: The filter on the Docker tab finds stack names too (luuvasara)
+- Improved: Containers and plugins that can't be updated come after the ones that can
+- Improved: The plugin's Support link opens its forum topic
+- Fixed: In Detail view, a long name no longer overlaps the line below it
 
 ###2026.12.23.2
 - fix: a plugin's card no longer says a version waits once that version or a newer one is installed (#56)

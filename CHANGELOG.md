@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- New: Compose Manager's containers are grouped by stack, at the end of the Docker tab (luuvasara)
+- New: The filter on the Docker tab finds stack names too (luuvasara)
+- Improved: Containers and plugins that can't be updated come after the ones that can
+- Improved: The plugin's Support link opens its forum topic
+- Fixed: In Detail view, a long name no longer overlaps the line below it
+
 ## 2026.12.25.1 (beta)
 
 - New: Compose Manager's containers are grouped by stack, at the end of the Docker tab (luuvasara)

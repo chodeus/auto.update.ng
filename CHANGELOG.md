@@ -2,9 +2,11 @@
 
 ## Unreleased
 
-- fix: the plugin's Support link opens its forum topic
-- feat: group Compose containers by stack on the Docker tab (#59)
-- feat: cards that no run can update come after the rest, and a name on two lines keeps clear of the image below (#61)
+- New: Compose Manager's containers are grouped by stack, at the end of the Docker tab (luuvasara)
+- New: The filter on the Docker tab finds stack names too (luuvasara)
+- Improved: Containers and plugins that can't be updated come after the ones that can
+- Improved: The plugin's Support link opens its forum topic
+- Fixed: In Detail view, a long name no longer overlaps the line below it
 
 ## 2026.12.23.2 (beta)
 

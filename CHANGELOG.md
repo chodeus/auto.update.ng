@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- fix: the plugin's Support link opens its forum topic
+- feat: group Compose containers by stack on the Docker tab (#59)
+- feat: cards that no run can update come after the rest, and a name on two lines keeps clear of the image below (#61)
+
 ## 2026.12.23.2 (beta)
 
 - fix: a plugin's card no longer says a version waits once that version or a newer one is installed (#56)

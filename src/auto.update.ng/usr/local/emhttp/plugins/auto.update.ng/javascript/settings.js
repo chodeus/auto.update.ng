@@ -61,9 +61,12 @@
     if (!filter) return;
     const rows = [...form.querySelectorAll('.aung-choices li')];
     for (const row of rows) {
-      const text = row.querySelector('strong').textContent + ' ' + (row.querySelector('.aung-facts')?.textContent ?? '');
+      const stack = row.closest('.aung-stack')?.querySelector('h5').firstChild.data ?? '';
+      const text = [row.querySelector('strong').textContent, row.querySelector('.aung-facts')?.textContent ?? '', stack].join(' ');
       row.hidden = !text.toLowerCase().includes(filter.value.trim().toLowerCase());
     }
+    // A Compose stack goes with its last card, and the part of the stacks with its last stack
+    for (const part of form.querySelectorAll('.aung-stack, .aung-stacks')) part.hidden = !part.querySelector('li:not([hidden])');
     form.querySelector('.aung-none').hidden = rows.some(row => !row.hidden);
   }
   const show = form => { showRows(form); showSwitches(form); showFilter(form); showUpdateAll(form); };

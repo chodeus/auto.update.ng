@@ -13,3 +13,6 @@ its own schedule: every day, every week, every month, or a custom cron line. A f
 | `0 3 * * 1,4` | Monday and Thursday at 03:00 |
 | `0 */6 * * *` | every six hours, on the hour |
 | `30 2 31 * *` | at 02:30 on day 31, in the months that have one |
+
+With a weekly, monthly or custom Docker schedule, and a policy in use that waits, a second line in the plugin's cron file
+starts a daily check that only notes which versions are out ([Update policies](policies.md)).

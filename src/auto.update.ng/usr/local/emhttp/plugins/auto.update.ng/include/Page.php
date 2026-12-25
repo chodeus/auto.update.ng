@@ -15,6 +15,7 @@ final class Page
         'scripts' => '<path d="M4 17l6-5-6-5M12 19h8"/>',
         'box' => '<path d="M21 8l-9-5-9 5v8l9 5 9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
         'plug' => '<path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0V8zM12 18v4"/>',
+        'policy' => '<path d="M12 3l8 3v5c0 5-3.4 8.4-8 10-4.6-1.6-8-5-8-10V6l8-3z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
         'search' => '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>',
     ];
     /** This area's saved settings, or its defaults when the settings file cannot be read */
@@ -108,10 +109,13 @@ final class Page
             'monthly' => "on day {$s['day']} of each month $at",
             'custom' => 'on the cron line ' . self::esc($s['cron']),
         };
-        // With no list to count: what the mode says
+        // With no list to count: what the settings say
         $count = $list->count() ?? ($s['mode'] === 'all' ? 'all' : 'the selected');
+        $what = $s['mode'] === 'policies' && $list->count() === null ? '<strong>containers by their policies</strong>' : "<strong>$count</strong> $things";
+        $told = $list->told();
+        if ($told > 0) $more = 'Only notifies of new versions for ' . self::count($told, 'container') . ". $more";
         $wait = $this->area === 'plugins' ? ', <strong>' . ($s['delay'] === 0 ? 'with no wait' : "after a {$s['delay']} day wait") . '</strong>' : '';
-        return ["<h2>Updates <strong>$count</strong> $things <strong>$when</strong>$wait.$paused</h2>", $more];
+        return ["<h2>Updates $what <strong>$when</strong>$wait.$paused</h2>", $more];
     }
 
     /** The <option> elements of the select for $key, the saved value selected */
@@ -147,7 +151,7 @@ final class Page
 
     /** How each outcome shows, on its tile and on a card: its class and Font Awesome icon. Trouble is named in this order */
     public const OUTCOME_LOOK = ['needs attention' => ['aung-alert', 'exclamation-triangle'], 'not updated' => ['aung-warn', 'minus-circle'],
-        'could not check' => ['aung-warn', 'question-circle'], 'updated' => ['aung-good', 'check-circle']];
+        'could not check' => ['aung-warn', 'question-circle'], 'update ready' => ['aung-info', 'cloud-download'], 'updated' => ['aung-good', 'check-circle']];
     /** How many names with trouble the panel tells: the tiles' popups have them all */
     private const TOLD = 3;
 
@@ -170,7 +174,8 @@ final class Page
         }
         $tiles = '';
         $ran = $this->ran() . ', ' . date('l j F, H:i', $run['time']);
-        foreach (Report::OUTCOMES as $outcome) $tiles .= self::tile($outcome, (int)($run['counts'][$outcome] ?? 0), $names[$outcome] ?? [], $ran);
+        // The plugin's own four always have their tile; update ready only in a run that has it
+        foreach (Report::OUTCOMES as $outcome) if ($outcome !== 'update ready' || !empty($run['counts'][$outcome])) $tiles .= self::tile($outcome, (int)($run['counts'][$outcome] ?? 0), $names[$outcome] ?? [], $ran);
         // A run with no outcome has nothing in its tiles: its last line says why
         $told = $names ? self::told($names) : '<p>Its log ended with: ' . self::esc($run['ended']) . '</p>';
         return ['<span>' . date(self::DATE, $run['time']) . '</span>', "<div class=\"aung-counts\">$tiles</div>$told"];

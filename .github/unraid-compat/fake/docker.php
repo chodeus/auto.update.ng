@@ -81,7 +81,23 @@ function fake_inspected(array $c): array {
     ];
 }
 
+// A pull by digest: a version the registry still holds, whatever its tag names now. The image gets no tag from it
+function fake_pull_digest(array &$s, string $ref): array {
+    $id = $s['held'][$ref] ?? null;
+    if ($id === null) return [404, [['message' => 'manifest unknown: manifest unknown']]];
+    $at = fake_image($s, $id);
+    if ($at === null) {
+        $s['images'][] = ['Id' => $id, 'RepoTags' => [], 'RepoDigests' => []];
+        $at = array_key_last($s['images']);
+    }
+    $new = !in_array($ref, $s['images'][$at]['RepoDigests'], true);
+    if ($new) $s['images'][$at]['RepoDigests'][] = $ref;
+    [$name, $digest] = explode('@', $ref);
+    return [200, [['status' => "Pulling from $name", 'id' => $digest], ['status' => "Digest: $digest"], ['status' => 'Status: ' . ($new ? 'Downloaded newer image for ' : 'Image is up to date for ') . $ref]]];
+}
+
 function fake_pull(array &$s, string $tag): ?array {
+    if (preg_match('#^[^@]+@sha256:[0-9a-f]{64}$#', $tag)) return fake_pull_digest($s, $tag);
     if (!preg_match('#^(.+):([^/:]+)$#', $tag, $m)) return null;
     $remote = fake_remote($s, $tag) ?? ['Error' => "pull access denied for {$m[1]}, repository does not exist or may require 'docker login'", 'Code' => 404];
     // A refusal before the stream starts has Docker's status and a message, and no error line
@@ -181,6 +197,15 @@ function fake_engine(array &$s, string $method, string $target): ?array {
     if ($method === 'POST' && $path === '/images/create' && array_keys($query) === ['fromImage'] && is_string($query['fromImage'])) {
         return fake_pull($s, $query['fromImage']);
     }
+    if ($method === 'POST' && preg_match('#^/images/(sha256:[0-9a-f]{64})/tag$#', $path, $m) && array_keys($query) === ['repo', 'tag']) {
+        $at = fake_image($s, $m[1]);
+        if ($at === null) return [404, [['message' => "No such image: {$m[1]}"]]];
+        $tag = "{$query['repo']}:{$query['tag']}";
+        foreach ($s['images'] as &$img) $img['RepoTags'] = array_values(array_diff($img['RepoTags'], [$tag]));
+        unset($img);
+        $s['images'][$at]['RepoTags'][] = $tag;
+        return [201, []];
+    }
     if ($method === 'DELETE' && preg_match('#^/images/(sha256:[0-9a-f]+|[0-9a-f]{12,})$#', $path, $m) && in_array($query, [[], ['force' => '1']], true)) {
         return fake_remove_image($s, $m[1], $query !== []);
     }
@@ -270,6 +295,7 @@ function fake_cli(array &$s, array $args): ?array {
             : [0, json_encode([fake_inspected($s['containers'][$i])], JSON_UNESCAPED_SLASHES) . "\n", ''];
     }
     $list = fn(array $names) => [0, $names ? implode("\n", $names) . "\n" : '', ''];
+    if ($args === ['network', 'inspect', '--format={{range .IPAM.Config}}{{println .Subnet}}{{end}}', 'br0'] && isset($s['networks']['br0'])) return [0, "192.0.2.0/24\n\n", ''];
     if ($args === ['network', 'ls', '--format={{.Name}}={{.Driver}}']) return $list(array_map(fn($n, $d) => "$n=$d", array_keys($s['networks']), $s['networks']));
     if ($args === ['network', 'ls', '--filter', 'driver=bridge', '--filter', 'driver=macvlan', '--filter', 'driver=ipvlan', '--format={{.Name}}']) {
         return $list(array_keys(array_filter($s['networks'], fn($d) => in_array($d, ['bridge', 'macvlan', 'ipvlan'], true))));
@@ -294,6 +320,15 @@ if ($mode === 'remote' && count($args) >= 2) {
         $s['remote'][$tag] = $what === 'error'
             ? ['Error' => (string)$text, 'Code' => (int)$third] + ($s['remote'][$tag] ?? [])
             : ['Id' => 'sha256:' . fake_id('image', $what), 'Digest' => 'sha256:' . fake_id('digest', $what), 'Check' => $third !== 'unchecked'];
+        // The registry still has a version by its digest once the tag has moved on
+        if ($what !== 'error') $s['held'][preg_replace('#:[^/:]+$#', '', $tag) . "@{$s['remote'][$tag]['Digest']}"] = $s['remote'][$tag]['Id'];
+    });
+    exit(0);
+}
+// `gone <label>`: the registry deletes that version
+if ($mode === 'gone' && count($args) === 1) {
+    fake_state(function (array &$s) use ($args) {
+        $s['held'] = array_filter($s['held'] ?? [], fn($ref) => !str_ends_with($ref, '@sha256:' . fake_id('digest', $args[0])), ARRAY_FILTER_USE_KEY);
     });
     exit(0);
 }
@@ -304,6 +339,7 @@ if ($mode === 'repush' && count($args) === 1) {
         $remote = fake_remote($s, $args[0]);
         if (!isset($remote['Id'], $remote['Digest'])) return;
         $s['remote'][$args[0]] = ['Digest' => 'sha256:' . fake_id('repush', $remote['Digest'])] + $remote;
+        $s['held'][preg_replace('#:[^/:]+$#', '', $args[0]) . "@{$s['remote'][$args[0]]['Digest']}"] = $remote['Id'];
         $held = true;
     });
     exit($held ? 0 : 1);
@@ -370,6 +406,6 @@ if ($mode === 'serve') {
         }
     }
 }
-fwrite(STDERR, "usage: docker.php serve | cli <docker arguments> | remote <tag> <label> [unchecked] | remote <tag> error <status> <text> | repush <tag>"
+fwrite(STDERR, "usage: docker.php serve | cli <docker arguments> | remote <tag> <label> [unchecked] | remote <tag> error <status> <text> | repush <tag> | gone <label>"
     . " | answer <method> <target> [<status> <message>] | fail <name> create|start|request <text> | crash <name> [back]\n");
 exit(2);

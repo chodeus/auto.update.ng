@@ -250,6 +250,8 @@
 }
 /* Unraid's tab panel above this page's forms: a little less room on top */
 .tab-content:has(> form.aung, > .aung) { padding-top: .75rem; }
+/* Unraid's panel would cut a popup off at its end (it scrolls, from 7.2) or hold it behind the menu bar (its layer is -1, before 7.2) */
+.content:has(> form.aung) { overflow: visible; z-index: auto; }
 .aung-foot button,
 .aung-foot input { margin: 0; }
 .aung-status { color: var(--aung-muted); }
@@ -799,7 +801,8 @@ i.aung-pic {
   top: calc(100% + 6px);
   left: 0;
   right: 0;
-  z-index: 10;
+  /* In front of Unraid's menu bar (101) and header (102), as is the card while its popup is open */
+  z-index: 103;
   box-sizing: border-box;
   padding: 12px 14px;
   border: 1px solid var(--aung-line);
@@ -873,7 +876,7 @@ i.aung-pic {
 }
 /* From the keyboard at once: the next Tab goes into it */
 .aung-compact li:focus-within:not(:has(.aung-head :focus, .aung-side :focus)) .aung-pop { transition-delay: 0s; }
-.aung-compact li:is(:has(.aung-open:hover, .aung-flag:hover, .aung-pop:hover), :focus-within:not(:has(.aung-head :focus, .aung-side :focus))) { z-index: 6; }
+.aung-compact li:is(:has(.aung-open:hover, .aung-flag:hover, .aung-pop:hover), :focus-within:not(:has(.aung-head :focus, .aung-side :focus))) { z-index: 104; }
 /* The popup's head: the picture larger than on the card, the title beside it */
 .aung-pop-head {
   display: flex;

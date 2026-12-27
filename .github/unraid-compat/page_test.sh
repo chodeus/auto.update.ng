@@ -373,11 +373,17 @@ expect 'the view, changed and changed back' "$(browse 'const doc = window.docume
 	const view = v => d.querySelector(`[name=view][value=${v}]`).click(); const out = [look()];
 	for (const v of ["compact", "detail"]) { view(v); out.push(look()); } return out.join(" / ")')" \
 	"detail detail, detail detail null $none Done,Done,Done / compact compact, compact compact auto_update_ng_view=compact $none Done,Done,Done / detail detail, detail detail auto_update_ng_view=detail $none Done,Done,Done"
-# The view is kept for ten years, for every page. A card's popup opens above it, by focus or pointer, when the room below is short and above is more
+# The view is kept for ten years, for every page. A card's popup opens above it, by focus or pointer, when the room below is short and above is more:
+# short is under 380, or under the popup's own height and 10 where that is more (the last two: 400 below, a popup of 380 and one of 395)
 expect 'the kept view, and where a popup opens' "$(browse 'const out = []; const keep = window.$.cookie; window.$.cookie = (...a) => { out.push(JSON.stringify(a)); return keep(...a); };
 	d.querySelector("[name=view][value=compact]").click(); const li = d.querySelector(".aung-choices li"), open = li.querySelector(".aung-open");
-	for (const [type, top, bottom] of [["focusin", 600, 700], ["mouseover", 0, 100]]) { li.getBoundingClientRect = () => ({top, bottom}); open.dispatchEvent(new window.Event(type, {bubbles: true})); out.push(li.classList.contains("aung-up")); }
-	return out.join(" / ")')" '["auto_update_ng_view","compact",{"expires":3650,"path":"/"}] / true / false'
+	window.innerHeight = 1000; let tall = 0; Object.defineProperty(li.querySelector(".aung-pop"), "offsetHeight", {get: () => tall});
+	for (const [type, top, bottom, height] of [["focusin", 800, 900, 0], ["mouseover", 300, 640, 0], ["mouseover", 500, 600, 380], ["focusin", 500, 600, 395]]) { tall = height; li.getBoundingClientRect = () => ({top, bottom}); open.dispatchEvent(new window.Event(type, {bubbles: true})); out.push(li.classList.contains("aung-up")); }
+	return out.join(" / ")')" '["auto_update_ng_view","compact",{"expires":3650,"path":"/"}] / true / false / false / true'
+# Unraid's panel around a tab scrolls from 7.2 and lies on layer -1 before it, which cuts a popup off or holds it back: our sheet's rule finds each.
+# jsdom lays nothing out and cannot read :has(> child), so the rule's panel:has(> form) is asked for as panel > form
+opened=$(curl -s "$web$sheet" | sed -n 's/^\([^ ]*\):has(> \([^ ]*\)) { overflow: visible; z-index: auto; }$/\1 > \2/p')
+expect 'the panels opened for the popups' "$(browse 'return [d, p].map(form => form.matches(texts[0] || "none")).join(" ")' "$opened")" 'true true'
 # Help is closed until asked for: a click on its label opens it and the next closes it, and Unraid's Help button opens all of it
 expect "a label's help, and Unraid's Help button" "$(browse 'const out = [helps()]; for (const form of [d, d, p]) out.push(await help(form, "Update")); window.HelpButton(); await settled(); return out.concat(helps()).join(" / ")')" \
 	'0 / All updates every container in the list that can be updated, and each one added later /  / All updates every plugin in the list that can be updated, each one added later, and the language packs / 3'
@@ -390,6 +396,11 @@ expect "a label's help by keyboard" "$(browse 'const out = []; for (const [k, he
 # browser.js gives its browser the rule that closes help: from 7.2 jsdom reads Unraid's sheet only in part
 sheets=$(shown "//link[@rel='stylesheet'][contains(@href, '/webGui/styles/')]/@href")
 expect "Unraid's own sheets close help" "$(for css in ${sheets//|/ }; do curl -s "$web$css"; done | tr -d '\n' | grep -cE '(^|[},/])\s*\.inline_help\s*\{[^}]*display:\s*none')" 1
+# A popup that opens upward can reach Unraid's header and menu bar: its layer, and its card's while it is open, are in front of both.
+# Each bar's first rule is meant: a later one is the sidebar themes', whose #menu stands beside the cards
+read -r header menu <<< "$(for css in ${sheets//|/ }; do curl -s "$web$css"; done | tr -d '\n' | grep -oE '#(header|menu) *\{[^}]*' | sed -nE 's/^#(header|menu).*z-index: *([0-9]+).*/\1 \2/p' | awk '!seen[$1]++ { print $1, $2 }' | sort | cut -d' ' -f2 | tr '\n' ' ')"
+read -r pop card <<< "$(curl -s "$web$sheet" | sed -n '/^\.aung-pop {$/,/^}$/s/^  z-index: \([0-9]*\);$/\1/p; s/^\.aung-compact li:is(.*{ z-index: \([0-9]*\); }$/\1/p' | tr '\n' ' ')"
+expect "an open popup is in front of Unraid's bars: header $header, menu $menu" "$((pop > header && pop > menu && card > header && card > menu))" 1
 # All locks every switch, on for what can be updated, and Selected brings the choice back. A switch that is off for what cannot be updated is locked
 was="1 of 5 selected / on second|api / locked lost|plain"
 expect 'All, then Selected again' "$(browse 'const out = [list(d)]; set(d, "mode", "all"); out.push(list(d)); set(d, "mode", "selected"); return out.concat(list(d)).join(" // ")')" "$was // All 2 that can be updated / on rider|second / locked $all // $was"

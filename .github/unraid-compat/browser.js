@@ -41,9 +41,17 @@ JSDOM.fromURL(url, { runScripts: 'dangerously', resources: 'usable', virtualCons
       filter.dispatchEvent(new window.Event('input', { bubbles: true }));
     },
     flip: (form, value) => [...form.querySelectorAll('[role=switch][name=selected]')].find(input => input.value === value).click(),
+    // The user picks a policy for a container; '' is the default
+    choose: (form, name, id) => names.type([...form.querySelectorAll('select[name=policy]')].find(select => select.dataset.name === name), id),
+    // The policies' rows: name, action, days unless they do not show, what uses it, and what is wrong with it
+    policies: form => [...form.querySelectorAll('.aung-policies > ul > li')].map(row => {
+      const part = name => row.querySelector(`[name=policy-${name}]`), text = name => row.querySelector(`.aung-${name}`);
+      return [part('name').value, part('action').value, part('days').closest('label').hidden ? '-' : part('days').value, ...(text('badge').hidden ? [] : ['Default']), text('used').textContent, ...(text('invalid').hidden ? [] : [text('invalid').textContent])].join(' ');
+    }).join('|'),
+    policy: (form, name) => [...form.querySelectorAll('.aung-policies > ul > li')].find(row => row.querySelector('[name=policy-name]').value === name),
     press: form => form.elements.apply.click(),
     // The labels of the rows a tab shows
-    rows: form => [...form.querySelectorAll('.aung-row')].filter(row => !row.hidden).map(row => row.firstElementChild.textContent).join('|'),
+    rows: form => [...form.querySelectorAll('.aung-row')].filter(row => !row.closest('[hidden]')).map(row => row.firstElementChild.textContent).join('|'),
     // How many help texts the page shows, in rows it shows; the user clicks a row's label, or presses a key on it (repeat: held):
     // the first sentence of the help the row then shows, and [default] when the page may still act on the key
     helps: () => [...document.querySelectorAll('form.aung blockquote')].filter(help => open(help) && !help.closest('[hidden]')).length,
@@ -55,13 +63,14 @@ JSDOM.fromURL(url, { runScripts: 'dangerously', resources: 'usable', virtualCons
       return (open(text) ? text.textContent.split('.')[0] : '') + (left ? ' [default]' : '');
     },
     list: form => {
+      if (form.elements.mode.value === 'policies') return [form.querySelector('.aung-count').textContent, ...[...form.querySelectorAll('select[name=policy]')].map(select => `${select.dataset.name} ${select.selectedOptions[0].text}`)].join(' / ');
       const switches = [...form.querySelectorAll('[role=switch][name=selected]')];
       return [form.querySelector('.aung-count').textContent, 'on ' + values(switches.filter(input => input.checked)), 'locked ' + values(switches.filter(input => input.disabled))].join(' / ');
     },
     // The rows of a tab's list that the filter leaves, and the list's line for no match when it shows
     shown: form => {
       const none = form.querySelector('.aung-none');
-      return values([...form.querySelectorAll('li:not([hidden]) [name=selected]')]) + (none.hidden ? '' : ` (${none.textContent})`);
+      return values([...form.querySelectorAll('.aung-choices li:not([hidden]) [name=selected]')]) + (none.hidden ? '' : ` (${none.textContent})`);
     },
     // Each tab's Apply, on or off, with what the tab says beside it; ! when that is in red
     apply: () => [d, p].map(form => {

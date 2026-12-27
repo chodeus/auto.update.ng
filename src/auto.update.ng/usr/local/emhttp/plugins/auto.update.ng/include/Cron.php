@@ -12,7 +12,9 @@ final class Cron
         $problems = [];
         foreach (self::JOBS as $area => $script) {
             $fields = self::fields($settings[$area]);
-            $text = $fields === null ? null : "# Auto Update NG, from its settings\n$fields " . dirname(__DIR__) . "/scripts/$script > /dev/null 2>&1\n";
+            $line = fn(string $at, string $words = '') => "$at " . dirname(__DIR__) . "/scripts/$script$words > /dev/null 2>&1\n";
+            $look = $area === 'docker' ? self::look($settings[$area]) : null;
+            $text = $fields === null ? null : "# Auto Update NG, from its settings\n" . $line($fields) . ($look === null ? '' : $line($look, ' --look'));
             if (!self::write("$dir/$area.cron", $text)) $problems[] = "$dir/$area.cron could not be " . ($text === null ? 'removed' : 'written');
         }
         // After a failed write too: the other file may have changed
@@ -31,6 +33,13 @@ final class Cron
             'custom' => $area['cron'],
             'off' => null,
         };
+    }
+
+    /** A version's wait counts from the check that first saw it, and one that came and went between two checks is never seen: with any schedule but every day, a daily check half a day from the hour and minute set, which a custom line does not use. Null when no policy in use waits */
+    private static function look(array $docker): ?string
+    {
+        if (in_array($docker['schedule'], ['off', 'daily'], true) || !(new Policies($docker))->wait()) return null;
+        return "{$docker['minute']} " . ($docker['hour'] + 12) % 24 . ' * * *';
     }
 
     /** False when $file could not be made to hold $text, or could not be removed for null. An unchanged file is not written */

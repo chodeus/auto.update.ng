@@ -14,8 +14,9 @@ for _ in $(seq 100); do curl -s -o /dev/null http://127.0.0.1:8081/robots.txt &&
 
 # sent [<area>.<key>=<JSON value>]... [-<area>.<key>]...: every setting as the page sends it, with those changed or left out
 sent() {
-	php -n -r '$s = ["docker" => ["notify" => true, "selected" => ["a b"], "mode" => "selected", "cron" => "", "day" => 1, "weekday" => 0, "minute" => 0, "hour" => 1, "schedule" => "off"]];
-		$s["plugins"] = $s["docker"] + ["delay" => 3];
+	php -n -r '$both = ["notify" => true, "selected" => ["a b"], "mode" => "selected", "cron" => "", "day" => 1, "weekday" => 0, "minute" => 0, "hour" => 1, "schedule" => "off"];
+		$s = ["docker" => $both + ["assigned" => ["a b" => "slow"], "default" => "off", "policies" => [["id" => "slow", "name" => "Slow", "action" => "auto", "days" => 0], ["id" => "off", "name" => "Off", "action" => "never", "days" => 0]]],
+			"plugins" => $both + ["delay" => 3]];
 		foreach (array_slice($argv, 1) as $change) {
 			[$path, $value] = explode("=", $change, 2) + [1 => null]; [$area, $key] = explode(".", ltrim($path, "-"));
 			if ($path[0] === "-") unset($s[$area][$key]); else $s[$area][$key] = json_decode($value);
@@ -66,6 +67,13 @@ saved 'the same again' 'docker.schedule="custom"' 'docker.cron="*/30 0-6,22-23 1
 expect 'what did not change is not written again' "$(stat -c %i $file $flash/docker.cron)" "$inodes"
 saved 'off'; expect 'off: no cron file, and no crontab' "$(ls $flash) $(ls $live 2>/dev/null)" 'settings.json '
 
+# With a policy in use that waits, a schedule rarer than daily gets a daily look half a day from its hour
+policies='docker.mode="policies"'; wait='docker.policies=[{"id":"slow","name":"Slow","action":"auto","days":3},{"id":"off","name":"Off","action":"never","days":0}]'
+saved 'weekly, with a wait' 'docker.schedule="weekly"' docker.hour=14 docker.minute=5 "$policies" "$wait"; expect 'weekly, with a wait' "$(cronjobs)" '5 14 * * 0 update_containers;5 2 * * * update_containers --look;'
+saved 'daily, with a wait' 'docker.schedule="daily"' "$policies" "$wait"; expect 'daily, with a wait' "$(cronjobs)" '0 1 * * * update_containers;'
+saved 'weekly, with a wait no container has' 'docker.schedule="weekly"' "$policies" "$wait" 'docker.assigned={}'; expect 'weekly, with a wait no container has' "$(cronjobs)" '0 1 * * 0 update_containers;'
+for mode in all selected; do saved "weekly, $mode" 'docker.schedule="weekly"' "docker.mode=\"$mode\"" "$wait"; expect "weekly, $mode: no wait, whatever policies are saved" "$(cronjobs)" '0 1 * * 0 update_containers;'; done
+
 # What is not a whole set of allowed settings is refused, and nothing changes
 saved 'a schedule to keep' 'docker.schedule="daily"' 'plugins.schedule="weekly"'
 refused 'hour 24' 'docker.hour has a value that is not allowed' docker.hour=24
@@ -79,6 +87,15 @@ for line in '0 1 * *' '0 1 * * * *' '60 1 * * *' '0 24 * * *' '0 1 0 * *' '0 1 *
 	refused "the cron line '$line'" 'plugins.cron has a value that is not allowed' "plugins.cron=$(php -n -r 'echo json_encode($argv[1]);' -- "$line")"
 done
 refused 'names that are not a list' 'docker.selected has a value that is not allowed' 'docker.selected={"a": "b"}'
+refused 'policies for plugins' 'plugins.mode has a value that is not allowed' 'plugins.mode="policies"'; refused 'a mode there is not' 'docker.mode has a value that is not allowed' 'docker.mode="policy"'
+refused 'a policy that is no text' 'docker.assigned has a value that is not allowed' 'docker.assigned={"a": 5}'
+refused 'a default that is not in the list' 'docker: the default policy is not in the list' 'docker.default="gone"'
+p='"action":"auto","days":0'; for list in '[]' '{"a":1}' "[{\"id\":\"A\",\"name\":\"x\",$p}]" "[{\"id\":\"off\",\"name\":\" \",$p}]" "[{\"id\":\"off\",\"name\":\"$(printf 'x%.0s' {1..41})\",$p}]" "[{\"id\":\"off\",\"name\":\"x\",$p},{\"id\":\"off\",\"name\":\"y\",$p}]" \
+	"[{\"id\":\"off\",\"name\":\"x\",$p},{\"id\":\"b\",\"name\":\"X\",$p}]" "[{\"id\":\"off\",\"name\":\"été\",$p},{\"id\":\"b\",\"name\":\"ÉTÉ\",$p}]" '[{"id":"off","name":"x","action":"later","days":0}]' '[{"id":"off","name":"x","action":"auto","days":366}]' '[{"id":"off","name":"x","action":"auto","days":"3"}]' '[{"id":"off","name":"x","action":"auto"}]'; do
+	refused "the policies $list" 'docker.policies has a value that is not allowed' "docker.policies=$list"
+done
+saved 'a name in other letters, as long as it may be' "docker.policies=[{\"id\":\"off\",\"name\":\"$(printf 'ö%.0s' {1..40})\",$p}]" 'docker.assigned={"123":"off","0":"off"}'
+saved 'a schedule to keep' 'docker.schedule="daily"' 'plugins.schedule="weekly"'
 refused 'a setting left out' 'docker does not hold each of its settings and nothing else' -docker.notify
 refused 'a setting it does not have' 'plugins does not hold each of its settings and nothing else' plugins.extra=1
 refused 'a group it does not have' 'what was sent is not a set of settings' other.x=1
@@ -99,6 +116,10 @@ rm $flash/plugins.cron; mkdir -p $flash/plugins.cron/kept; post "$(sent 'docker.
 expect 'a cron file that cannot be removed' "$(said saved) $(said error)" "false $half $flash/plugins.cron could not be removed"
 rm -r $flash/plugins.cron /etc/cron.d; post "$(sent 'docker.schedule="daily"' docker.hour=7)"
 case "$(said saved) $(said error)" in "false $half Unraid's update_cron ended with an error: "*' No such file or directory'*) ;; *) fail "cron's folder is gone: answered $body" ;; esac
+
+# Settings saved before there were policies: the same choice, and the two policies of a fresh install next to it
+group() { php -r 'require $argv[1]; $d = AutoUpdateNG\Settings::load($argv[2])["docker"]; echo json_encode([$d["mode"], $d["selected"], array_column($d["policies"], "days", "id"), $d["default"], $d["assigned"], $d["hour"]]);' $plugin/include/Settings.php $file; }
+echo '{"docker": {"mode": "selected", "selected": ["web", "123"], "hour": 4}}' > $file; expect 'settings from before the policies' "$(group)" '["selected",["web","123"],{"auto":0,"off":0},"off",[],4]'
 
 # A settings file changed by hand into a custom schedule with no cron line stops a run with the reason
 why="Plugins: could not check: the run stopped: $file: plugins: a custom schedule needs a cron line"

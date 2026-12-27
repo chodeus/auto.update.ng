@@ -49,11 +49,14 @@ page() {
 # shown <xpath>...: what the page shows at each, as each node's text or value with | between them
 shown() {
 	php -n -r '$d = new DOMDocument(); @$d->loadHTML("<?xml encoding=\"UTF-8\">" . stream_get_contents(STDIN)); $x = new DOMXPath($d); $out = [];
+		foreach (iterator_to_array($x->query("//*[@hidden][self::label or self::section or contains(@class, \"aung-row\")]")) as $n) $n->remove();
 		foreach (array_slice($argv, 1) as $path) foreach (($found = $x->evaluate($path)) instanceof DOMNodeList ? $found : [$found] as $n) $out[] = trim(preg_replace("/\s+/", " ", $n->textContent ?? $n));
 		echo implode("|", $out);' -- "$@" <<< "$html"
 }
 # chosen <form>: that tab's schedule, day, day of month, hour and minute, its cron line, its wait if it has one, its notifications when on, and what it updates
 chosen() { shown "$1//select/option[@selected]/@value | $1//input[@name='cron' or @name='delay']/@value" "$1//input[@name='notify'][@checked]/@name" "$1//input[@name='mode'][@checked]/@value"; }
+# policies: each container that shows a choice of its policy, with that policy's name
+policies() { shown "$d//select[@name='policy']/@data-name | $d//select[@name='policy']/option[@selected]"; }
 # listed <form>: that tab's list as its title and count, why it has no rows, and each row; switches <form> <attribute>: the rows whose switch has it
 list="//section[starts-with(@class, 'aung-choices ')]"; listed() { shown "$1$list/h3 | $1$list/p[not(@hidden)] | $1$list//li"; }
 # ran <form>: that tab's last run as its time, each count with the names it counts (its tile's popup), then the first names with trouble, or how its log ended.
@@ -394,13 +397,82 @@ expect "Unraid's own sheets close help" "$(for css in ${sheets//|/ }; do curl -s
 was="1 of 5 selected / on second|api / locked lost|plain"
 expect 'All, then Selected again' "$(browse 'const out = [list(d)]; set(d, "mode", "all"); out.push(list(d)); set(d, "mode", "selected"); return out.concat(list(d)).join(" // ")')" "$was // All 2 that can be updated / on rider|second / locked $all // $was"
 expect 'the switches and the count' "$(browse 'for (const name of ["rider", "api", "api", "lost"]) flip(d, name); return list(d)')" '2 of 5 selected / on rider|second / locked lost|plain|api'
+# Policies, the third choice, on the Docker tab alone. Its first use starts from what All or Selected does: no container's updates change by it.
+# api was selected and cannot be updated: its policy shows on its card once saved
+both='{"selected": ["app.plg", "old.plg"]}'
+expect 'what the Plugins and Docker tabs update' "$(shown "$p//input[@name='mode']/@value" "$d//input[@name='mode']/@value")" 'all|selected|all|selected|policies'
+own_policies="Default policy|${own#Update|}|What a policy does"
+expect 'Policies: its rows' "$(browse 'set(d, "mode", "policies"); return rows(d)')" "Run|Update|$own_policies"
+gone='[...d.querySelectorAll("[type=hidden][name=policy]")].map(i => `${i.dataset.name} ${i.value}`).join("|")'
+expect 'Policies for the first time, from Selected' "$(browse 'set(d, "mode", "policies"); return [list(d), policies(d), '"$gone"'].join(" // ")')" \
+	'1 of 5 updated automatically / rider Default: Off / second Automatic // Automatic auto 0 3 containers|Off never - Default 1 container // api auto|<i>gone</i> auto'
+expect 'Policies for the first time, from All' "$(browse 'set(d, "mode", "all"); set(d, "mode", "policies"); return [list(d), policies(d), '"$gone"'].join(" // ")')" \
+	'2 of 5 updated automatically / rider Default: Automatic / second Default: Automatic // Automatic auto 0 Default 2 containers|Off never - 0 containers // '
+expect 'Selected again: its choice, and nothing to apply' "$(browse 'const out = [list(d)]; set(d, "mode", "policies"); choose(d, "rider", "auto"); set(d, "mode", "selected"); out.push(list(d) === out[0], apply()); set(d, "mode", "policies"); return out.concat(list(d)).join(" // ")')" \
+	"$was // true // $none // 2 of 5 updated automatically / rider Automatic / second Automatic"
+expect 'the first save of Policies' "$(browse 'set(d, "mode", "policies"); press(d); await answered(); return reloads()') $(held | grep -o '"mode":"policies".*"assigned":{[^}]*}')" \
+	'1 "mode":"policies","selected":["second","api","<i>gone<\/i>"],"policies":[{"id":"auto","name":"Automatic","action":"auto","days":0},{"id":"off","name":"Off","action":"never","days":0}],"default":"off","assigned":{"second":"auto","api":"auto","<i>gone<\/i>":"auto"}'
+page; expect 'Policies: the page after it' "$(policies) $(shown "$d$list/h3" "count($d//li//input[@role='switch'])")" 'rider|Default: Off|second|Automatic|api|Automatic Containers 1 of 5 updated automatically|0'
+# Saved policies are never started over
+expect 'Policies, All and Policies again' "$(browse 'const out = [list(d)]; set(d, "mode", "all"); set(d, "mode", "policies"); return out.concat(list(d) === out[0]).join(" // ")')" \
+	'1 of 5 updated automatically / rider Default: Off / second Automatic / api Automatic // true'
+three='{"mode": "policies", "assigned": {"second": "auto", "api": "auto", "<i>gone</i>": "auto"}}'
+saved "$three" "$both"
+# Each container's policy, and the count of what is updated; a renamed policy keeps its containers and shows its new name at once
+expect 'a policy chosen, and another default' "$(browse 'const out = [list(d)]; choose(d, "rider", "auto"); choose(d, "second", ""); out.push(list(d)); set(d, "default", "auto"); choose(d, "rider", "off"); return out.concat(list(d), policies(d)).join(" // ")')" \
+	'1 of 5 updated automatically / rider Default: Off / second Automatic / api Automatic // 1 of 5 updated automatically / rider Automatic / second Default: Off / api Automatic // 1 of 5 updated automatically / rider Off / second Default: Automatic / api Automatic // Automatic auto 0 Default 3 containers|Off never - 1 container'
+expect 'a policy renamed, and one that only notifies' "$(browse 'type(policy(d, "Automatic").querySelector("[name=policy-name]"), "  Slow   ones "); type(policy(d, "Off").querySelector("select"), "notify"); return [list(d), policies(d)].join(" // ")')" \
+	'1 of 5 updated automatically / rider Default: Off / second Slow ones / api Slow ones //   Slow   ones  auto 0 3 containers|Off notify 0 Default 1 container'
+# A new policy needs a name of its own and whole days: until then its row says why, and no tab applies
+expect 'a new policy' "$(browse 'const out = []; d.querySelector(".aung-add").click(); const row = policy(d, ""), at = name => row.querySelector(`[name=policy-${name}]`); out.push(window.document.activeElement === at("name"), policies(d), apply());
+	type(at("name"), "off"); out.push(policies(d)); type(at("name"), "Slow"); type(at("days"), "366"); out.push(policies(d)); type(at("days"), ""); out.push(at("days").getAttribute("aria-invalid"), document(at("days"))); type(at("days"), "7"); choose(d, "second", row.dataset.id); out.push(/^[a-z0-9]{1,32}$/.test(row.dataset.id), policies(d), apply(), list(d)); return out.join(" // ");
+	function document(input) { return window.document.getElementById(input.getAttribute("aria-describedby")).textContent; }')" \
+	'true // Automatic auto 0 3 containers|Off never - Default 1 container| auto 3 0 containers Give the policy a name. // off "A policy needs a change first" | off "A policy needs a change first" // Automatic auto 0 3 containers|Off never - Default 1 container Another policy has this name.|off auto 3 0 containers Another policy has this name. // Automatic auto 0 3 containers|Off never - Default 1 container|Slow auto 366 0 containers The wait is a whole number of days, from 0 to 365. // true // The wait is a whole number of days, from 0 to 365. // true // Automatic auto 0 2 containers|Off never - Default 1 container|Slow auto 7 1 container // on "Unsaved changes" | on "Unsaved changes" // 1 of 5 updated automatically / rider Default: Off / second Slow / api Automatic'
+expect 'a wrong wait of a policy that never updates' "$(browse 'const row = policy(d, "Automatic"), days = row.querySelector("[name=policy-days]"), hidden = () => days.closest("label").hidden; type(days, ""); type(row.querySelector("select"), "never"); const out = [hidden()]; type(days, "0"); return out.concat(hidden()).join()')" 'false,true'
+# Delete: at once for a policy nothing uses; one in use, or the default, asks which takes its place; the last one stays. jsdom has no dialog window: only its open state is given here
+dialog='window.HTMLDialogElement.prototype.showModal = function () { this.open = true; }; window.HTMLDialogElement.prototype.close = function () { this.open = false; }; const box = d.querySelector(".aung-move"); const remove = name => policy(d, name).querySelector(".aung-delete").click();
+	const question = () => box.open ? `${box.querySelector("h4").textContent} ${[...box.querySelectorAll("option")].map(o => o.text)}` : "no question";'
+expect 'a policy in use is deleted' "$(browse "$dialog"' const out = []; d.querySelector(".aung-add").click(); type(policy(d, "").querySelector("input"), "Slow"); remove("Slow"); out.push(question(), policies(d)); remove("Automatic"); out.push(question()); box.querySelector(".aung-move-no").click(); out.push(question(), policies(d));
+	remove("Automatic"); box.querySelector(".aung-move-yes").click(); out.push(list(d), policies(d), policy(d, "Off").querySelector(".aung-delete").disabled); press(d); await answered(); return out.concat(reloads()).join(" // ")')" \
+	'no question // Automatic auto 0 3 containers|Off never - Default 1 container // Automatic was chosen for 3 containers. Which policy takes its place? Off // no question // Automatic auto 0 3 containers|Off never - Default 1 container // 0 of 5 updated automatically / rider Default: Off / second Off / api Off // Off never - Default 4 containers // true // 1'
+expect 'a policy in use is deleted: the settings' "$(held | grep -o '"policies":.*"assigned":{[^}]*}')" '"policies":[{"id":"off","name":"Off","action":"never","days":0}],"default":"off","assigned":{"second":"off","api":"off","<i>gone<\/i>":"off"}'
+saved "$three" "$both"
+expect 'the default policy is deleted' "$(browse "$dialog"' remove("Off"); const out = [question()]; box.querySelector(".aung-move-yes").click(); return out.concat(list(d), policies(d)).join(" // ")')" \
+	'Off is the default policy. Which policy takes its place? Automatic // 2 of 5 updated automatically / rider Default: Automatic / second Automatic / api Automatic // Automatic auto 0 Default 4 containers'
+# A policy id that no policy has, as in a file changed by hand: the card says so and keeps it, and no save is refused for it
+saved '{"mode": "policies", "assigned": {"second": "lost"}}' "$both"
+second="$d$list//li[.//strong='second']"
+expect 'a policy that is not there' "$(policies) $(shown "$second//p[contains(@class, 'aung-warn')]")" 'rider|Default: Off|second|Missing policy Not updated: the policy chosen for it is not in the list any more. Choose one.'
+expect 'a policy that is not there: the choice of another' "$(browse 'const out = [list(d)]; choose(d, "second", "auto"); return out.concat(list(d)).join(" // ")')" '0 of 5 updated automatically / rider Default: Off / second Missing policy // 1 of 5 updated automatically / rider Default: Off / second Automatic'
+# What waits for a container, by its policy and the times the runs kept; a template that pulls on every run cannot be held
+slow='{"mode": "policies", "policies": [{"id": "slow", "name": "Slow", "action": "auto", "days": 3}, {"id": "tell", "name": "Tell", "action": "notify", "days": 0}], "default": "tell", "assigned": {"second": "slow"}}'
+now=$(date +%s); a=$(printf 'a%.0s' {1..64}); b=$(printf 'b%.0s' {1..64})
+echo "{\"$T/web:latest\": {\"seen\": [{\"digest\": \"sha256:$a\", \"at\": $((now - 86400))}, {\"digest\": \"sha256:$b\", \"at\": $now}], \"runs\": {\"$(inspect second Image)\": \"\"}, \"told\": {}}}" > $flash/docker-seen.json
+saved "$slow" "$both"
+expect 'a version that waits: a stopped container' "$(shown "$second//p[contains(., 'wait')]")" "Takes only the newest version, once that one has waited: it is stopped.|Version ${b:0:12} waits: due in 3 days."
+start second; page; expect 'a version that waits' "$(shown "$second//p[contains(., 'wait')]")" "Version ${a:0:12} waits: due in 2 days."; engine POST '/containers/second/stop?t=1' > /dev/null
+expect 'what the tab says it does' "$(shown "$d$lead/h2 | $d$lead/p")" 'Docker updates are off.|Pick a schedule below to turn them on. Your container choices are kept.'
+saved "${slow%\"slow\"*}\"tell\"}}" "$both"
+expect 'a version that a policy only notifies of' "$(shown "$second//p[contains(., 'Version')]")" "Version ${b:0:12} is out: its policy only notifies."
+saved "$slow" "$both"
+sed -i 's#</Network>#</Network><ExtraParams>--pull=always</ExtraParams>#' $templates/my-second.xml; page
+expect 'a version that waits where every run pulls' "$(shown "$second//p[contains(., 'wait')]")" "A wait cannot hold it for sure: it is set to --pull=always.|Version ${b:0:12} waits: due in 3 days."
+sed -i 's#<ExtraParams>--pull=always</ExtraParams>##' $templates/my-second.xml; rm $flash/docker-seen.json
+saved "${slow%?}, \"schedule\": \"daily\"}" "$both"
+expect 'a policy that only notifies: what the tab says it does' "$(shown "$d$lead/h2 | $d$lead/p")" 'Updates 1 of 5 containers every day at 01:00.|Only notifies of new versions for 1 container. One container at a time. A stopped container stays stopped.'
+# Update all takes what has a policy that does something, and a save of the policies locks them
+flagged sha256:2; saved "$three" "$both"
+expect 'update all by policies' "$(browse 'const button = d.querySelector(".aung-update-all"), all = () => button.hidden ? "no button" : button.textContent.trim(), out = [all()]; choose(d, "second", ""); out.push(all()); set(d, "default", "auto"); return out.concat(all()).join(" / ")')" 'Update all (1) / no button / Update all (1)'
+rm /var/lib/docker/unraid-update-status.json $info/docker.json
+expect 'a save locks the policies' "$(browse 'choose(d, "rider", "auto"); press(d); const locked = [...d.querySelectorAll("select, .aung-policies button, .aung-policies input")].every(control => control.matches(":disabled")); await answered(); return [locked, reloads()].join()')" 'true,1'
+saved '{"selected": ["second", "api", "<i>gone</i>"]}' "$both"
 expect 'the filter looks in names and images, in any case' "$(browse 'const out = []; for (const text of ["SEC", "registry", "stopped", "kept", ""]) { find(d, text); out.push(shown(d)); } find(p, "zz"); return out.concat(shown(p)).join(" / ")')" \
 	"second / rider|second|lost|plain|api /  (No container matches that filter.) /  (No container matches that filter.) / $all /  (No plugin matches that filter.)"
 # Apply in one tab saves both, no control changes while the save waits, and the page loads again
 expect 'a save of both tabs' "$(browse 'set(d, "schedule", "weekly"); set(d, "weekday", "3"); set(d, "hour", "4"); set(d, "minute", "5"); d.elements.notify.click(); flip(d, "rider");
 	set(p, "schedule", "custom"); set(p, "cron", "  5   4 * * 0 "); set(p, "delay", "5"); set(p, "mode", "all"); press(p);
 	flip(d, "api"); const during = apply() + " / api " + d.querySelector("[value=api]").checked; await answered(); return during + " / " + reloads()')" 'off "Unsaved changes" | off "Unsaved changes" / api true / 1'
-expect 'a save of both tabs: the settings, a saved name with no row kept' "$(held)" '{"docker":{"schedule":"weekly","hour":4,"minute":5,"weekday":3,"day":1,"cron":"","mode":"selected","selected":["rider","second","api","<i>gone<\/i>"],"notify":false},"plugins":{"schedule":"custom","hour":0,"minute":30,"weekday":0,"day":1,"cron":"5 4 * * 0","mode":"all","selected":["app.plg","old.plg"],"delay":5,"notify":true}}'
+expect 'a save of both tabs: the settings, a saved name with no row kept' "$(held)" '{"docker":{"schedule":"weekly","hour":4,"minute":5,"weekday":3,"day":1,"cron":"","mode":"selected","selected":["rider","second","api","<i>gone<\/i>"],"policies":[{"id":"auto","name":"Automatic","action":"auto","days":0},{"id":"off","name":"Off","action":"never","days":0}],"default":"off","assigned":[],"notify":false},"plugins":{"schedule":"custom","hour":0,"minute":30,"weekday":0,"day":1,"cron":"5 4 * * 0","mode":"all","selected":["app.plg","old.plg"],"delay":5,"notify":true}}'
 page; expect 'a save of both tabs: the page after it, and cron' "$(shown "$lead/h2") $(grep -c /scripts/update_ /etc/cron.d/root)" 'Updates 4 of 6 plugins on the cron line 5 4 * * 0, after a 5 day wait.|Updates 2 of 5 containers every Wednesday at 04:05. 2'
 # What the server refuses is told as it answers, in both tabs; so is an answer that confirms nothing, as when Unraid turns the token away. Nothing is saved
 no='has a value that is not allowed"!'; lost='"The save was not confirmed. Reload the page to see what is saved."!'
@@ -566,7 +638,7 @@ expect 'settings that cannot be written: the action says so, nothing is saved or
 rmdir $file.tmp; page
 expect 'another GET still does not import' "$(ls $file 2>/dev/null)" ''
 import_now
-expect 'the next explicit import copies: the settings' "$(held)" '{"docker":{"schedule":"weekly","hour":4,"minute":5,"weekday":3,"day":1,"cron":"","mode":"selected","selected":["second","123"],"notify":false},"plugins":{"schedule":"custom","hour":0,"minute":30,"weekday":0,"day":1,"cron":"15 2 31 * *","mode":"selected","selected":["app.plg"],"delay":5,"notify":true}}'
+expect 'the next explicit import copies: the settings' "$(held)" '{"docker":{"schedule":"weekly","hour":4,"minute":5,"weekday":3,"day":1,"cron":"","mode":"selected","selected":["second","123"],"policies":[{"id":"auto","name":"Automatic","action":"auto","days":0},{"id":"off","name":"Off","action":"never","days":0}],"default":"off","assigned":[],"notify":false},"plugins":{"schedule":"custom","hour":0,"minute":30,"weekday":0,"day":1,"cron":"15 2 31 * *","mode":"selected","selected":["app.plg"],"delay":5,"notify":true}}'
 expect 'the page shows them, says that it copied, and has nothing to apply' "$(chosen "$d") $(chosen "$p") $(shown "$notice") $(browse 'return apply()')" "weekly|3|1|4|5||selected custom|0|1|0|30|15 2 31 * *|5|notify|selected $copied|$copied $none"
 expect 'the schedules are in force' "$(sed -n 's|^\(.*\) /usr.*/scripts/\(update_[a-z]*\) .*|\1 \2|p' /etc/cron.d/root | tr '\n' ';')" '5 4 * * 3 update_containers;15 2 31 * * update_plugins;'
 expect 'the scripts are hooks, and a hook that was there is kept' "$(cd $flash/hooks && cat before-all after-all before/second after/api)" "$(printf 'echo stopping/stop_all\ntrue\ntrue\necho starting/api')"
@@ -609,7 +681,7 @@ dockerd=$(cat /var/run/dockerd.pid); rm /var/run/dockerd.pid; page
 expect 'Docker is stopped' "$(listed "$d")|$(shown "$d$lead/h2")" 'Containers|Docker is not running, so the container list cannot be read. Runs do nothing until Docker is back.|Updates the selected containers every day at 01:00.'
 saved '{"schedule": "daily", "mode": "all"}' '{}'; expect 'Docker is stopped, under All' "$(shown "$d$lead/h2")" 'Updates all containers every day at 01:00.'
 saved '{"schedule": "daily", "selected": ["second", "api"]}' '{}'
-expect 'Docker is stopped: a save' "$(browse 'd.elements.notify.click(); press(d); await answered(); return reloads()') $(held | grep -o '"selected":\["second","api"\],"notify":false')" '1 "selected":["second","api"],"notify":false'
+expect 'Docker is stopped: a save' "$(browse 'd.elements.notify.click(); press(d); await answered(); return reloads()') $(held | grep -c '"selected":\["second","api"\],"policies":.*,"assigned":\[\],"notify":false}')" '1 1'
 kill "$dockerd"; wait "$dockerd" 2>/dev/null; echo $$ > /var/run/dockerd.pid; page; rm /var/run/dockerd.pid
 expect 'Docker does not answer' "$(listed "$d")" "Containers|Docker's container list could not be read."
 

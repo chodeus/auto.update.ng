@@ -6,7 +6,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
     http_response_code(405);
     exit;
 }
-foreach (['State', 'Settings', 'Guard', 'Hooks', 'Cron', 'Import'] as $file) require_once __DIR__ . "/$file.php";
+foreach (['State', 'Settings', 'Policies', 'Guard', 'Hooks', 'Cron', 'Import'] as $file) require_once __DIR__ . "/$file.php";
 
 try {
     $error = Import::once();

@@ -14,6 +14,8 @@ final class Network
     private array $ownerGone = [];
     /** @var array<string, array{string, string}> an old Id => [its owner, how], where the pass before the after hook left one blocked */
     private array $blockedBefore = [];
+    /** @var array<string, true> an old Id => replaced by Unraid's rebuild script, not by its update script */
+    private array $ours = [];
 
     public function __construct(private Docker $docker, private Report $report) {}
 
@@ -63,6 +65,12 @@ final class Network
         $this->blockedBefore = [];
     }
 
+    /** This run made the container with $oldId again by Unraid's rebuild script, which leaves the containers on its network alone on every version */
+    public function rebuilt(string $oldId): void
+    {
+        $this->ours[$oldId] = true;
+    }
+
     /** The owner of $name's network when this run updated that owner and it is gone, else null */
     public function goneOwner(string $name): ?string
     {
@@ -79,7 +87,7 @@ final class Network
     private function heal(string $owner, string $oldId, string $how, bool $skipQueued, bool $final): void
     {
         // Where webgui has this function, Unraid's own update script rebuilds them (webgui PR #2824)
-        if (\function_exists('rebuildNetworkDependents')) return;
+        if (\function_exists('rebuildNetworkDependents') && !isset($this->ours[$oldId])) return;
         $now = $this->docker->inspect($owner);
         if ($now === null ? !$this->docker->gone($owner) : $now['Id'] === $oldId) return;
         $sharers = $this->docker->sharers($oldId);
@@ -111,6 +119,7 @@ final class Network
             if (!$waited) $this->wait($owner);
             $waited = true;
             $this->rebuild($s, $owner, $now['Id'], $how);
+            $this->rebuilt($s['Id']);
             $this->heal($s['Name'], $s['Id'], 'rebuilt', $skipQueued, $final);
         }
     }

@@ -40,6 +40,7 @@
   gap: 14px;
 }
 .aung-columns > section,
+.aung-policies,
 .aung-choices {
   box-sizing: border-box;
   padding-bottom: 10px;
@@ -239,7 +240,101 @@
 .aung-mode:has(input:focus-visible),
 .aung-open:focus-visible,
 .aung-flag:focus-visible,
-.aung-help:focus-visible { outline: 2px solid #ff8c2f; outline-offset: 2px; }
+.aung-help:focus-visible,
+.aung-policies :is(select, input, button):focus-visible,
+.aung-policy select:focus-visible { outline: 2px solid #ff8c2f; outline-offset: 2px; }
+/* The policies: a row each, its fields under small labels, and what uses it at the end */
+.aung-policies > .aung-row { grid-template-columns: max-content minmax(0, 1fr); }
+.aung-policies > ul {
+  margin: 0;
+  padding: 0 14px;
+  list-style: none;
+}
+.aung-policies li {
+  display: grid;
+  grid-template-columns: minmax(150px, 1.2fr) minmax(150px, 1fr) 110px minmax(0, 2fr);
+  align-items: end;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 8px 0 10px;
+  border-top: 1px solid var(--aung-line);
+}
+.aung-policies li label,
+.aung-move label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+}
+.aung-policies li label > span:first-child,
+.aung-move label > span {
+  color: var(--aung-muted);
+  font-size: 1.15rem;
+}
+.aung-policies :is(select, input) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 32px;
+  margin: 0;
+}
+.aung-policies .aung-pair input { width: 64px; }
+.aung-policies [aria-invalid] { border-color: var(--aung-alert); }
+/* It keeps its place when a policy has no wait */
+.aung-policy-end {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 4;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px 12px;
+  min-height: 32px;
+  color: var(--aung-muted);
+}
+.aung-badge {
+  padding: 1px 8px;
+  border: 1px solid var(--aung-edge);
+  border-radius: 10px;
+  color: var(--aung-ink);
+  font-size: 1.1rem;
+}
+.aung-policies button { margin: 0; }
+.aung-policies > p { margin: 0; padding: 10px 14px 0; border-top: 1px solid var(--aung-line); }
+.aung .aung-invalid {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--aung-alert);
+}
+.aung-move {
+  box-sizing: border-box;
+  width: min(440px, calc(100vw - 32px));
+  padding: 18px 20px;
+  border: 1px solid var(--aung-edge);
+  border-radius: 8px;
+  background: var(--aung-pop-bg);
+  color: var(--aung-ink);
+}
+.aung-move::backdrop { background: rgba(0, 0, 0, .5); }
+.aung-move h4 {
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--aung-ink);
+  font-size: 1.4rem;
+  letter-spacing: normal;
+  line-height: 1.4;
+  text-transform: none;
+  overflow-wrap: anywhere;
+}
+.aung-move div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+}
 /* Apply and Done, at the size of Unraid's buttons */
 .aung-foot {
   display: flex;
@@ -752,6 +847,29 @@ i.aung-pic {
   line-height: 1.3;
   overflow-wrap: anywhere;
 }
+/* A container's policy, on a line of its own under the text */
+.aung-choices li .aung-policy {
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin-top: 2px;
+  cursor: default;
+}
+.aung-policy > span {
+  flex: none;
+  color: var(--aung-muted);
+  font-size: 1.2rem;
+}
+.aung-policy select {
+  flex: 1 1 0;
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 240px;
+  min-height: 26px;
+  margin: 0;
+  font-size: 1.2rem;
+}
 /* The second line: state, then Unraid's update status (or the link that applies it), then the sign */
 .aung-line {
   display: flex;
@@ -855,7 +973,7 @@ i.aung-pic {
   transform: rotate(45deg);
 }
 /* The card's own :focus-within: as focus goes from the picture to a link in the popup, only the card keeps it, and a closed popup's link takes none */
-.aung-compact li:is(:has(.aung-open:hover, .aung-flag:hover, .aung-pop:hover), :focus-within:not(:has(.aung-head :focus, .aung-side :focus))) .aung-pop {
+.aung-compact li:is(:has(.aung-open:hover, .aung-flag:hover, .aung-pop:hover), :focus-within:not(:has(.aung-main select:focus, .aung-head :focus, .aung-side :focus))) .aung-pop {
   display: flex;
   opacity: 1;
   transform: none;
@@ -863,17 +981,17 @@ i.aung-pic {
 }
 /* Where it starts from as it opens: faded, a little off its place */
 @starting-style {
-  .aung-compact li:is(:has(.aung-open:hover, .aung-flag:hover, .aung-pop:hover), :focus-within:not(:has(.aung-head :focus, .aung-side :focus))) .aung-pop {
+  .aung-compact li:is(:has(.aung-open:hover, .aung-flag:hover, .aung-pop:hover), :focus-within:not(:has(.aung-main select:focus, .aung-head :focus, .aung-side :focus))) .aung-pop {
     opacity: 0;
     transform: translateY(-6px);
   }
-  .aung-compact li.aung-up:is(:has(.aung-open:hover, .aung-flag:hover, .aung-pop:hover), :focus-within:not(:has(.aung-head :focus, .aung-side :focus))) .aung-pop {
+  .aung-compact li.aung-up:is(:has(.aung-open:hover, .aung-flag:hover, .aung-pop:hover), :focus-within:not(:has(.aung-main select:focus, .aung-head :focus, .aung-side :focus))) .aung-pop {
     transform: translateY(6px);
   }
 }
 /* From the keyboard at once: the next Tab goes into it */
-.aung-compact li:focus-within:not(:has(.aung-head :focus, .aung-side :focus)) .aung-pop { transition-delay: 0s; }
-.aung-compact li:is(:has(.aung-open:hover, .aung-flag:hover, .aung-pop:hover), :focus-within:not(:has(.aung-head :focus, .aung-side :focus))) { z-index: 6; }
+.aung-compact li:focus-within:not(:has(.aung-main select:focus, .aung-head :focus, .aung-side :focus)) .aung-pop { transition-delay: 0s; }
+.aung-compact li:is(:has(.aung-open:hover, .aung-flag:hover, .aung-pop:hover), :focus-within:not(:has(.aung-main select:focus, .aung-head :focus, .aung-side :focus))) { z-index: 6; }
 /* The popup's head: the picture larger than on the card, the title beside it */
 .aung-pop-head {
   display: flex;
@@ -1037,6 +1155,8 @@ i.aung-pic {
   min-width: 0;
 }
 .aung-detail .aung-pop dd { color: var(--aung-faint); }
+/* A card with a policy has no slack under its text to take back */
+.aung-detail li:has(.aung-policy) .aung-pop { margin-top: 6px; }
 /* The facts and the foot share a line when they fit */
 .aung-detail .aung-pop-facts {
   display: flex;
@@ -1081,6 +1201,13 @@ i.aung-pic {
 }
 /* A phone: a tile's popup takes the width of all the tiles, not its own place among them */
 @media (max-width: 767px) {
+  /* A policy: its name on a line of its own, then what it does and its wait, then its uses */
+  .aung-policies li { grid-template-columns: minmax(0, 1fr) 110px; }
+  .aung-policies .aung-policy-name,
+  .aung-policies .aung-policy-end { grid-column: 1 / -1; }
+  .aung-policy-end { justify-content: flex-start; }
+  .aung-policy-end button { margin-left: auto; }
+  .aung-policies > .aung-row { grid-template-columns: minmax(0, 1fr); padding-bottom: 8px; }
   .aung-counts { position: relative; }
   .aung-counts .aung-tile { position: static; flex-basis: calc(50% - 5px); }
   .aung-tile .aung-tpop,

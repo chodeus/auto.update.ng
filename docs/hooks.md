@@ -41,8 +41,8 @@ docker start nextcloud
 - Each hook runs with `bash` and gets the container's name as its first argument (`$1`). The two `-all` hooks get
   no argument.
 - The run waits for each hook, with no time limit.
-- `before-all` and `after-all` run only when, after the pulls, at least one container does not run the newest image
-  of its tag.
+- `before-all` and `after-all` run only when, after the pulls, at least one container has an update to install: one that
+  still waits under its [policy](policies.md) does not count.
 
 ## When a hook fails
 

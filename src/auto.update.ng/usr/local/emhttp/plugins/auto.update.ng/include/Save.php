@@ -6,7 +6,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
     http_response_code(405);
     exit;
 }
-foreach (['State', 'Settings', 'Cron', 'Guard', 'Import'] as $file) require_once __DIR__ . "/$file.php";
+foreach (['State', 'Settings', 'Policies', 'Cron', 'Guard', 'Import'] as $file) require_once __DIR__ . "/$file.php";
 
 $sent = $_POST['settings'] ?? null;
 try {

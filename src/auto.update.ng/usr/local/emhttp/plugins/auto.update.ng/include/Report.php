@@ -4,10 +4,12 @@ namespace AutoUpdateNG;
 /** One run's log lines and outcomes. Unraid's Wrappers.php must be loaded first (my_logger). */
 final class Report
 {
-    public const OUTCOMES = ['updated', 'not updated', 'needs attention', 'could not check'];
+    public const OUTCOMES = ['updated', 'not updated', 'needs attention', 'could not check', 'update ready'];
+    /** The outcome only a policy that notifies has: counted where there is one */
+    private const READY = 'update ready';
     /** What a notification counts of each outcome but updated, for one and for more, in the order it lists them */
     private const PROBLEMS = ['needs attention' => ['needs attention', 'need attention'], 'not updated' => ['was not updated', 'were not updated'],
-        'could not check' => ['could not be checked', 'could not be checked']];
+        'could not check' => ['could not be checked', 'could not be checked'], self::READY => ['has an update ready', 'have an update ready']];
     /** Where the page and the notification send the user for a tool's own words, which only the log keeps */
     public const LOOK = 'check the Log tab';
     /** The settings page, where the Last run panel lists each name: Unraid's bell shows the description alone, and opens this */
@@ -132,6 +134,7 @@ final class Report
     {
         $counts = [];
         foreach (self::OUTCOMES as $outcome) $counts[$outcome] = count($this->lines[$outcome] ?? []);
+        if (!$counts[self::READY]) unset($counts[self::READY]);
         $run = ['time' => $this->started, 'counts' => $counts, 'lines' => $this->outcomeLines()] + ($this->titles ? ['titles' => $this->titles] : [])
             + ['ended' => (string)end($this->logged), 'log' => array_slice($this->logged, -self::LOG_LINES)] + ($earlier ? ['earlier' => $earlier] : []);
         return $file->save($run);

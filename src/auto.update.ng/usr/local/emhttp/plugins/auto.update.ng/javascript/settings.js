@@ -6,6 +6,26 @@
   const forms = [...document.querySelectorAll('form.aung')];
   const switches = form => [...form.querySelectorAll('input[role=switch][name=selected]')];
   const can = sw => !sw.closest('li').classList.contains('aung-not');
+  // The Docker tab: each policy's row, and what names a container's policy: its card's select, or a hidden input for one with no card (Choices::html())
+  const policyRows = form => [...form.querySelectorAll('.aung-policies > ul > li')];
+  const choices = form => [...form.querySelectorAll('[name=policy]')];
+  const field = (row, name) => row.querySelector(`[name=policy-${name}]`);
+  // Only the Docker tab has the policies, and they count and show only there where Update is Policies
+  const byPolicy = form => form.elements.mode.value === 'policies';
+  const plain = text => text.trim().replace(/\s+/g, ' ');
+
+  /** The policies as the rows have them. No number of days is NaN, as in settings() */
+  function policies(form) {
+    return policyRows(form).map(row => ({id: row.dataset.id, name: plain(field(row, 'name').value), action: field(row, 'action').value, days: field(row, 'days').valueAsNumber}));
+  }
+
+  /** The policies, the default one and the containers' own, as Settings::save takes them */
+  function policySettings(form) {
+    const assigned = Object.fromEntries(choices(form).filter(c => c.value !== '').map(c => [c.dataset.name, c.value]));
+    return {policies: policies(form), default: form.elements.default.value, assigned};
+  }
+  // As the page loaded
+  const savedPolicies = new Map(forms.filter(form => form.elements.default).map(form => [form, policySettings(form)]));
 
   /** One tab's settings as Settings::save takes them */
   function settings(form) {
@@ -16,6 +36,8 @@
     out.cron = out.schedule === 'custom' ? f.cron.value.trim().replace(/\s+/g, ' ') : f.cron.defaultValue;
     // No number is NaN, which goes as null: the server refuses it
     if (f.delay) out.delay = f.delay.valueAsNumber;
+    // So do the policies: changes to them are not on the page under All or Selected
+    if (f.default) Object.assign(out, byPolicy(form) ? policySettings(form) : savedPolicies.get(form));
     // A hidden input is a saved name of a list that could not be read: see Choices::html()
     out.selected = [...form.querySelectorAll('[name=selected]')].filter(i => i.type === 'hidden' || i.hasAttribute('data-chosen')).map(i => i.value);
     return out;
@@ -28,16 +50,145 @@
     for (const [name, schedules] of Object.entries(ROWS)) f[name].closest('.aung-row').hidden = !schedules.includes(f.schedule.value);
   }
 
-  /** The switches by the rule of Choices::html(), and the count: none when the list could not be read */
+  /** The count's words, by the mode: none when the list could not be read */
+  function showCount(form, many) {
+    const count = form.querySelector('.aung-count');
+    if (count) count.textContent = count.dataset[form.elements.mode.value].replace('%d', many);
+  }
+
+  /** The switches by the rule of Choices::row(), and the count. Under Policies showPolicies() sets both */
   function showSwitches(form) {
+    for (const sw of switches(form)) sw.closest('label').hidden = byPolicy(form);
+    if (byPolicy(form)) return;
     const every = form.elements.mode.value === 'all';
     for (const sw of switches(form)) {
       const chosen = sw.hasAttribute('data-chosen');
       sw.checked = every ? can(sw) : chosen;
       sw.disabled = every || !(can(sw) || chosen);
     }
-    const count = form.querySelector('.aung-count');
-    if (count) count.textContent = every ? count.dataset.all : switches(form).filter(sw => sw.checked && can(sw)).length + count.dataset.of;
+    showCount(form, switches(form).filter(sw => sw.checked && can(sw)).length);
+  }
+
+  /** The select's options, one for each policy, with the value it has. $default: the name '' stands for, on a card */
+  function fill(select, list, byDefault) {
+    const {value} = select;
+    const options = list.map(({id, name}) => new Option(name || 'Unnamed policy', id));
+    if (byDefault !== undefined) options.unshift(new Option(`Default: ${byDefault || 'Unnamed policy'}`, ''));
+    if (value !== '' && !list.some(({id}) => id === value)) options.splice(1, 0, new Option('Missing policy', value));
+    // Untouched while nothing changed: an open list must not close
+    const text = all => [...all].map(o => `${o.value} ${o.text}`).join('\n');
+    if (text(options) === text(select.options)) return;
+    select.replaceChildren(...options);
+    select.value = value;
+  }
+
+  /** Why a policy cannot be saved, by the rules of Settings::policies(): [the field, the words], or null */
+  function fault(row, list) {
+    const {id, name, days} = list.find(p => p.id === row.dataset.id);
+    if (name === '') return ['name', 'Give the policy a name.'];
+    if (list.some(p => p.id !== id && p.name.toLowerCase() === name.toLowerCase())) return ['name', 'Another policy has this name.'];
+    const {max} = field(row, 'days');
+    return Number.isInteger(days) && days >= 0 && days <= Number(max) ? null : ['days', `The wait is a whole number of days, from 0 to ${max}.`];
+  }
+
+  /** The policies' rows, the selects that name one, and the cards and count that follow from them */
+  function showPolicies(form) {
+    if (!form.elements.default) return;
+    const on = byPolicy(form);
+    for (const part of [form.elements.default.closest('.aung-row'), form.querySelector('.aung-policies'), ...form.querySelectorAll('.aung-policy')]) part.hidden = !on;
+    if (!on) return;
+    // One no run can update has no choice of a policy, and stays off
+    for (const sw of switches(form)) sw.checked = !(sw.disabled = true);
+    const list = policies(form);
+    fill(form.elements.default, list);
+    const byDefault = list.find(p => p.id === form.elements.default.value);
+    const used = {};
+    let automatic = 0;
+    for (const choice of choices(form)) {
+      if (choice.type !== 'hidden') fill(choice, list, byDefault.name);
+      const id = choice.value || byDefault.id;
+      used[id] = (used[id] ?? 0) + 1;
+      const li = choice.closest('li');
+      if (!li || !can(choice)) continue;
+      const action = list.find(p => p.id === id)?.action ?? 'never';
+      // Its switch does not show: the card's looks and Update all go by it
+      li.querySelector('[role=switch]').checked = action !== 'never';
+      if (action === 'auto') automatic++;
+    }
+    showCount(form, automatic);
+    for (const row of policyRows(form)) {
+      const {id} = row.dataset;
+      row.querySelector('.aung-badge').hidden = id !== byDefault.id;
+      row.querySelector('.aung-used').textContent = containers(used[id] ?? 0);
+      const remove = row.querySelector('.aung-delete');
+      remove.disabled = list.length === 1;
+      remove.setAttribute('aria-label', `Delete policy ${field(row, 'name').value}`);
+      const [wrong, why] = fault(row, list) ?? [];
+      // A wrong number stays in sight: it holds Apply
+      field(row, 'days').closest('label').hidden = field(row, 'action').value === 'never' && wrong !== 'days';
+      const said = row.querySelector('.aung-invalid');
+      said.hidden = !why;
+      said.textContent = why ?? '';
+      said.id = `aung-invalid-${id}`;
+      for (const name of ['name', 'days']) {
+        const values = {'aria-invalid': 'true', 'aria-describedby': said.id};
+        for (const [key, value] of Object.entries(values)) wrong === name ? field(row, name).setAttribute(key, value) : field(row, name).removeAttribute(key);
+      }
+    }
+  }
+  const containers = n => n === 1 ? '1 container' : `${n} containers`;
+
+  /** The first time Policies is chosen, the policies start as what the mode before it does: All is Automatic for every container, Selected is Automatic for the selected and Off for the rest. Ends with the first change to them */
+  function startPolicies(form, before) {
+    form.elements.default.value = before === 'all' ? 'auto' : 'off';
+    const chosen = before === 'all' ? [] : [...form.querySelectorAll('[name=selected]')].filter(i => i.type === 'hidden' || i.hasAttribute('data-chosen')).map(i => i.value);
+    for (const choice of choices(form)) choice.type === 'hidden' ? choice.remove() : choice.value = '';
+    for (const name of chosen) {
+      let choice = choices(form).find(c => c.dataset.name === name);
+      if (!choice) {
+        // A container with no card, or with no choice on it: kept as Choices::html() keeps one
+        choice = Object.assign(document.createElement('input'), {type: 'hidden', name: 'policy'});
+        choice.dataset.name = name;
+        form.querySelector('.aung-choices').append(choice);
+      }
+      choice.value = 'auto';
+    }
+  }
+
+  /** A new policy with an id no other has, and its name to type */
+  function addPolicy(form) {
+    const row = form.querySelector('.aung-policies template').content.firstElementChild.cloneNode(true);
+    const ids = policyRows(form).map(other => other.dataset.id);
+    let n = Date.now();
+    while (ids.includes(`p${n.toString(36)}`)) n++;
+    row.dataset.id = `p${n.toString(36)}`;
+    form.querySelector('.aung-policies > ul').append(row);
+    changed(form);
+    field(row, 'name').focus();
+  }
+
+  /** Takes a policy out. One that is the default, or that a container has, asks first which one takes its place */
+  function removePolicy(form, row) {
+    const {id} = row.dataset;
+    const byDefault = form.elements.default.value === id;
+    const own = choices(form).filter(choice => choice.value === id);
+    const drop = to => {
+      for (const choice of own) choice.value = to;
+      if (byDefault) form.elements.default.value = to;
+      row.remove();
+      changed(form);
+      form.querySelector('.aung-add').focus();
+    };
+    if (!byDefault && !own.length) return drop('');
+    const dialog = form.querySelector('.aung-move');
+    const select = dialog.querySelector('select');
+    const name = plain(field(row, 'name').value) || 'Unnamed policy';
+    const uses = [byDefault ? 'is the default policy' : '', own.length ? `was chosen for ${containers(own.length)}` : ''].filter(use => use).join(' and ');
+    dialog.querySelector('h4').textContent = `${name} ${uses}. Which policy takes its place?`;
+    select.replaceChildren(...policies(form).filter(p => p.id !== id).map(p => new Option(p.name || 'Unnamed policy', p.id)));
+    dialog.querySelector('.aung-move-yes').onclick = () => { dialog.close(); drop(select.value); };
+    dialog.querySelector('.aung-move-no').onclick = () => dialog.close();
+    dialog.showModal();
   }
 
   /** The Update now buttons of the cards Update all takes, those shown and switched on. This plugin goes last, as in a run */
@@ -69,7 +220,7 @@
     for (const part of form.querySelectorAll('.aung-stack, .aung-stacks')) part.hidden = !part.querySelector('li:not([hidden])');
     form.querySelector('.aung-none').hidden = rows.some(row => !row.hidden);
   }
-  const show = form => { showRows(form); showSwitches(form); showFilter(form); showUpdateAll(form); };
+  const show = form => { showRows(form); showSwitches(form); showPolicies(form); showFilter(form); showUpdateAll(form); };
 
   // What the page held as it loaded, or null while what the file holds is not known: the defaults shown (Page::problem()), a save unconfirmed.
   // Read from the live controls: the form's autocomplete=off (Tab.php) keeps a browser from refilling unsaved values on Back or reload
@@ -77,12 +228,21 @@
   /** Apply is on in both tabs while the page differs from what it loaded; problem is what a failed save answered */
   function state(problem = '') {
     const unsaved = all() !== loaded;
+    // The server would refuse it: its row says why
+    const wrong = document.querySelector('.aung-policies:not([hidden]) [aria-invalid]') !== null;
     for (const form of forms) {
-      form.elements.apply.disabled = !unsaved;
+      form.elements.apply.disabled = !unsaved || wrong;
       const status = form.querySelector('.aung-status');
-      status.textContent = problem || (unsaved ? 'Unsaved changes' : 'No changes');
+      status.textContent = problem || (wrong ? 'A policy needs a change first' : unsaved ? 'Unsaved changes' : 'No changes');
       status.classList.toggle('red-text', problem !== '');
     }
+  }
+
+  /** After a change that no field of the form made */
+  function changed(form) {
+    form.querySelector('.aung-policies').removeAttribute('data-fresh');
+    show(form);
+    state();
   }
 
   /** Every control is off while a save waits: an edit then would be lost when the saved page reloads */
@@ -224,8 +384,13 @@
   for (const form of forms) {
     form.querySelector('.aung-import button')?.addEventListener('click', importSettings);
     form.querySelector('.aung-dismiss button')?.addEventListener('click', event => dismiss(event.target));
+    let before = form.elements.mode.value;
     for (const type of ['input', 'change']) {
       form.addEventListener(type, event => {
+        if (event.target.name === 'mode') {
+          if (!byPolicy(form)) before = form.elements.mode.value;
+          else if (form.querySelector('.aung-policies[data-fresh]')) startPolicies(form, before);
+        } else if (event.target.matches('[name=default], [name^=policy]')) form.querySelector('.aung-policies').removeAttribute('data-fresh');
         if (event.target.name === 'selected') event.target.toggleAttribute('data-chosen', event.target.checked);
         show(form);
         // The view and the filter are no settings: why a save was refused stays
@@ -233,7 +398,10 @@
       });
     }
     form.elements.apply.addEventListener('click', save);
+    form.querySelector('.aung-add')?.addEventListener('click', () => addPolicy(form));
     form.addEventListener('click', event => {
+      const remove = event.target.closest('.aung-delete');
+      if (remove) return removePolicy(form, remove.closest('li'));
       const link = event.target.closest('.aung-apply, .aung-update-all');
       if (!link) return;
       event.preventDefault();

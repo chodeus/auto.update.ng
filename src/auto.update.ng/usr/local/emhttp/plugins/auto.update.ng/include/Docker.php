@@ -123,6 +123,8 @@ final class Docker
         // Without $var Unraid's script gives the container an empty TZ and HOST_HOSTNAME
         $var = escapeshellarg('auto_prepend_file=' . __DIR__ . '/UnraidVar.php');
         exec("/usr/bin/php -d $var " . escapeshellarg(self::SCRIPTS . '/rebuild_container') . ' ' . escapeshellarg($name) . ' > /dev/null 2>&1');
+        // The route for remote WireGuard access, which Unraid's update script gives a container and its rebuild script does not
+        \addRoute($name);
     }
 
     /** Starts or stops a container through Unraid's client when $runs is not what $wanted says. @return ?string Unraid's word for a refusal */
@@ -162,6 +164,46 @@ final class Docker
         if (!preg_match('#^[A-Za-z0-9._:/@-]+$#', $reference)) return null;
         $data = $this->client->getDockerJSON("/images/$reference/json", 'GET', $code);
         return $code === true && is_string($data['Id'] ?? null) ? $data['Id'] : null;
+    }
+
+    /** @return ?list<string> the registry digests Docker knows an image by; null when it does not answer about the image */
+    public function digestsOf(string $id): ?array
+    {
+        $data = preg_match('/^sha256:[0-9a-f]{64}$/D', $id) ? $this->client->getDockerJSON("/images/$id/json", 'GET', $code) : [];
+        if (($code ?? null) !== true) return null;
+        return array_map(fn(string $name) => substr((string)strrchr($name, '@'), 1), array_values(array_filter((array)($data['RepoDigests'] ?? []), 'is_string')));
+    }
+
+    /** The digest the registry has for a tag, as Unraid's last update check kept it; null when it got no answer */
+    public function offered(string $tag): ?string
+    {
+        $status = \DockerUtil::loadJSON($GLOBALS['dockerManPaths']['update-status']);
+        $digest = $status[\DockerUtil::ensureImageTag($tag)]['remote'] ?? null;
+        return is_string($digest) && preg_match('/^sha256:[0-9a-f]{64}$/D', $digest) ? $digest : null;
+    }
+
+    /** Names an image on this server as name:tag, which its last holder loses. @return ?string Docker's word for a refusal */
+    public function tag(string $id, string $name): ?string
+    {
+        $at = (int)strrpos($name, ':');
+        $said = $this->client->getDockerJSON("/images/$id/tag?repo=" . rawurlencode(substr($name, 0, $at)) . '&tag=' . rawurlencode(substr($name, $at + 1)), 'POST', $code);
+        return $code === true ? null : (string)($said['message'] ?? $code);
+    }
+
+    /** Why a container can take only the version the registry has now, and none before it; null when it can take any: Unraid's rebuild script makes it again from the image on this server */
+    public function onlyNewest(array $c): ?string
+    {
+        $xml = @simplexml_load_file((string)$c['Template']);
+        return match (true) {
+            $xml === false => 'its template cannot be read',
+            $this->templatePulls($c['Template']) => '--pull=always in its Extra Parameters',
+            // Only Unraid's update script does these for the new container
+            trim((string)$xml->TailscaleEnabled) === 'true' => 'it uses Tailscale',
+            trim((string)$xml->ExtraNetworks) !== '' => 'it has extra networks',
+            // Unraid's rebuild script starts what it makes
+            !$c['Running'] => 'it is stopped',
+            default => null,
+        };
     }
 
     /** Pulls a tag through Unraid's client. Null when Docker then has the tag's image, else why not; $digest gets the digest Docker named, or null */

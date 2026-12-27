@@ -2,7 +2,10 @@
 
 ## Unreleased
 
-- fix: a card's popup is no longer cut off in Compact view (#66)
+- Fixed: In Compact view, popups are no longer cut off at the bottom of the page
+- Fixed: Popups open in front of Unraid's header and menu bar
+- Fixed: Popups no longer open when the pointer only passes over a card or tile
+- Fixed: The first popup to open above its card slides in the right way
 
 ## 2026.12.25.1 (beta)
 

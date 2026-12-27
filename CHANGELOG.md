@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- fix: a card's popup is no longer cut off in Compact view (#66)
+
 ## 2026.12.25.1 (beta)
 
 - New: Compose Manager's containers are grouped by stack, at the end of the Docker tab (luuvasara)

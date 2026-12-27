@@ -4,14 +4,20 @@
 <!ENTITY author "chodeus">
 <!ENTITY launch "Settings/AutoUpdateNG">
 <!ENTITY pluginURL "https://raw.githubusercontent.com/chodeus/auto.update.ng/main/auto.update.ng.plg">
-<!ENTITY version "2026.12.25">
-<!ENTITY md5 "ddf5bc5594253dcd9c58626e2c5d10e4">
+<!ENTITY version "2026.12.27">
+<!ENTITY md5 "15c7729668bb9efe5b946591cc71ab49">
 <!ENTITY package "&name;-&version;-noarch-1">
 ]>
 
 <PLUGIN name="&name;" author="&author;" version="&version;" launch="&launch;" pluginURL="&pluginURL;" icon="auto.update.ng.png" support="https://forums.unraid.net/topic/201635-plugin-auto-update-ng/" min="7.0.0">
 
 <CHANGES>
+
+###2026.12.27
+- Fixed: In Compact view, popups are no longer cut off at the bottom of the page
+- Fixed: Popups open in front of Unraid's header and menu bar
+- Fixed: Popups no longer open when the pointer only passes over a card or tile
+- Fixed: The first popup to open above its card slides in the right way
 
 ###2026.12.25
 - New: Compose Manager's containers are grouped by stack, at the end of the Docker tab (luuvasara)

@@ -250,6 +250,8 @@
 }
 /* Unraid's tab panel above this page's forms: a little less room on top */
 .tab-content:has(> form.aung, > .aung) { padding-top: .75rem; }
+/* Unraid's panel would cut a popup off at its end (it scrolls, from 7.2) or hold it behind the menu bar (its layer is -1, before 7.2) */
+.content:has(> form.aung) { overflow: visible; z-index: auto; }
 .aung-foot button,
 .aung-foot input { margin: 0; }
 .aung-status { color: var(--aung-muted); }
@@ -428,8 +430,9 @@
   text-align: left;
   cursor: default;
   opacity: 0;
+  pointer-events: none;
   transform: translateY(-6px);
-  transition: opacity .16s ease .45s, transform .16s ease .45s, display .16s allow-discrete .45s;
+  transition: opacity .16s ease .45s, transform .16s ease .45s, display .16s allow-discrete .45s, pointer-events 0s allow-discrete .45s;
 }
 /* A bridge over the gap up to the tile, as the cards' popups have */
 .aung-tpop::after {
@@ -465,12 +468,13 @@
 .aung-tile:focus-within .aung-tpop {
   display: block;
   opacity: 1;
+  pointer-events: auto;
   transform: none;
-  transition: opacity .18s ease .3s, transform .18s ease .3s, display 0s allow-discrete .3s;
+  transition: opacity .18s ease .3s, transform .18s ease .3s, display 0s allow-discrete .3s, pointer-events 0s allow-discrete .3s;
 }
 @starting-style {
   .aung-tile:hover .aung-tpop,
-  .aung-tile:focus-within .aung-tpop { opacity: 0; transform: translateY(-6px); }
+  .aung-tile:focus-within .aung-tpop { opacity: 0; pointer-events: none; transform: translateY(-6px); }
 }
 /* Its head: the outcome's sign in its colour, the count and when */
 .aung-tpop-head {
@@ -793,13 +797,20 @@ i.aung-pic {
 .aung-flag.aung-info { color: var(--aung-faint); }
 .aung-flag.aung-warn { color: var(--aung-accent); }
 .aung-flag.aung-alert { color: var(--aung-alert); }
+/* Only the distance a popup slides is animated: which side it comes from is .aung-up's, set once its opening has begun */
+@property --aung-slide {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
 /* Compact: the details are a popup. It opens and closes a moment late, so passing over a card opens nothing and the pointer can cross into it */
 .aung-pop {
   position: absolute;
   top: calc(100% + 6px);
   left: 0;
   right: 0;
-  z-index: 10;
+  /* In front of Unraid's menu bar (101) and header (102), as is the card while its popup is open */
+  z-index: 103;
   box-sizing: border-box;
   padding: 12px 14px;
   border: 1px solid var(--aung-line);
@@ -811,9 +822,12 @@ i.aung-pic {
   display: none;
   flex-direction: column;
   opacity: 0;
-  transform: translateY(-6px);
+  /* It is laid out while it waits to open, unseen: the pointer goes through it, or a card only passed over would open */
+  pointer-events: none;
+  --aung-slide: 6px;
+  transform: translateY(calc(var(--aung-side, -1) * var(--aung-slide)));
   /* It waits a little before it closes: time for the pointer to reach it */
-  transition: opacity .16s ease .45s, transform .16s ease .45s, display .16s allow-discrete .45s;
+  transition: opacity .16s ease .45s, --aung-slide .16s ease .45s, display .16s allow-discrete .45s, pointer-events 0s allow-discrete .45s;
 }
 /* An invisible bridge from the picture to the popup keeps it open on the pointer's way. No wider than the picture: the switch stays free to click */
 .aung-pop::after {
@@ -832,7 +846,7 @@ i.aung-pic {
 .aung-compact li.aung-up .aung-pop {
   top: auto;
   bottom: calc(100% + 6px);
-  transform: translateY(6px);
+  --aung-side: 1;
 }
 .aung-compact li.aung-up .aung-pop::before {
   top: auto;
@@ -858,22 +872,21 @@ i.aung-pic {
 .aung-compact li:is(:has(.aung-open:hover, .aung-flag:hover, .aung-pop:hover), :focus-within:not(:has(.aung-head :focus, .aung-side :focus))) .aung-pop {
   display: flex;
   opacity: 1;
-  transform: none;
-  transition: opacity .18s ease .35s, transform .18s ease .35s, display 0s allow-discrete .35s;
+  pointer-events: auto;
+  --aung-slide: 0px;
+  transition: opacity .18s ease .35s, --aung-slide .18s ease .35s, display 0s allow-discrete .35s, pointer-events 0s allow-discrete .35s;
 }
 /* Where it starts from as it opens: faded, a little off its place */
 @starting-style {
   .aung-compact li:is(:has(.aung-open:hover, .aung-flag:hover, .aung-pop:hover), :focus-within:not(:has(.aung-head :focus, .aung-side :focus))) .aung-pop {
     opacity: 0;
-    transform: translateY(-6px);
-  }
-  .aung-compact li.aung-up:is(:has(.aung-open:hover, .aung-flag:hover, .aung-pop:hover), :focus-within:not(:has(.aung-head :focus, .aung-side :focus))) .aung-pop {
-    transform: translateY(6px);
+    pointer-events: none;
+    --aung-slide: 6px;
   }
 }
 /* From the keyboard at once: the next Tab goes into it */
 .aung-compact li:focus-within:not(:has(.aung-head :focus, .aung-side :focus)) .aung-pop { transition-delay: 0s; }
-.aung-compact li:is(:has(.aung-open:hover, .aung-flag:hover, .aung-pop:hover), :focus-within:not(:has(.aung-head :focus, .aung-side :focus))) { z-index: 6; }
+.aung-compact li:is(:has(.aung-open:hover, .aung-flag:hover, .aung-pop:hover), :focus-within:not(:has(.aung-head :focus, .aung-side :focus))) { z-index: 104; }
 /* The popup's head: the picture larger than on the card, the title beside it */
 .aung-pop-head {
   display: flex;
@@ -1025,6 +1038,7 @@ i.aung-pic {
   background: none;
   box-shadow: none;
   opacity: 1;
+  pointer-events: auto;
   transform: none;
 }
 .aung-detail .aung-pop::before,

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026.12.27.1 (beta)
+
+- Fixed: In Compact view, popups are no longer cut off at the bottom of the page
+- Fixed: Popups open in front of Unraid's header and menu bar
+- Fixed: Popups no longer open when the pointer only passes over a card or tile
+- Fixed: The first popup to open above its card slides in the right way
+
 ## 2026.12.25
 
 - New: Compose Manager's containers are grouped by stack, at the end of the Docker tab (luuvasara)

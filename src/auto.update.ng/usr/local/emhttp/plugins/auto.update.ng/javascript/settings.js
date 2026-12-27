@@ -251,7 +251,9 @@
       if (!li) return;
       const box = li.getBoundingClientRect();
       const below = window.innerHeight - (document.getElementById('footer')?.offsetHeight ?? 0) - box.bottom;
-      li.classList.toggle('aung-up', below < 380 && box.top > below);
+      // The popup being opened is laid out already, so this is its real height: a long description takes it past 380
+      const room = Math.max(380, li.querySelector('.aung-pop').offsetHeight + 10);
+      li.classList.toggle('aung-up', below < room && box.top > below);
     };
     form.addEventListener('mouseover', place);
     form.addEventListener('focusin', place);

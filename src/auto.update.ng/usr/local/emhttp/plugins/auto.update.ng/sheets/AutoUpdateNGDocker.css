@@ -780,14 +780,13 @@ i.aung-pic {
   gap: 2px 10px;
 }
 .aung-version { font-variant-numeric: tabular-nums; }
+/* "update ready" has one colour, as Compact's link and as Detail's words */
 .aung-apply,
-.aung-ready { white-space: nowrap; }
-.aung-ready { color: var(--aung-accent); }
-/* "update ready" is the link that applies it: blue, as a link reads */
-.aung-apply {
-  color: var(--aung-link);
-  cursor: pointer;
+.aung-ready {
+  color: var(--aung-accent);
+  white-space: nowrap;
 }
+.aung-apply { cursor: pointer; }
 .aung-apply:hover { text-decoration: underline; }
 .aung-flag {
   display: inline-flex;

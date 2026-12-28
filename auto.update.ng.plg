@@ -4,14 +4,17 @@
 <!ENTITY author "chodeus">
 <!ENTITY launch "Settings/AutoUpdateNG">
 <!ENTITY pluginURL "https://raw.githubusercontent.com/chodeus/auto.update.ng/main/auto.update.ng.plg">
-<!ENTITY version "2026.12.27">
-<!ENTITY md5 "15c7729668bb9efe5b946591cc71ab49">
+<!ENTITY version "2026.12.28">
+<!ENTITY md5 "e54405361a94979cb2ae3e2aa32a8941">
 <!ENTITY package "&name;-&version;-noarch-1">
 ]>
 
 <PLUGIN name="&name;" author="&author;" version="&version;" launch="&launch;" pluginURL="&pluginURL;" icon="auto.update.ng.png" support="https://forums.unraid.net/topic/201635-plugin-auto-update-ng/" min="7.0.0">
 
 <CHANGES>
+
+###2026.12.28
+- Fixed: "update ready" is the same colour in Compact and Detail view
 
 ###2026.12.27
 - Fixed: In Compact view, popups are no longer cut off at the bottom of the page

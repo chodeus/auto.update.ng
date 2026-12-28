@@ -4,6 +4,10 @@
 
 - Fixed: "update ready" is the same colour in Compact and Detail view
 
+## 2026.12.28
+
+- Fixed: "update ready" is the same colour in Compact and Detail view
+
 ## 2026.12.27.1 (beta)
 
 - Fixed: In Compact view, popups are no longer cut off at the bottom of the page

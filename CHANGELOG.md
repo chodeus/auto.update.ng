@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- fix: "update ready" has the same colour in Compact and Detail (#69)
+- Fixed: "update ready" is the same colour in Compact and Detail view
 
 ## 2026.12.27.1 (beta)
 

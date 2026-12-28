@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- fix: "update ready" has the same colour in Compact and Detail (#69)
+
 ## 2026.12.27.1 (beta)
 
 - Fixed: In Compact view, popups are no longer cut off at the bottom of the page

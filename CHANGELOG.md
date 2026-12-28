@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2026.12.28.1 (beta)
 
 - Fixed: "update ready" is the same colour in Compact and Detail view
 

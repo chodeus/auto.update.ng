@@ -8,7 +8,9 @@ other people's servers, on Unraid 7.0.0 up to the newest release.
 
 ## The pull request goes to `beta`
 
-- Start your branch from `beta` and open the pull request against `beta`.
+- Start your branch from this repository's `beta`, and open the pull request against `beta`.
+- A fork that GitHub made with its default option has only `main`. There, take `beta` from this repository:
+  `git fetch https://github.com/chodeus/auto.update.ng beta`, then `git switch -c <your-branch> FETCH_HEAD`.
 - GitHub offers `main` as the base, because `main` is the default branch. Change the base to `beta`.
 - `main` is the stable channel. A release moves `beta` into it.
 

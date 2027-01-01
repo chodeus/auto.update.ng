@@ -11,7 +11,16 @@ This page says where a change goes and what it needs before it is reviewed.
 
 ## Send a change
 
-1. Fork this repository and make your branch from `beta`.
+1. Fork this repository. On GitHub's **Create a new fork** page, clear the box **Copy the `main` branch only**: your
+   fork then has `beta`. Make your branch from `beta`.
+
+   If your fork has no `beta`, take it from this repository. `my-change` is an example: use your own branch name.
+
+   ```bash
+   git fetch https://github.com/chodeus/auto.update.ng beta
+   git switch -c my-change FETCH_HEAD
+   ```
+
 2. Make one change. The rules for code, comments and tests are in [AGENTS.md](AGENTS.md). They are the same for code
    written by hand.
 3. Do the steps under **Before you open the pull request** in [AGENTS.md](AGENTS.md).

@@ -1,10 +1,10 @@
 <?php
 namespace AutoUpdateNG;
 
-/** The Log tab: an area's run as it goes, else the log its last run kept, scheduled or started by the page. Every line is escaped where it is shown. */
+/** The Log tab: an area's run as it goes, else the log its last run kept, scheduled or for named containers. Every line is escaped where it is shown. */
 final class LogTab
 {
-    /** @return array{running: bool, said: string, lines: list<string>} what the tab shows for $area, 'docker' or 'plugins'; $now: what an update's window shows, the runs the page starts alone */
+    /** @return array{running: bool, said: string, lines: list<string>} what the tab shows for $area, 'docker' or 'plugins'; $now: what an update's window shows, the runs for named containers alone */
     public static function read(string $area, bool $now = false): array
     {
         $job = Cron::JOBS[$area];

@@ -55,10 +55,10 @@ remote $T/web:latest web4; refuse $T/web:latest HEAD 404 MANIFEST_UNKNOWN manife
 run '{"selected": ["first"]}'; says 'an unknown flag, settled by the pull' 'first: updated'; notified 'an unknown flag' normal 'Docker: 1 updated'
 grep -q '^HEAD /v2/app/web/manifests/latest 404$' $fake/log || fail "the registry answered Unraid's check: $(cat $fake/log)"
 remote $T/web:latest web5; refuse $T/web:latest ANY 401 UNAUTHORIZED authentication required
-run '{"mode": "all"}'; says 'an unknown flag and a refused pull' 'first: could not check: pull failed: unauthorized'
+run '{"mode": "all"}'; try_at docker; says 'an unknown flag and a refused pull' "first: could not check: pull failed, next try at $at: unauthorized"
 notified 'an unknown flag and a refused pull' warning 'Docker: 2 could not check'
 refuse $T/web:latest GET 429 TOOMANYREQUESTS You have reached your pull rate limit
-run '{"mode": "all"}'; says 'a known update and a failed pull' 'second: not updated: pull failed: toomanyrequests: You have reached your pull rate limit'
+run '{"mode": "all"}'; try_at docker; says 'a known update and a failed pull' "second: not updated: pull failed, next try at $at: toomanyrequests: You have reached your pull rate limit"
 unsaid 'a failed pull' updating; notified 'a failed pull' warning 'Docker: 2 not updated'
 refuse $T/web:latest
 
@@ -146,9 +146,9 @@ run '{"selected": ["ghost", "stack-db"]}'; unsaid 'a removed container' ghost; u
 says 'a selected third-party container' "stack-db: skipped, Unraid's Docker manager did not make it"; notified 'nothing to update'
 
 # The registry is down: Unraid's check and Docker's pull both fail, for a container with an update there as for one without
-remote $T/vpn:latest vpn4; down; run '{"selected": ["plain", "vpn", "app"]}'
-for c in vpn app; do grep -qE "^$c: could not check: pull failed: .*registry\.test.*connection refused\$" <<< "$out" || fail "$c, the registry down: $out"; done
-grep -q '^plain: could not check: pull failed: .*registry-1\.docker\.io' <<< "$out" || fail "an official image, its mirror down: $out"
+remote $T/vpn:latest vpn4; down; run '{"selected": ["plain", "vpn", "app"]}'; try_at docker
+for c in vpn app; do grep -qE "^$c: could not check: pull failed, next try at $at: .*registry\.test.*connection refused\$" <<< "$out" || fail "$c, the registry down: $out"; done
+grep -q "^plain: could not check: pull failed, next try at $at: .*registry-1\.docker\.io" <<< "$out" || fail "an official image, its mirror down: $out"
 notified 'the registry down' warning 'Docker: 3 could not check'
 clean
 echo "Docker run on a real Docker passed [Unraid $version]"

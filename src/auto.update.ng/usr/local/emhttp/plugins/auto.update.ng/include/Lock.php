@@ -26,7 +26,7 @@ final class Lock
         return self::holder($script, $dir) !== '';
     }
 
-    /** True while that process was started with arguments: a run the page started, for the containers it names */
+    /** True while that process was started with arguments: a run for the containers it names, the page's or a later try of failed pulls */
     public static function named(string $script, string $dir = self::DIR): bool
     {
         $command = self::holder($script, $dir);

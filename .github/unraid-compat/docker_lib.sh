@@ -67,6 +67,13 @@ kept() {
 		echo abs(time() - ($r["time"] ?? 0)) < 900 ? "" : "NO TIME OF THIS RUN ", json_encode(array_diff_key($r, ["time" => 0, "log" => 0]), JSON_UNESCAPED_SLASHES);' \
 		"/boot/config/plugins/auto.update.ng/last-run-$1.json"
 }
+# try_at <docker|docker-now>: $at becomes the time the last scheduled Docker run (docker-now: the last one for named containers) gave for the next try
+# of its failed pulls, which must be 70 minutes after a moment of that run: after its start, or after now
+try_at() {
+	at=$(php -r '$run = json_decode((string)file_get_contents($argv[1]), true); preg_match("/: pull failed, next try at (\d\d:\d\d)/", implode("\n", $run["lines"] ?? []), $m);
+		foreach ([$run["time"] ?? 0, time()] as $t) if (($m[1] ?? "") === date("H:i", $t + 4200)) { echo $m[1]; break; }' "/boot/config/plugins/auto.update.ng/last-run-$1.json")
+	[ -n "$at" ] || fail "the last run names no next try 70 minutes after it: $out"
+}
 # logged <docker|plugins>: the log that area's last run kept for the Log tab, a line each
 logged() { php -n -r 'echo implode("\n", json_decode((string)file_get_contents($argv[1]), true)["log"] ?? ["NO LOG"]);' "/boot/config/plugins/auto.update.ng/last-run-$1.json"; }
 # cron <webgui-tree>: Unraid's own update_cron, which takes the cron files of each plugin in /var/log/plugins; crontab stands in

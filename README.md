@@ -20,6 +20,8 @@ Inspired by Squid's CA Auto Update Applications. Written from scratch.
   updated too.
 - **Each container is down only for its own update.** Every image is pulled before any container stops. After its
   update, each container is checked by what Docker shows.
+- **A failed pull is tried again.** When a pull fails in a scheduled run, the run reports it with the time of the
+  next try. A short run of its own tries that pull again 70 minutes later, and once more 70 minutes after that.
 - **Shared networks are kept.** Containers on another container's network (a VPN container, for example) are rebuilt
   on it after its update.
 - **Plugins wait from their release date.** A new version waits the days you set, counted from the date in its version

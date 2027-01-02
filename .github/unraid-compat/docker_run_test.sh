@@ -116,11 +116,11 @@ engine DELETE '/containers/lagging?force=1' >/dev/null; rm "$templates/my-laggin
 remote $T/web:latest web5 unchecked
 run '{"selected": ["first"]}'; says 'an unknown flag, settled by the pull' 'first: updated'; notified 'an unknown flag' normal 'Docker: 1 updated'
 remote $T/web:latest web6 unchecked; remote $T/web:latest error 404 "pull access denied for $T/web"
-run '{"mode": "all"}'; says 'an unknown flag and a refused pull' "first: could not check: pull failed: pull access denied for $T/web"
-told 'an unknown flag and a refused pull' '2 could not be checked.' 'Could not check<br>• first: pull failed: check the Log tab<br>• second: pull failed: check the Log tab'
+run '{"mode": "all"}'; try_at docker; says 'an unknown flag and a refused pull' "first: could not check: pull failed, next try at $at: pull access denied for $T/web"
+told 'an unknown flag and a refused pull' '2 could not be checked.' "Could not check<br>• first: pull failed, next try at $at: check the Log tab<br>• second: pull failed, next try at $at: check the Log tab"
 notified 'an unknown flag and a refused pull' warning 'Docker: 2 could not check'
 remote $T/web:latest web6; remote $T/web:latest error 200 'toomanyrequests: rate limit'
-run '{"mode": "all", "notify": false}'; says 'a known update and a failed pull' 'second: not updated: pull failed: toomanyrequests: rate limit'
+run '{"mode": "all", "notify": false}'; try_at docker; says 'a known update and a failed pull' "second: not updated: pull failed, next try at $at: toomanyrequests: rate limit"
 says 'a failed pull' 'Docker: 2 not updated'; unsaid 'a failed pull' updating; notified 'notifications off'
 
 run '{"mode": "ALL"}'; expect 'a wrong setting stops the run' "$status $pulls" '1 0'

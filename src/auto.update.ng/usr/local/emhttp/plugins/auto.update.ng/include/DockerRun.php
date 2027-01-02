@@ -10,8 +10,8 @@ final class DockerRun
     /** @var array<string, string> tag => the digest Docker named when this run pulled it */
     private array $digests = [];
 
-    /** @param array{mode: string, selected: list<string>, notify: bool, check: bool} $settings */
-    public function __construct(private Docker $docker, private Report $report, private Hooks $hooks, private Network $network, private array $settings) {}
+    /** @param array{mode: string, selected: list<string>, notify: bool, check: bool} $settings; $retry: what tries this run's failed pulls again later, null for a run that has no later try */
+    public function __construct(private Docker $docker, private Report $report, private Hooks $hooks, private Network $network, private array $settings, private ?Retry $retry) {}
 
     public function run(): void
     {
@@ -29,10 +29,13 @@ final class DockerRun
         $containers = $this->docker->containers();
         $candidates = $this->candidates($containers);
         $failed = $this->pull($candidates);
+        $waiting = $this->failures($candidates, $failed);
         $pending = $this->pending($candidates, $failed);
         $this->update($pending);
         $this->settleFlags($candidates, $pending, $containers ?? []);
-        $this->report->end($this->settings['notify']);
+        // A later try that only failed again, with another to come, has nothing new to tell
+        $quiet = $this->retry?->later() && $this->report->count() === $waiting;
+        $this->report->end($this->settings['notify'] && !$quiet);
     }
 
     /** @return list<array{Name: string, Image: string, Unknown: bool}> the containers to pull for */
@@ -79,14 +82,23 @@ final class DockerRun
         return $failed;
     }
 
+    /** Reports each candidate whose pull failed, once a later try is left for them when this run has one. @return int how many a later try pulls for again */
+    private function failures(array $candidates, array $failed): int
+    {
+        $left = array_filter($candidates, fn(array $c) => isset($failed[$c['Image']]));
+        $next = $this->retry?->start(array_column($left, 'Name'));
+        $reason = 'pull failed' . ($next === null ? '' : Report::NEXT_TRY . date('H:i', $next));
+        foreach ($left as $c) $this->report->add($c['Unknown'] ? 'could not check' : 'not updated', $c['Name'], $reason, $failed[$c['Image']]);
+        return $next === null ? 0 : count($left);
+    }
+
     /** @return list<array{Name: string, Image: string}> the candidates whose pull worked and that still do not run their tag's image */
     private function pending(array $candidates, array $failed): array
     {
         $out = [];
         foreach ($candidates as $c) {
-            if (isset($failed[$c['Image']])) {
-                $this->report->add($c['Unknown'] ? 'could not check' : 'not updated', $c['Name'], 'pull failed', $failed[$c['Image']]);
-            } elseif ($this->onItsTag($c['Name'], $c['Image'])) {
+            if (isset($failed[$c['Image']])) continue;
+            if ($this->onItsTag($c['Name'], $c['Image'])) {
                 $this->report->log("{$c['Name']}: already runs the newest image");
             } else {
                 $out[] = $c;

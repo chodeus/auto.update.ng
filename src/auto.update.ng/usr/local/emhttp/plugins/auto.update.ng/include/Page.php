@@ -151,7 +151,7 @@ final class Page
     /** How many names with trouble the panel tells: the tiles' popups have them all */
     private const TOLD = 3;
 
-    /** @return array{string, string} this area's last run as its record tells it: its time, or why there is none to show; then its tiles and the names with trouble */
+    /** @return array{string, string} this area's last scheduled run as its record tells it, but for a result that waited for a later try: its time, or why there is none to show; then its tiles and the names with trouble */
     private function lastRun(Choices $list): array
     {
         $state = Report::kept($this->area);
@@ -160,23 +160,37 @@ final class Page
         if (!is_int($run['time'] ?? null) || !is_array($run['counts'] ?? null) || !is_array($run['lines'] ?? null) || !is_string($run['ended'] ?? null)) {
             return ['<span class="orange-text">' . self::esc($state->file) . ' could not be read</span>', ''];
         }
-        // Each outcome's names, in the run's order, as [title, reason, picture]; a line that names no outcome stays out
-        $titles = is_array($run['titles'] ?? null) ? $run['titles'] : [];
-        $names = [];
-        foreach (array_filter($run['lines'], 'is_string') as $line) {
-            [$name, $outcome, $reason] = Report::parse($line);
-            // A missing picture keeps its place, so the names line up
-            if ($outcome !== null) $names[$outcome][] = [is_string($titles[$name] ?? null) ? $titles[$name] : $name, $reason, $list->pictureOf($name) ?: '<span class="aung-pic aung-nopic"></span>'];
-        }
+        [$names, $tried] = $this->names($run, $list);
         $tiles = '';
         $ran = $this->ran() . ', ' . date('l j F, H:i', $run['time']);
-        foreach (Report::OUTCOMES as $outcome) $tiles .= self::tile($outcome, (int)($run['counts'][$outcome] ?? 0), $names[$outcome] ?? [], $ran);
+        // The record's counts are those of its own lines: with a result shown as a later run's, the names are counted
+        foreach (Report::OUTCOMES as $outcome) $tiles .= self::tile($outcome, $tried ? count($names[$outcome] ?? []) : (int)($run['counts'][$outcome] ?? 0), $names[$outcome] ?? [], $ran);
         // A run with no outcome has nothing in its tiles: its last line says why
-        $told = $names ? self::told($names) : '<p>Its log ended with: ' . self::esc($run['ended']) . '</p>';
+        $told = $names || $tried ? self::told($names) : '<p>Its log ended with: ' . self::esc($run['ended']) . '</p>';
         return ['<span>' . date(self::DATE, $run['time']) . '</span>', "<div class=\"aung-counts\">$tiles</div>$told"];
     }
 
-    /** What the panel calls its run, always the schedule's: a run the page started later shows on its cards and in the Log tab */
+    /** @return array{array<string, list<array{string, string, string}>>, bool} each outcome's names in $run, in its order, as [title, reason, picture], a line that names no outcome left out; then whether a result that waited for a later try is among its lines */
+    private function names(array $run, Choices $list): array
+    {
+        $titles = is_array($run['titles'] ?? null) ? $run['titles'] : [];
+        $results = Report::results($this->area);
+        $names = [];
+        $tried = false;
+        foreach (array_filter($run['lines'], 'is_string') as $line) {
+            [$name, $outcome, $reason] = Report::parse($line);
+            // A result that waited for a later try shows what the runs since made of it, also when that is nothing
+            if ($outcome !== null && str_contains($reason, Report::NEXT_TRY)) {
+                $tried = true;
+                [$outcome, $reason] = $results[$name] ?? [null, ''];
+            }
+            // A missing picture keeps its place, so the names line up
+            if ($outcome !== null) $names[$outcome][] = [is_string($titles[$name] ?? null) ? $titles[$name] : $name, $reason, $list->pictureOf($name) ?: '<span class="aung-pic aung-nopic"></span>'];
+        }
+        return [$names, $tried];
+    }
+
+    /** What the panel calls its run, always the schedule's: a later run for named containers shows on its cards and in the Log tab, a later try of failed pulls in the tiles too */
     private function ran(): string
     {
         return count(Report::records($this->area)) > 1 ? 'Last scheduled run' : 'Last run';

@@ -10,22 +10,26 @@ final class Report
         'could not check' => ['could not be checked', 'could not be checked']];
     /** Where the page and the notification send the user for a tool's own words, which only the log keeps */
     public const LOOK = 'check the Log tab';
+    /** How a result's reason goes on while a later run is to try again: that run's record drops the result, and the panel shows what came of it */
+    public const NEXT_TRY = ', next try at ';
     /** The settings page, where the Last run panel lists each name: Unraid's bell shows the description alone, and opens this */
     private const LINK = '/Settings/AutoUpdateNG';
     private const NOTIFY = '/usr/local/emhttp/webGui/scripts/notify';
-    /** The most lines of a run that its record keeps for the Log tab: the last ones */
+    /** The most lines that a run's record keeps for the Log tab: the last ones */
     public const LOG_LINES = 1000;
     /** @var array<string, list<array{string, string}>> outcome => each name and its reason as the page and the notification show it */
     private array $lines = [];
     /** @var array<string, string> name => the name the page and the notification show for it, where it differs */
     private array $titles = [];
-    private int $started;
+    public readonly int $started;
     /** @var list<string> every line the run logged */
     private array $logged = [];
     /** Where each line also goes while the run holds its lock, or null */
     private ?string $live = null;
     /** Whether end() asked for a notification */
     private bool $wanted = false;
+    /** @var ?list<string> the log of the run this one goes on from, null for a run of its own: see resume() */
+    private ?array $before = null;
 
     public function __construct(public readonly string $area)
     {
@@ -65,6 +69,20 @@ final class Report
         $this->log(self::join($name, $outcome, $reason, $detail));
     }
 
+    /** Makes this the run that tries again what the last run of $group left for a later try: its record keeps that run's log above its own, and no earlier result that waited for it */
+    public function resume(string $group): void
+    {
+        $records = self::records($group);
+        $log = end($records)->data['log'] ?? null;
+        $this->before = is_array($log) ? array_values(array_filter($log, 'is_string')) : [];
+    }
+
+    /** How many outcomes the run has recorded so far */
+    public function count(): int
+    {
+        return array_sum(array_map('count', $this->lines));
+    }
+
     /** Shows $title for $name in the notification and the Last run panel; the log and each row keep $name */
     public function title(string $name, string $title): void
     {
@@ -87,13 +105,13 @@ final class Report
         return $out;
     }
 
-    /** The file a run of $group ('docker' or 'plugins') leaves for the settings page; $now: the file of a run the page started, which leaves the scheduled run's alone */
+    /** The file a run of $group ('docker' or 'plugins') leaves for the settings page; $now: the file of a run for named containers (the page's, a later try of failed pulls), which leaves the scheduled run's alone */
     public static function kept(string $group, bool $now = false): State
     {
         return new State(State::DIR . "/last-run-$group" . ($now ? '-now' : '') . '.json');
     }
 
-    /** @return non-empty-list<State> what the last scheduled run of $group kept, then what a run the page started after it kept */
+    /** @return non-empty-list<State> what the last scheduled run of $group kept, then what a run for named containers after it kept */
     public static function records(string $group): array
     {
         $run = self::kept($group);
@@ -108,7 +126,8 @@ final class Report
         foreach (self::records($group) as $record) {
             $run = $record->data;
             if (!is_int($run['time'] ?? null) || !is_array($run['lines'] ?? null)) continue;
-            if (is_array($run['earlier'] ?? null)) $out = $run['earlier'] + $out;
+            // A run for named containers kept every result before it that still holds: what it left out is settled
+            if (is_array($run['earlier'] ?? null)) $out = $run['earlier'];
             foreach (array_filter($run['lines'], 'is_string') as $line) {
                 [$name, $outcome, $reason] = self::parse($line);
                 if ($outcome !== null) $out[$name] = [$outcome, $reason, $run['time']];
@@ -127,13 +146,15 @@ final class Report
         return [$name, null, $rest];
     }
 
-    /** Leaves the run for the settings page: when it started, each outcome's count, the outcome lines and the titles they show, its last log line and its log; $earlier: the results() before it, which its record would replace. @return bool false when it could not be written */
-    public function keep(State $file, array $earlier = []): bool
+    /** Leaves the run for the settings page: when it started, each outcome's count, the outcome lines and the titles they show, its last log line and its log; $earlier: the results() before a run for named containers, which results() then reads from its record alone, null for a scheduled run. @return bool false when it could not be written */
+    public function keep(State $file, ?array $earlier = null): bool
     {
         $counts = [];
         foreach (self::OUTCOMES as $outcome) $counts[$outcome] = count($this->lines[$outcome] ?? []);
+        // A result that waited for this run is this run's to tell, also when it has nothing to tell
+        if ($this->before !== null) $earlier = array_filter($earlier ?? [], fn($result) => !is_string($result[1] ?? null) || !str_contains($result[1], self::NEXT_TRY));
         $run = ['time' => $this->started, 'counts' => $counts, 'lines' => $this->outcomeLines()] + ($this->titles ? ['titles' => $this->titles] : [])
-            + ['ended' => (string)end($this->logged), 'log' => array_slice($this->logged, -self::LOG_LINES)] + ($earlier ? ['earlier' => $earlier] : []);
+            + ['ended' => (string)end($this->logged), 'log' => array_slice([...($this->before ?? []), ...$this->logged], -self::LOG_LINES)] + ($earlier === null ? [] : ['earlier' => $earlier]);
         return $file->save($run);
     }
 

@@ -7,7 +7,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
     http_response_code(405);
     exit;
 }
-foreach (['State', 'Lock', 'Report', 'Plugins', 'Guard', 'Cron'] as $file) require_once __DIR__ . "/$file.php";
+foreach (['State', 'Lock', 'Report', 'Plugins', 'Guard', 'Cron', 'Entry'] as $file) require_once __DIR__ . "/$file.php";
 
 $names = $_POST['names'] ?? null;
 // Docker's own rule for a container's name
@@ -22,7 +22,7 @@ $error = match (true) {
 $started = false;
 if ($error === null) {
     $began = time();
-    $pid = (int)exec('setsid ' . implode(' ', array_map('escapeshellarg', [dirname(__DIR__) . "/scripts/$job", ...array_values($names)])) . ' > /dev/null 2>&1 < /dev/null & echo $!');
+    $pid = Entry::detached(dirname(__DIR__) . "/scripts/$job", ...array_values($names));
     // Until the run holds its lock, Log.php answers with the log of the run before it
     for ($i = 0; $i < 100 && is_dir("/proc/$pid") && !Lock::held($job); $i++) usleep(50000);
     $started = Lock::held($job) || (Report::kept('docker', true)->data['time'] ?? 0) >= $began;
